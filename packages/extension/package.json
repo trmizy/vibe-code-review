@@ -1,0 +1,32 @@
+{
+  "name": "codemap",
+  "displayName": "CodeMap",
+  "description": "Google Maps cho source code: tìm, xem liên kết và trích xuất code.",
+  "version": "0.0.1",
+  "publisher": "codemap-local",
+  "private": true,
+  "license": "UNLICENSED",
+  "engines": {
+    "vscode": "^1.90.0"
+  },
+  "categories": ["Other"],
+  "main": "./dist/extension.js",
+  "activationEvents": [],
+  "contributes": {
+    "commands": [
+      {
+        "command": "codemap.openMap",
+        "title": "Mở bản đồ",
+        "category": "CodeMap"
+      }
+    ]
+  },
+  "scripts": {
+    "build": "node esbuild.mjs",
+    "watch": "node esbuild.mjs --watch"
+  },
+  "devDependencies": {
+    "@codemap/core": "*",
+    "@codemap/webview": "*"
+  }
+}

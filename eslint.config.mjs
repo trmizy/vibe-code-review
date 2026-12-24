@@ -1,0 +1,31 @@
+// @ts-check
+import js from '@eslint/js';
+import tseslint from 'typescript-eslint';
+
+export default tseslint.config(
+  { ignores: ['**/dist/**', '**/node_modules/**', 'fixtures/**'] },
+  js.configs.recommended,
+  ...tseslint.configs.strict,
+  {
+    files: ['**/*.mjs'],
+    languageOptions: { globals: { console: 'readonly', process: 'readonly' } },
+  },
+  {
+    // Quy tắc kiến trúc: core là TypeScript thuần, không phụ thuộc VS Code.
+    files: ['packages/core/**/*.ts'],
+    rules: {
+      'no-restricted-imports': ['error', { paths: [{ name: 'vscode', message: 'core không được import vscode (xem AGENTS.md).' }] }],
+    },
+  },
+  {
+    // Webview chạy trong sandbox trình duyệt: không dùng vscode, không innerHTML.
+    files: ['packages/webview/**/*.ts'],
+    rules: {
+      'no-restricted-imports': ['error', { paths: [{ name: 'vscode', message: 'webview chạy trong iframe, không có API vscode.' }] }],
+      'no-restricted-properties': ['error',
+        { property: 'innerHTML', message: 'Dùng textContent (xem AGENTS.md).' },
+        { property: 'outerHTML', message: 'Dùng textContent (xem AGENTS.md).' },
+      ],
+    },
+  },
+);

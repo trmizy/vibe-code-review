@@ -1,0 +1,10 @@
+{
+  "name": "@codemap/webview",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "main": "src/main.ts",
+  "devDependencies": {
+    "@codemap/core": "*"
+  }
+}
