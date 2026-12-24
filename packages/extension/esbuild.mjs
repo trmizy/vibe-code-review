@@ -41,6 +41,13 @@ const WASM_FILES = [
   'tree-sitter-tsx.wasm',
   'tree-sitter-javascript.wasm',
   'tree-sitter-python.wasm',
+  'tree-sitter-go.wasm',
+  'tree-sitter-java.wasm',
+  'tree-sitter-c-sharp.wasm',
+  'tree-sitter-php.wasm',
+  'tree-sitter-ruby.wasm',
+  'tree-sitter-rust.wasm',
+  'tree-sitter-cpp.wasm',
 ];
 function copyAssets() {
   const require = createRequire(join(process.cwd(), '../core/package.json'));

@@ -12,9 +12,16 @@ const TEST_PATH = [
   /(^|\/)test_[^/]*\.py$/,
   /(^|\/)[^/]*_test\.py$/,
   /(^|\/)conftest\.py$/,
+  /_test\.go$/,
+  /(^|\/)src\/test\//,
+  /[A-Za-z0-9](Test|Tests|Spec|IT)\.(java|kt|kts|cs|php|swift|scala)$/,
+  /_(spec|test)\.rb$/,
+  /(^|\/)test_[^/]*\.rb$/,
+  /_test\.(dart|rs|cc|cpp|c)$/,
+  /(^|\/)([^/]*\.)?(Tests?|UnitTests|IntegrationTests)\//,
 ];
 
-/** File test theo quy ước đặt tên phổ biến của JS/TS và Python. */
+/** File test theo quy ước đặt tên phổ biến của từng ngôn ngữ (JS/TS, Python, Go, Java/Kotlin, C#, PHP, Ruby, Rust...). */
 export function isTestFile(path: string): boolean {
   return TEST_PATH.some((re) => re.test(path));
 }

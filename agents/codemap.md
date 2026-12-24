@@ -1,6 +1,6 @@
 # CodeMap: bản đồ code cho agent
 
-CodeMap đọc tĩnh repo (TypeScript, JavaScript, Python) và dựng đồ thị: hàm, class, API route, bảng DB, và các cạnh gọi / import / xử lý route / đọc-ghi bảng / test. Nó chỉ đọc file, không chạy code trong repo, không gửi gì ra mạng.
+CodeMap đọc tĩnh repo (TypeScript, JavaScript, Python, Go) và dựng đồ thị: hàm, class, API route, bảng DB, và các cạnh gọi / import / xử lý route / đọc-ghi bảng / test. Nó chỉ đọc file, không chạy code trong repo, không gửi gì ra mạng.
 
 Lệnh gọi CLI (cần Node 18+):
 

@@ -3,6 +3,7 @@ import type { FileFacts, ImportFact, Ref, RefFact, TableDefFact } from '../parse
 import { PyModuleResolver, TsModuleResolver, type TsPathConfig } from './modules.js';
 import { applyRouteMounts } from './mounts.js';
 import { matchOutbound } from './outbound.js';
+import { FILE_IMPORT_LANGUAGES, PACKAGE_LANGUAGES, PackageIndex } from './packages.js';
 
 /**
  * Nối liên kết giữa các node theo thứ tự trong plan:
@@ -64,6 +65,8 @@ type Target =
   /** Tiền tố tên đầy đủ (object literal `orderController` mà không có node riêng). */
   | { kind: 'prefix'; file: string; qn: string }
   | { kind: 'module'; file: string }
+  /** Một hoặc nhiều package (Go, Java, C#...): `qn` là phần tên đã đi qua (namespace con, class lồng). */
+  | { kind: 'package'; language: string; pkgs: string[]; qn: string }
   /** Đã biết là thứ ngoài repo hoặc không có node (biến, thư viện): dừng, không đoán. */
   | { kind: 'opaque' };
 
@@ -85,7 +88,15 @@ const REQUEST_METHODS = new Set([
 export function resolveRepo(units: readonly FileUnit[], options: ResolveOptions = {}): ResolveResult {
   const ts = new TsModuleResolver(new Set(units.map((u) => u.path)), options.tsConfigFor ?? (() => undefined));
   const py = new PyModuleResolver(units.filter((u) => u.language === 'python').map((u) => u.path), options.pyRootMarkers ?? []);
-  const mounted = applyRouteMounts(units, (u, source) => (u.language === 'python' ? py.resolve(u.path, source) : ts.resolve(u.path, source)));
+  const pkg = new PackageIndex(units);
+  const mounted = applyRouteMounts(units, (u, source) => {
+    if (PACKAGE_LANGUAGES.has(u.language) && !FILE_IMPORT_LANGUAGES.has(u.language)) {
+      return source === undefined ? pkg.filesOf(u.language, [u.facts.package ?? '']) : pkg.filesOf(u.language, pkg.packagesFor(u.language, source));
+    }
+    if (source === undefined) return [];
+    const file = FILE_IMPORT_LANGUAGES.has(u.language) ? pkg.resolveFile(u.language, u.path, source) : u.language === 'python' ? py.resolve(u.path, source) : ts.resolve(u.path, source);
+    return file ? [file] : [];
+  });
   const result = new Resolver(mounted.units, options).run();
   return { ...result, units: mounted.units, renamed: mounted.renamed };
 }
@@ -106,6 +117,7 @@ class Resolver {
   private readonly ts: TsModuleResolver;
   private readonly py: PyModuleResolver;
   private readonly edges = new Map<string, CodeEdge>();
+  private readonly pkg: PackageIndex;
 
   constructor(units: readonly FileUnit[], options: ResolveOptions) {
     const files = new Set<string>();
@@ -150,14 +162,16 @@ class Resolver {
     }
     this.ts = new TsModuleResolver(files, options.tsConfigFor ?? (() => undefined));
     this.py = new PyModuleResolver(pyFiles, options.pyRootMarkers ?? []);
+    this.pkg = new PackageIndex(units);
   }
 
   run(): Pick<ResolveResult, 'tables' | 'edges'> {
     // 1. Phụ thuộc file -> file.
     for (const u of this.units.values()) {
       for (const imp of u.facts.imports) {
-        const target = this.resolveModule(u, imp.source);
-        if (target && target !== u.path) this.addEdge(fileId(u.path), fileId(target), 'imports', 'certain', u.path, imp.line);
+        for (const target of this.importedFiles(u, imp)) {
+          if (target !== u.path) this.addEdge(fileId(u.path), fileId(target), 'imports', 'certain', u.path, imp.line);
+        }
       }
     }
     // 2. Tham chiếu: lời gọi, handler, kế thừa, decorator.
@@ -181,7 +195,46 @@ class Resolver {
   // ---------- module ----------
 
   private resolveModule(unit: FileUnit, source: string): string | undefined {
+    if (FILE_IMPORT_LANGUAGES.has(unit.language)) return this.pkg.resolveFile(unit.language, unit.path, source);
+    if (PACKAGE_LANGUAGES.has(unit.language)) return undefined;
     return unit.language === 'python' ? this.py.resolve(unit.path, source) : this.ts.resolve(unit.path, source);
+  }
+
+  /** Nhiều nhất bấy nhiêu cạnh import tới các file của một package (Go import cả thư mục). */
+  private static readonly MAX_PACKAGE_FILE_EDGES = 30;
+
+  /** File mà một import phụ thuộc vào. Ngôn ngữ theo package: file định nghĩa tên được import, hoặc các file của package. */
+  private importedFiles(unit: FileUnit, imp: ImportFact): string[] {
+    if (!PACKAGE_LANGUAGES.has(unit.language) || FILE_IMPORT_LANGUAGES.has(unit.language)) {
+      const target = this.resolveModule(unit, imp.source);
+      return target ? [target] : [];
+    }
+    const t = this.resolveImport(unit.path, imp, 0);
+    if (t?.kind === 'symbol') return [t.node.file];
+    if (t?.kind === 'package') {
+      const files = t.qn === '' ? this.pkg.filesOf(t.language, t.pkgs) : this.pkg.lookup(t.language, t.pkgs, t.qn).nodes.map((n) => n.file);
+      return [...new Set(files)].slice(0, Resolver.MAX_PACKAGE_FILE_EDGES);
+    }
+    return [];
+  }
+
+  /** Bước `p` bên trong package: một node duy nhất -> symbol; tiền tố -> package; trùng nhiều nơi -> không biết. */
+  private packageStep(language: string, pkgs: string[], qn: string, p: string): Target | undefined {
+    const next = qn ? `${qn}.${p}` : p;
+    const { nodes, prefix } = this.pkg.lookup(language, pkgs, next);
+    const node = nodes.length === 1 ? nodes[0] : nodes.find((n) => n.kind === 'class' && nodes.every((m) => m === n || m.parentId === n.id));
+    if (node) return { kind: 'symbol', node };
+    if (nodes.length === 0 && prefix) return { kind: 'package', language, pkgs, qn: next };
+    return undefined;
+  }
+
+  private packagePath(language: string, pkgs: string[], dotted: string): Target | undefined {
+    let cur: Target | undefined = { kind: 'package', language, pkgs, qn: '' };
+    for (const p of dotted.split('.')) {
+      if (cur?.kind !== 'package') return cur?.kind === 'symbol' ? this.applyPath(cur, [p]) : undefined;
+      cur = this.packageStep(language, cur.pkgs, cur.qn, p);
+    }
+    return cur;
   }
 
   // ---------- tên trong phạm vi file ----------
@@ -197,9 +250,21 @@ class Resolver {
   private resolveName(file: string, name: string, depth: number): Target | undefined {
     if (depth > MAX_DEPTH) return undefined;
     const local = this.symbolIn(file, name);
-    if (local) return local;
+    const self = this.units.get(file);
+    const byPackage = !!self && PACKAGE_LANGUAGES.has(self.language);
+    // Ngôn ngữ theo package: `Service` chỉ là tiền tố ở file này (method `Service.Cancel`) thì struct nằm ở file khác.
+    if (local && !(byPackage && local.kind === 'prefix')) return local;
     const imp = this.importsByLocal.get(file)?.get(name);
     if (imp) return this.resolveImport(file, imp, depth + 1) ?? { kind: 'opaque' };
+    if (self && byPackage) {
+      const same = this.packageStep(self.language, this.pkg.scopeOf(self.language, self.facts.package), '', name);
+      if (same) return same;
+      if (local) return local;
+      if (!FILE_IMPORT_LANGUAGES.has(self.language)) {
+        const wild = (this.wildcardImports.get(file) ?? []).flatMap((w) => this.pkg.packagesFor(self.language, w.source));
+        return wild.length > 0 ? this.packageStep(self.language, wild, '', name) : undefined;
+      }
+    }
     for (const w of this.wildcardImports.get(file) ?? []) {
       const unit = this.units.get(file);
       const target = unit ? this.resolveModule(unit, w.source) : undefined;
@@ -213,6 +278,16 @@ class Resolver {
   private resolveImport(file: string, imp: ImportFact, depth: number): Target | undefined {
     const unit = this.units.get(file);
     if (!unit) return undefined;
+    if (PACKAGE_LANGUAGES.has(unit.language) && !FILE_IMPORT_LANGUAGES.has(unit.language)) {
+      const lang = unit.language;
+      const pkgs = this.pkg.packagesFor(lang, imp.source);
+      if (imp.imported === '*') return pkgs.length > 0 ? { kind: 'package', language: lang, pkgs, qn: '' } : { kind: 'opaque' };
+      const hit = pkgs.length > 0 ? this.packagePath(lang, pkgs, imp.imported) : undefined;
+      if (hit) return hit;
+      // Rust `use crate::orders;` / Java import một package con: tên được import là package.
+      const sub = this.pkg.packagesFor(lang, `${imp.source}.${imp.imported}`);
+      return sub.length > 0 ? { kind: 'package', language: lang, pkgs: sub, qn: '' } : { kind: 'opaque' };
+    }
     const target = this.resolveModule(unit, imp.source);
     if (!target) return { kind: 'opaque' };
     if (imp.imported === '*') return { kind: 'module', file: target };
@@ -270,6 +345,9 @@ class Resolver {
         case 'module':
           cur = this.resolveExport(cur.file, p, depth + 1);
           break;
+        case 'package':
+          cur = this.packageStep(cur.language, cur.pkgs, cur.qn, p);
+          break;
         case 'prefix':
           cur = this.symbolIn(cur.file, `${cur.qn}.${p}`);
           break;
@@ -294,6 +372,12 @@ class Resolver {
     seen.add(cls.id);
     const own = this.symbols.get(cls.file)?.get(`${cls.qualifiedName}.${name}`);
     if (own && (own.kind === 'method' || own.kind === 'function')) return own;
+    // Go method, Rust impl, C# partial, class Ruby mở lại: method nằm ở file khác cùng package.
+    const unit = this.units.get(cls.file);
+    if (unit && PACKAGE_LANGUAGES.has(unit.language)) {
+      const found = this.pkg.lookup(unit.language, [unit.facts.package ?? ''], `${cls.qualifiedName}.${name}`).nodes.filter((n) => n.kind === 'method' || n.kind === 'function');
+      if (found.length === 1) return found[0];
+    }
     for (const base of this.basesOf(cls)) {
       const hit = this.methodInClass(base, name, seen);
       if (hit) return hit;

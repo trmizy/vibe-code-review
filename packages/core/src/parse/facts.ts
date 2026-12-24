@@ -118,6 +118,12 @@ export interface MountFact {
   source?: string;
   /** Hoặc: tên cục bộ (import) trỏ tới router của module đích. */
   local?: string;
+  /** Hoặc: hàm ở cùng package (Go `UsersRegister(v1.Group("/users"))` không có tên package). */
+  samePackage?: boolean;
+  /** Chỉ route đăng ký bên trong hàm này của module đích (tên đầy đủ), thay vì mọi route của module. */
+  fn?: string;
+  /** Hàm chứa lời gọi mount (tên đầy đủ): để ghép nhiều tầng khi chính hàm đó cũng được mount. */
+  within?: string;
   line: number;
 }
 
@@ -136,6 +142,11 @@ export interface OutboundFact {
 
 export interface FileFacts {
   language: string;
+  /**
+   * Package/namespace của file với ngôn ngữ phân giải theo package (Go: thư mục, Java: `package`, C#/PHP: namespace,
+   * Rust: đường dẫn module, Ruby/C++: chuỗi rỗng = phạm vi chung). Phân cách bằng dấu chấm, trừ Go (đường dẫn thư mục).
+   */
+  package?: string;
   imports: ImportFact[];
   exports: ExportFact[];
   reExports: ReExportFact[];
