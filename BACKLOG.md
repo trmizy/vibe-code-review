@@ -17,3 +17,11 @@
 - Nối test với route qua đường dẫn (`request(app).post('/api/orders')`): cần gộp tiền tố mount router trước. (Giai đoạn 2)
 - Workspace package trong monorepo (`import x from '@acme/ui'` trỏ tới packages/ui): chưa phân giải. (Giai đoạn 2)
 - Kế thừa model Django/SQLAlchemy qua class cha trong repo (class X(BaseModel) với BaseModel là models.Model): chưa nhận là bảng. (Giai đoạn 2)
+
+## Từ giai đoạn 3
+
+- Minimap góc dưới và thanh "đường dẫn" (breadcrumb) của ô đang xem.
+- Gom cạnh (edge bundling) khi một node có hàng trăm caller; hiện đang vẽ từng đường.
+- Layout giữ vị trí cũ khi thêm/xoá file (hiện đổi file có thể làm các ô lân cận dịch chuyển nhẹ).
+- Theo dõi thay đổi `.gitignore` lồng nhau ngay lập tức (hiện chỉ quét lại khi lưu `.gitignore` trong VS Code hoặc khi có file tạo/xoá).
+- Test tự động trong Extension Host thật (@vscode/test-electron) — cần tải VS Code; hiện kiểm tra bằng smoke test với vscode giả.

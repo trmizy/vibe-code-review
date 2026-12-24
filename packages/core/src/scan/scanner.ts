@@ -21,7 +21,11 @@ export interface ScannedFile {
   /** Đường dẫn tương đối, dùng `/`. */
   path: string;
   size: number;
+  mtimeMs: number;
+  /** Rỗng khi `reused`. */
   content: string;
+  /** File không đổi so với lần trước (theo reuse), không đọc lại nội dung. */
+  reused?: boolean;
 }
 
 export interface SkippedEntry {
@@ -36,6 +40,8 @@ export interface ScanOptions {
   maxFileSize?: number;
   /** Tên file cấu hình cần ghi nhận vị trí (tsconfig.json, pyproject.toml...). Không đọc nội dung. */
   markerNames?: ReadonlySet<string>;
+  /** Trả về true nếu kết quả cũ của file còn dùng được (cùng kích thước và thời gian sửa). */
+  reuse?: (path: string, size: number, mtimeMs: number) => boolean;
 }
 
 export interface ScanResult {
@@ -180,7 +186,7 @@ export async function scanRepo(root: string, options: ScanOptions): Promise<Scan
       const i = next++;
       const c = candidates[i];
       if (!c) continue;
-      results[i] = await readCandidate(c.rel, c.abs, maxSize);
+      results[i] = await readCandidate(c.rel, c.abs, maxSize, options.reuse);
     }
   }
   await Promise.all(Array.from({ length: Math.min(16, candidates.length) }, worker));
@@ -191,15 +197,21 @@ export async function scanRepo(root: string, options: ScanOptions): Promise<Scan
   return { files, skipped, markers };
 }
 
-async function readCandidate(rel: string, abs: string, maxSize: number): Promise<ScannedFile | SkippedEntry> {
+async function readCandidate(
+  rel: string,
+  abs: string,
+  maxSize: number,
+  reuse: ScanOptions['reuse'],
+): Promise<ScannedFile | SkippedEntry> {
   try {
     const info = await lstat(abs);
     if (info.size > maxSize) return { path: rel, reason: 'too-large' };
+    if (reuse?.(rel, info.size, info.mtimeMs)) return { path: rel, size: info.size, mtimeMs: info.mtimeMs, content: '', reused: true };
     const buf = await readFile(abs);
     if (buf.includes(0)) return { path: rel, reason: 'binary' };
     const content = buf.toString('utf8');
     if (looksMinified(content)) return { path: rel, reason: 'minified' };
-    return { path: rel, size: info.size, content };
+    return { path: rel, size: info.size, mtimeMs: info.mtimeMs, content };
   } catch {
     return { path: rel, reason: 'unreadable' };
   }

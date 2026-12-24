@@ -1,50 +1,95 @@
 import { randomBytes } from 'node:crypto';
 import * as vscode from 'vscode';
 import { isToExtensionMessage, type ToWebviewMessage } from '@codemap/core';
+import type { WorkspaceIndex } from './workspaceIndex';
 
 /** Một panel bản đồ duy nhất; gọi lại lệnh thì đưa panel cũ lên trước. */
 export class MapPanel {
   private static current: MapPanel | undefined;
 
   private readonly disposables: vscode.Disposable[] = [];
+  private ready = false;
+  private pendingReveal: string | undefined;
 
-  static show(extensionUri: vscode.Uri): void {
+  static show(extensionUri: vscode.Uri, index: WorkspaceIndex): MapPanel {
+    index.ensureStarted();
     if (MapPanel.current) {
       MapPanel.current.panel.reveal();
-      return;
+      return MapPanel.current;
     }
     const panel = vscode.window.createWebviewPanel('codemap.map', 'CodeMap', vscode.ViewColumn.One, {
       enableScripts: true,
+      retainContextWhenHidden: true,
       localResourceRoots: [vscode.Uri.joinPath(extensionUri, 'dist')],
     });
-    MapPanel.current = new MapPanel(panel, extensionUri);
+    MapPanel.current = new MapPanel(panel, extensionUri, index);
+    return MapPanel.current;
   }
 
   private constructor(
     private readonly panel: vscode.WebviewPanel,
     extensionUri: vscode.Uri,
+    private readonly index: WorkspaceIndex,
   ) {
     panel.webview.html = buildHtml(panel.webview, extensionUri);
 
-    panel.webview.onDidReceiveMessage(
-      (message: unknown) => {
-        if (!isToExtensionMessage(message)) return;
-        switch (message.type) {
-          case 'ready':
-            this.sendInit();
-            break;
-        }
-      },
-      undefined,
-      this.disposables,
-    );
-
+    panel.webview.onDidReceiveMessage((message: unknown) => this.onMessage(message), undefined, this.disposables);
+    index.onDidChange(() => this.sendGraph(), undefined, this.disposables);
+    index.onDidChangeStatus((s) => this.ready && this.post({ type: 'status', state: s.state, text: s.text }), undefined, this.disposables);
     vscode.workspace.onDidChangeWorkspaceFolders(() => this.sendInit(), undefined, this.disposables);
     panel.onDidDispose(() => this.dispose(), undefined, this.disposables);
   }
 
+  /** Bay tới một node; nếu webview chưa sẵn sàng thì để dành. */
+  reveal(id: string): void {
+    if (this.ready) this.post({ type: 'reveal', id });
+    else this.pendingReveal = id;
+  }
+
+  private onMessage(message: unknown): void {
+    if (!isToExtensionMessage(message)) return;
+    switch (message.type) {
+      case 'ready':
+        this.ready = true;
+        this.sendInit();
+        if (this.index.graph) this.sendGraph();
+        else this.post({ type: 'status', state: 'scanning', text: 'Đang quét workspace…' });
+        if (this.pendingReveal) {
+          this.post({ type: 'reveal', id: this.pendingReveal });
+          this.pendingReveal = undefined;
+        }
+        break;
+      case 'open':
+        void this.open(message.id);
+        break;
+      case 'refresh':
+        void this.index.rescanAll(true);
+        break;
+    }
+  }
+
+  private async open(id: string): Promise<void> {
+    const node = this.index.graph?.nodes.find((n) => n.id === id);
+    if (!node || node.kind === 'folder') return;
+    const uri = this.index.uriFor(node.file);
+    if (!uri) return;
+    const line = Math.max(0, node.startLine - 1);
+    const range = new vscode.Range(line, 0, line, 0);
+    try {
+      await vscode.window.showTextDocument(uri, { viewColumn: vscode.ViewColumn.Beside, selection: range, preserveFocus: false });
+    } catch (err) {
+      void vscode.window.showWarningMessage(`CodeMap: không mở được ${node.file}: ${err instanceof Error ? err.message : String(err)}`);
+    }
+  }
+
   private sendInit(): void {
-    this.post({ type: 'init', workspaceName: vscode.workspace.name ?? null });
+    if (this.ready) this.post({ type: 'init', workspaceName: vscode.workspace.name ?? null });
+  }
+
+  private sendGraph(): void {
+    const graph = this.index.graph;
+    if (!this.ready || !graph) return;
+    this.post({ type: 'graph', nodes: graph.nodes, edges: graph.edges, stats: graph.stats });
   }
 
   private post(message: ToWebviewMessage): void {
@@ -60,11 +105,12 @@ export class MapPanel {
 function buildHtml(webview: vscode.Webview, extensionUri: vscode.Uri): string {
   const nonce = randomBytes(16).toString('base64');
   const scriptUri = webview.asWebviewUri(vscode.Uri.joinPath(extensionUri, 'dist', 'webview.js'));
+  const styleUri = webview.asWebviewUri(vscode.Uri.joinPath(extensionUri, 'dist', 'webview.css'));
   // Không cho tải gì từ mạng: chỉ script có nonce và tài nguyên của chính extension.
   const csp = [
     "default-src 'none'",
     `script-src 'nonce-${nonce}'`,
-    `style-src 'nonce-${nonce}'`,
+    `style-src ${webview.cspSource}`,
     `img-src ${webview.cspSource}`,
     `font-src ${webview.cspSource}`,
   ].join('; ');
@@ -76,21 +122,10 @@ function buildHtml(webview: vscode.Webview, extensionUri: vscode.Uri): string {
   <meta http-equiv="Content-Security-Policy" content="${csp}">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>CodeMap</title>
-  <style nonce="${nonce}">
-    body {
-      margin: 0;
-      padding: 24px;
-      font-family: var(--vscode-font-family);
-      color: var(--vscode-foreground);
-      background: var(--vscode-editor-background);
-    }
-    .label { color: var(--vscode-descriptionForeground); margin: 0 0 4px; }
-    h1 { margin: 0; font-size: 1.6em; font-weight: 600; }
-  </style>
+  <link rel="stylesheet" href="${styleUri.toString()}">
 </head>
 <body>
-  <p class="label">Workspace</p>
-  <h1 id="workspace-name">Đang tải…</h1>
+  <div id="app"></div>
   <script nonce="${nonce}" src="${scriptUri.toString()}"></script>
 </body>
 </html>`;

@@ -104,3 +104,24 @@ describe('looksMinified', () => {
     expect(looksMinified(Array.from({ length: 500 }, (_, i) => `const v${i} = ${i};`).join('\n'))).toBe(false);
   });
 });
+
+describe('quét tăng dần và cache', () => {
+  it('chỉ parse lại file đã đổi; cache ghi/đọc lại được', async () => {
+    const { serializeState, deserializeState, buildIndex } = await import('../src/node.js');
+    const { utimesSync } = await import('node:fs');
+    put('inc/a.ts', 'export function a() { return b(); }\nimport { b } from "./b";');
+    put('inc/b.ts', 'export function b() {}');
+    const dir = join(root, 'inc');
+    const first = await indexer().scan(dir);
+    const restored = deserializeState(serializeState(first, 'test'), 'test');
+    expect(restored).toBeDefined();
+    expect(deserializeState(serializeState(first, 'test'), 'other-version')).toBeUndefined();
+    put('inc/b.ts', 'export function b() {}\nexport function c() {}');
+    utimesSync(join(dir, 'b.ts'), new Date(), new Date(Date.now() + 5000));
+    const second = await indexer().scan(dir, restored ? { previous: restored } : {});
+    expect(second.files.get('a.ts')).toBe(restored?.files.get('a.ts')); // dùng lại nguyên object
+    expect(second.files.get('b.ts')?.nodes.map((n) => n.qualifiedName)).toEqual(['b.ts', 'b', 'c']);
+    const index = buildIndex(second);
+    expect(index.edges.some((e) => e.from === 'function:a.ts#a' && e.to === 'function:b.ts#b')).toBe(true);
+  });
+});

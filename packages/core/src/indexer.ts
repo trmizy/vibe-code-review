@@ -53,6 +53,8 @@ export interface IndexerOptions {
 export interface RepoState {
   root: string;
   files: Map<string, FileIndex>;
+  /** Kích thước và thời gian sửa lúc đọc, để quét lại chỉ những file đã đổi. */
+  meta: Map<string, { size: number; mtimeMs: number }>;
   skipped: SkippedEntry[];
   tsConfigs: Map<string, TsPathConfig>;
   pyRootMarkers: string[];
@@ -134,18 +136,33 @@ export class Indexer {
   }
 
   /** Quét cả repo và trả về trạng thái để cập nhật từng file về sau. */
-  async scan(root: string, options: Pick<IndexerOptions, 'maxFileSize'> = {}): Promise<RepoState> {
+  async scan(root: string, options: Pick<IndexerOptions, 'maxFileSize'> & { previous?: RepoState } = {}): Promise<RepoState> {
+    const prev = options.previous;
     const scan = await scanRepo(root, {
       extensions: this.extensions,
       markerNames: new Set([...TS_CONFIG_NAMES, ...PY_ROOT_MARKERS]),
       ...(options.maxFileSize !== undefined ? { maxFileSize: options.maxFileSize } : {}),
+      ...(prev
+        ? {
+            reuse: (path: string, size: number, mtimeMs: number) => {
+              const m = prev.meta.get(path);
+              return !!m && m.size === size && m.mtimeMs === mtimeMs && prev.files.has(path);
+            },
+          }
+        : {}),
     });
     const files = new Map<string, FileIndex>();
-    for (const file of scan.files) files.set(file.path, await this.indexFile(file.path, file.content));
+    const meta = new Map<string, { size: number; mtimeMs: number }>();
+    for (const file of scan.files) {
+      const reused = file.reused ? prev?.files.get(file.path) : undefined;
+      files.set(file.path, reused ?? (await this.indexFile(file.path, file.content)));
+      meta.set(file.path, { size: file.size, mtimeMs: file.mtimeMs });
+    }
     const tsConfigs = await loadTsConfigs(root, scan.markers.filter((m) => TS_CONFIG_NAMES.includes(posix.basename(m))));
     return {
       root,
       files,
+      meta,
       skipped: scan.skipped,
       tsConfigs,
       pyRootMarkers: scan.markers.filter((m) => PY_ROOT_MARKERS.includes(posix.basename(m))),
@@ -287,6 +304,49 @@ async function readCompilerOptions(root: string, path: string, depth: number): P
     result.pathsDir = inherited.baseUrl !== undefined ? posix.join(inherited.configDir, inherited.baseUrl) : inherited.configDir;
   }
   return result;
+}
+
+const STATE_VERSION = 1;
+
+/** Ghi trạng thái ra JSON để cache (trong storage của extension, không ghi vào repo). */
+export function serializeState(state: RepoState, toolVersion: string): string {
+  return JSON.stringify({
+    v: STATE_VERSION,
+    tool: toolVersion,
+    root: state.root,
+    files: [...state.files.entries()],
+    meta: [...state.meta.entries()],
+    skipped: state.skipped,
+    tsConfigs: [...state.tsConfigs.entries()],
+    pyRootMarkers: state.pyRootMarkers,
+  });
+}
+
+/** Đọc cache; sai phiên bản hoặc hỏng thì trả về undefined (quét lại từ đầu). */
+export function deserializeState(text: string, toolVersion: string): RepoState | undefined {
+  try {
+    const raw = JSON.parse(text) as {
+      v?: number;
+      tool?: string;
+      root: string;
+      files: [string, FileIndex][];
+      meta: [string, { size: number; mtimeMs: number }][];
+      skipped: SkippedEntry[];
+      tsConfigs: [string, TsPathConfig][];
+      pyRootMarkers: string[];
+    };
+    if (raw.v !== STATE_VERSION || raw.tool !== toolVersion) return undefined;
+    return {
+      root: raw.root,
+      files: new Map(raw.files),
+      meta: new Map(raw.meta),
+      skipped: raw.skipped,
+      tsConfigs: new Map(raw.tsConfigs),
+      pyRootMarkers: raw.pyRootMarkers,
+    };
+  } catch {
+    return undefined;
+  }
 }
 
 function crash(file: string, err: unknown): ParseProblem {

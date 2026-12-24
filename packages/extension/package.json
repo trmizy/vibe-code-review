@@ -9,7 +9,9 @@
   "engines": {
     "vscode": "^1.90.0"
   },
-  "categories": ["Other"],
+  "categories": [
+    "Other"
+  ],
   "main": "./dist/extension.js",
   "activationEvents": [],
   "contributes": {
@@ -18,6 +20,35 @@
         "command": "codemap.openMap",
         "title": "Mở bản đồ",
         "category": "CodeMap"
+      },
+      {
+        "command": "codemap.revealInMap",
+        "title": "Hiện trên bản đồ",
+        "category": "CodeMap"
+      }
+    ],
+    "menus": {
+      "editor/context": [
+        {
+          "command": "codemap.revealInMap",
+          "group": "navigation@90",
+          "when": "resourceScheme == file"
+        }
+      ],
+      "explorer/context": [
+        {
+          "command": "codemap.revealInMap",
+          "group": "navigation@90",
+          "when": "resourceScheme == file && !explorerResourceIsFolder"
+        }
+      ]
+    },
+    "keybindings": [
+      {
+        "command": "codemap.revealInMap",
+        "key": "ctrl+alt+m",
+        "mac": "cmd+alt+m",
+        "when": "editorTextFocus"
       }
     ]
   },

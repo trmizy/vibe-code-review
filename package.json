@@ -12,7 +12,8 @@
     "lint": "eslint .",
     "test": "vitest run --root packages/core",
     "watch": "npm run watch -w codemap",
-    "inspect": "node packages/core/scripts/build-cli.mjs && node packages/core/dist/codemap.cjs inspect"
+    "inspect": "node packages/core/scripts/build-cli.mjs && node packages/core/dist/codemap.cjs inspect",
+    "bench:map": "esbuild packages/webview/bench/bench.ts --bundle --format=iife --target=es2022 --outfile=packages/webview/bench/dist/bench.js && node -e \"console.log('Mở packages/webview/bench/index.html?n=5000 trong trình duyệt')\""
   },
   "devDependencies": {
     "@eslint/js": "^9.17.0",

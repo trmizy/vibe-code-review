@@ -4,10 +4,12 @@ import { isToExtensionMessage, isToWebviewMessage } from '../src/index.js';
 describe('isToExtensionMessage', () => {
   it('nhận message hợp lệ', () => {
     expect(isToExtensionMessage({ type: 'ready' })).toBe(true);
+    expect(isToExtensionMessage({ type: 'refresh' })).toBe(true);
+    expect(isToExtensionMessage({ type: 'open', id: 'function:a.ts#f' })).toBe(true);
   });
 
   it('từ chối giá trị không phải message', () => {
-    for (const bad of [null, undefined, 42, 'ready', [], {}, { type: 'unknown' }, { type: 'init', workspaceName: 'x' }]) {
+    for (const bad of [null, undefined, 42, 'ready', [], {}, { type: 'unknown' }, { type: 'open' }, { type: 'open', id: 1 }, { type: 'init', workspaceName: 'x' }]) {
       expect(isToExtensionMessage(bad)).toBe(false);
     }
   });
@@ -20,10 +22,18 @@ describe('isToWebviewMessage', () => {
     expect(isToWebviewMessage({ type: 'init', workspaceName: null })).toBe(true);
   });
 
-  it('từ chối init sai kiểu', () => {
+  it('nhận graph, status, reveal hợp lệ', () => {
+    expect(isToWebviewMessage({ type: 'graph', nodes: [], edges: [], stats: { files: 0, skipped: 0, problems: 0, durationMs: 1 } })).toBe(true);
+    expect(isToWebviewMessage({ type: 'status', state: 'scanning', text: 'Đang quét' })).toBe(true);
+    expect(isToWebviewMessage({ type: 'reveal', id: 'x' })).toBe(true);
+  });
+
+  it('từ chối message sai kiểu', () => {
     expect(isToWebviewMessage({ type: 'init' })).toBe(false);
     expect(isToWebviewMessage({ type: 'init', workspaceName: 1 })).toBe(false);
     expect(isToWebviewMessage({ type: 'ready' })).toBe(false);
+    expect(isToWebviewMessage({ type: 'graph', nodes: {} })).toBe(false);
+    expect(isToWebviewMessage({ type: 'status', state: 'weird', text: '' })).toBe(false);
     expect(isToWebviewMessage(null)).toBe(false);
   });
 });

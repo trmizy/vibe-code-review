@@ -1,4 +1,7 @@
 // Bundle extension (Node, CommonJS) và webview (trình duyệt, IIFE) vào packages/extension/dist.
+import { copyFileSync, mkdirSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { dirname, join } from 'node:path';
 import * as esbuild from 'esbuild';
 
 const watch = process.argv.includes('--watch');
@@ -14,6 +17,8 @@ const configs = [
     format: 'cjs',
     target: 'node18',
     external: ['vscode'],
+    // Bundle cjs luôn có `require`, nhánh dùng import.meta không bao giờ chạy.
+    logOverride: { 'empty-import-meta': 'silent' },
     sourcemap: !production,
     minify: production,
   },
@@ -28,6 +33,23 @@ const configs = [
     minify: production,
   },
 ];
+
+// Grammar tree-sitter (WASM) và CSS của webview được chép nguyên vào dist.
+const WASM_FILES = [
+  'tree-sitter.wasm',
+  'tree-sitter-typescript.wasm',
+  'tree-sitter-tsx.wasm',
+  'tree-sitter-javascript.wasm',
+  'tree-sitter-python.wasm',
+];
+function copyAssets() {
+  const require = createRequire(join(process.cwd(), '../core/package.json'));
+  const wasmDir = dirname(require.resolve('@vscode/tree-sitter-wasm'));
+  mkdirSync('dist/wasm', { recursive: true });
+  for (const f of WASM_FILES) copyFileSync(join(wasmDir, f), join('dist/wasm', f));
+  copyFileSync('../webview/src/style.css', 'dist/webview.css');
+}
+copyAssets();
 
 if (watch) {
   for (const config of configs) {

@@ -1,0 +1,269 @@
+import { stat } from 'node:fs/promises';
+import * as vscode from 'vscode';
+import { prefixGraph, type CodeEdge, type CodeNode, type GraphStats } from '@codemap/core';
+import { buildIndex, deserializeState, Indexer, serializeState, type RepoState } from '@codemap/core/node';
+
+/**
+ * Giữ đồ thị của cả workspace và cập nhật nó khi file thay đổi.
+ * Chỉ đọc file của người dùng; cache ghi vào storage riêng của extension, không ghi vào repo.
+ */
+
+export interface WorkspaceGraph {
+  nodes: CodeNode[];
+  edges: CodeEdge[];
+  stats: GraphStats;
+}
+
+interface RootEntry {
+  folder: vscode.WorkspaceFolder;
+  /** Tiền tố đường dẫn khi workspace có nhiều thư mục gốc; rỗng khi chỉ có một. */
+  prefix: string;
+  state?: RepoState;
+}
+
+const CONFIG_FILES = new Set(['tsconfig.json', 'jsconfig.json', 'pyproject.toml', 'setup.py', 'setup.cfg', 'manage.py', 'requirements.txt', 'Pipfile', '.gitignore']);
+const SAVE_DEBOUNCE_MS = 300;
+const RESCAN_DEBOUNCE_MS = 1500;
+
+export class WorkspaceIndex implements vscode.Disposable {
+  private readonly indexer: Indexer;
+  private readonly toolVersion: string;
+  private roots: RootEntry[] = [];
+  private queue: Promise<unknown> = Promise.resolve();
+  private readonly disposables: vscode.Disposable[] = [];
+  private readonly changed = new vscode.EventEmitter<WorkspaceGraph>();
+  private readonly statusChanged = new vscode.EventEmitter<{ state: 'scanning' | 'ready' | 'error'; text: string }>();
+  private current: WorkspaceGraph | undefined;
+  private pendingSaves = new Map<string, vscode.TextDocument>();
+  private saveTimer: ReturnType<typeof setTimeout> | undefined;
+  private rescanTimer: ReturnType<typeof setTimeout> | undefined;
+  private started = false;
+
+  readonly onDidChange = this.changed.event;
+  readonly onDidChangeStatus = this.statusChanged.event;
+
+  constructor(private readonly context: vscode.ExtensionContext) {
+    this.indexer = new Indexer({ wasmDir: vscode.Uri.joinPath(context.extensionUri, 'dist', 'wasm').fsPath });
+    this.toolVersion = String((context.extension.packageJSON as { version?: string }).version ?? '0');
+  }
+
+  get graph(): WorkspaceGraph | undefined {
+    return this.current;
+  }
+
+  /** Lần gọi đầu: đọc cache, quét (chỉ file đổi), rồi bắt đầu theo dõi thay đổi. */
+  ensureStarted(): void {
+    if (this.started) return;
+    this.started = true;
+    this.disposables.push(
+      vscode.workspace.onDidSaveTextDocument((doc) => this.onSaved(doc)),
+      vscode.workspace.onDidChangeWorkspaceFolders(() => {
+        this.syncRoots();
+        void this.rescanAll();
+      }),
+    );
+    const watcher = vscode.workspace.createFileSystemWatcher('**/*', false, true, false);
+    watcher.onDidCreate((uri) => this.onCreatedOrDeleted(uri), undefined, this.disposables);
+    watcher.onDidDelete((uri) => this.onCreatedOrDeleted(uri), undefined, this.disposables);
+    this.disposables.push(watcher);
+    this.syncRoots();
+    void this.rescanAll();
+  }
+
+  /** Quét lại mọi thư mục gốc; file không đổi được dùng lại từ lần trước. */
+  rescanAll(force = false): Promise<void> {
+    return this.enqueue(async () => {
+      this.syncRoots(force);
+      if (this.roots.length === 0) {
+        this.publish(0, { state: 'ready', text: 'Chưa mở thư mục nào.' });
+        return;
+      }
+      const started = performance.now();
+      this.status('scanning', 'Đang quét workspace…');
+      for (const root of this.roots) {
+        const previous = force ? undefined : (root.state ?? (await this.loadCache(root)));
+        root.state = await this.indexer.scan(root.folder.uri.fsPath, previous ? { previous } : {});
+        void this.saveCache(root);
+      }
+      this.publish(performance.now() - started);
+    });
+  }
+
+  /** Cập nhật danh sách thư mục gốc theo workspace (đồng bộ, để tra đường dẫn được ngay cả trước lần quét đầu). */
+  private syncRoots(dropState = false): void {
+    const folders = vscode.workspace.workspaceFolders ?? [];
+    const multi = folders.length > 1;
+    const old = new Map(this.roots.map((r) => [r.folder.uri.toString(), r]));
+    this.roots = folders.map((folder) => {
+      const entry: RootEntry = { folder, prefix: multi ? uniqueName(folder, folders) : '' };
+      const state = old.get(folder.uri.toString())?.state;
+      if (!dropState && state) entry.state = state;
+      return entry;
+    });
+  }
+
+  /** Tìm thư mục gốc và đường dẫn tương đối (dùng `/`) của một file. */
+  locate(uri: vscode.Uri): { root: RootEntry; path: string } | undefined {
+    const folder = vscode.workspace.getWorkspaceFolder(uri);
+    const root = folder && this.roots.find((r) => r.folder.uri.toString() === folder.uri.toString());
+    if (!root) return undefined;
+    const base = folder.uri.path.endsWith('/') ? folder.uri.path : `${folder.uri.path}/`;
+    const inside = process.platform === 'win32' ? uri.path.toLowerCase().startsWith(base.toLowerCase()) : uri.path.startsWith(base);
+    if (!inside) return undefined;
+    return { root, path: uri.path.slice(base.length) };
+  }
+
+  /** Đường dẫn file như trên bản đồ (có tiền tố thư mục gốc nếu có). */
+  mapPath(uri: vscode.Uri): string | undefined {
+    const hit = this.locate(uri);
+    if (!hit) return undefined;
+    return hit.root.prefix ? `${hit.root.prefix}/${hit.path}` : hit.path;
+  }
+
+  /** Ngược lại với mapPath: đường dẫn trên bản đồ -> Uri thật. */
+  uriFor(mapFile: string): vscode.Uri | undefined {
+    for (const root of this.roots) {
+      if (!root.prefix) return vscode.Uri.joinPath(root.folder.uri, mapFile);
+      if (mapFile.startsWith(`${root.prefix}/`)) return vscode.Uri.joinPath(root.folder.uri, mapFile.slice(root.prefix.length + 1));
+    }
+    return undefined;
+  }
+
+  private onSaved(doc: vscode.TextDocument): void {
+    if (doc.uri.scheme !== 'file') return;
+    this.pendingSaves.set(doc.uri.toString(), doc);
+    clearTimeout(this.saveTimer);
+    this.saveTimer = setTimeout(() => void this.flushSaves(), SAVE_DEBOUNCE_MS);
+  }
+
+  private flushSaves(): Promise<void> {
+    const docs = [...this.pendingSaves.values()];
+    this.pendingSaves.clear();
+    return this.enqueue(async () => {
+      const started = performance.now();
+      let touched = false;
+      for (const doc of docs) {
+        const hit = this.locate(doc.uri);
+        if (!hit?.root.state) continue;
+        const name = hit.path.slice(hit.path.lastIndexOf('/') + 1);
+        if (CONFIG_FILES.has(name)) {
+          this.scheduleRescan();
+          continue;
+        }
+        // File mới hoặc bị bỏ qua (gitignore, quá lớn...) thì để lần quét lại quyết định.
+        if (!hit.root.state.files.has(hit.path)) {
+          if (this.indexer.adapterFor(hit.path)) this.scheduleRescan();
+          continue;
+        }
+        const info = await stat(doc.uri.fsPath).catch(() => undefined);
+        hit.root.state.files.set(hit.path, await this.indexer.indexFile(hit.path, doc.getText()));
+        if (info) hit.root.state.meta.set(hit.path, { size: info.size, mtimeMs: info.mtimeMs });
+        touched = true;
+      }
+      if (touched) {
+        this.publish(performance.now() - started);
+        for (const root of this.roots) void this.saveCache(root);
+      }
+    });
+  }
+
+  private onCreatedOrDeleted(uri: vscode.Uri): void {
+    const path = uri.path;
+    if (/[\\/](node_modules|\.git|dist|build|out|\.venv|venv|__pycache__)[\\/]/.test(path)) return;
+    const name = path.slice(path.lastIndexOf('/') + 1);
+    // Thư mục không có đuôi file: có thể chứa file code, nên cũng quét lại.
+    if (CONFIG_FILES.has(name) || this.indexer.adapterFor(name) || !name.includes('.')) this.scheduleRescan();
+  }
+
+  private scheduleRescan(): void {
+    clearTimeout(this.rescanTimer);
+    this.rescanTimer = setTimeout(() => void this.rescanAll(), RESCAN_DEBOUNCE_MS);
+  }
+
+  private publish(durationMs: number, status?: { state: 'ready' | 'error'; text: string }): void {
+    const nodes: CodeNode[] = [];
+    const edges: CodeEdge[] = [];
+    let files = 0;
+    let skipped = 0;
+    let problems = 0;
+    for (const root of this.roots) {
+      if (!root.state) continue;
+      const index = buildIndex(root.state);
+      files += index.files.length;
+      skipped += index.skipped.length;
+      problems += index.problems.length;
+      const part = root.prefix ? prefixGraph(root.prefix, index.nodes, index.edges) : index;
+      nodes.push(...part.nodes);
+      edges.push(...part.edges);
+    }
+    this.current = { nodes, edges, stats: { files, skipped, problems, durationMs } };
+    this.changed.fire(this.current);
+    this.status(status?.state ?? 'ready', status?.text ?? `Đã quét ${files} file`);
+  }
+
+  private status(state: 'scanning' | 'ready' | 'error', text: string): void {
+    this.statusChanged.fire({ state, text });
+  }
+
+  private enqueue(job: () => Promise<void>): Promise<void> {
+    const next = this.queue.then(job).catch((err: unknown) => {
+      const message = err instanceof Error ? err.message : String(err);
+      this.status('error', `Lỗi khi quét: ${message}`);
+    });
+    this.queue = next;
+    return next;
+  }
+
+  private cacheUri(root: RootEntry): vscode.Uri | undefined {
+    const base = this.context.storageUri;
+    if (!base) return undefined;
+    return vscode.Uri.joinPath(base, `index-${hash(root.folder.uri.toString())}.json`);
+  }
+
+  private async loadCache(root: RootEntry): Promise<RepoState | undefined> {
+    const uri = this.cacheUri(root);
+    if (!uri) return undefined;
+    try {
+      const bytes = await vscode.workspace.fs.readFile(uri);
+      const state = deserializeState(new TextDecoder().decode(bytes), this.toolVersion);
+      return state && state.root === root.folder.uri.fsPath ? state : undefined;
+    } catch {
+      return undefined;
+    }
+  }
+
+  private async saveCache(root: RootEntry): Promise<void> {
+    const uri = this.cacheUri(root);
+    if (!uri || !root.state || !this.context.storageUri) return;
+    try {
+      await vscode.workspace.fs.createDirectory(this.context.storageUri);
+      await vscode.workspace.fs.writeFile(uri, new TextEncoder().encode(serializeState(root.state, this.toolVersion)));
+    } catch {
+      // Cache chỉ để tăng tốc; ghi lỗi thì lần sau quét lại.
+    }
+  }
+
+  dispose(): void {
+    clearTimeout(this.saveTimer);
+    clearTimeout(this.rescanTimer);
+    for (const d of this.disposables.splice(0)) d.dispose();
+    this.changed.dispose();
+    this.statusChanged.dispose();
+    this.indexer.dispose();
+  }
+}
+
+function uniqueName(folder: vscode.WorkspaceFolder, all: readonly vscode.WorkspaceFolder[]): string {
+  const same = all.filter((f) => f.name === folder.name);
+  const base = folder.name.replace(/[/\\:#]/g, '_');
+  return same.length > 1 ? `${base}-${folder.index}` : base;
+}
+
+function hash(text: string): string {
+  let h = 2166136261;
+  for (let i = 0; i < text.length; i++) {
+    h ^= text.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return (h >>> 0).toString(16);
+}

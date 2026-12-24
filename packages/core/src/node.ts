@@ -1,6 +1,6 @@
 /** Entry chỉ dùng trong Node (extension host, CLI, test): có đọc file và chạy WASM. */
 export * from './index.js';
-export { Indexer, DEFAULT_ADAPTERS, buildIndex } from './indexer.js';
+export { Indexer, DEFAULT_ADAPTERS, buildIndex, serializeState, deserializeState } from './indexer.js';
 export type { FileIndex, IndexerOptions, ParseProblem, RepoIndex, RepoState } from './indexer.js';
 export { scanRepo, looksMinified, DEFAULT_MAX_FILE_SIZE } from './scan/scanner.js';
 export type { ScanOptions, ScanResult, ScannedFile, SkippedEntry, SkipReason } from './scan/scanner.js';
