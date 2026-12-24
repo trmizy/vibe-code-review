@@ -434,3 +434,113 @@ describe('C#', () => {
     expect(index.nodes.find((n) => n.qualifiedName === 'OrdersController')?.doc).toBe('API đơn hàng.');
   });
 });
+
+describe('PHP', () => {
+  it('Laravel: route (resource, group, chuỗi C@m), controller, Eloquent, DB::table, Job dispatch, feature test', async () => {
+    const index = await repo({
+      'routes/api.php': [
+        '<?php',
+        'use App\\Http\\Controllers\\OrderController;',
+        'use Illuminate\\Support\\Facades\\Route;',
+        '',
+        "Route::get('/orders/{id}', [OrderController::class, 'show'])->middleware('auth');",
+        "Route::prefix('admin')->group(function () {",
+        "    Route::post('/users', 'UserController@store');",
+        '});',
+        "Route::apiResource('photos', OrderController::class);",
+      ].join('\n'),
+      'app/Http/Controllers/OrderController.php': [
+        '<?php',
+        'namespace App\\Http\\Controllers;',
+        '',
+        'use App\\Models\\Order;',
+        'use App\\Jobs\\ShipOrder;',
+        '',
+        '/** Đơn hàng. */',
+        'class OrderController extends Controller',
+        '{',
+        '    public function show($id)',
+        '    {',
+        '        $order = Order::findOrFail($id);',
+        "        Order::where('id', $id)->update(['seen' => true]);",
+        "        DB::table('audit_log')->insert([]);",
+        '        ShipOrder::dispatch($order);',
+        '        return $order;',
+        '    }',
+        '    public function index() {}',
+        '}',
+      ].join('\n'),
+      'app/Http/Controllers/UserController.php': ['<?php', 'namespace App\\Http\\Controllers;', 'class UserController { public function store() {} }'].join('\n'),
+      'app/Models/Order.php': ['<?php', 'namespace App\\Models;', 'use Illuminate\\Database\\Eloquent\\Model;', 'class Order extends Model {}'].join('\n'),
+      'app/Jobs/ShipOrder.php': ['<?php', 'namespace App\\Jobs;', 'class ShipOrder { public function handle() {} }'].join('\n'),
+      'tests/Feature/OrderTest.php': [
+        '<?php',
+        'class OrderTest extends TestCase',
+        '{',
+        "    public function test_show() { $this->getJson('/api/orders/1')->assertOk(); }",
+        '}',
+      ].join('\n'),
+    });
+    expect(symbols(index, 'route')).toEqual([
+      'route routes/api.php#DELETE /api/photos/{id}',
+      'route routes/api.php#GET /api/orders/{id}',
+      'route routes/api.php#GET /api/photos',
+      'route routes/api.php#GET /api/photos/{id}',
+      'route routes/api.php#POST /api/admin/users',
+      'route routes/api.php#POST /api/photos',
+      'route routes/api.php#PUT /api/photos/{id}',
+    ]);
+    expect(edges(index, 'handles')).toEqual([
+      'handles routes/api.php#GET /api/orders/{id} -> app/Http/Controllers/OrderController.php#OrderController.show',
+      'handles routes/api.php#GET /api/photos -> app/Http/Controllers/OrderController.php#OrderController.index',
+      'handles routes/api.php#GET /api/photos/{id} -> app/Http/Controllers/OrderController.php#OrderController.show',
+      'handles routes/api.php#POST /api/admin/users -> app/Http/Controllers/UserController.php#UserController.store',
+    ]);
+    expect(edges(index, 'reads', 'writes')).toEqual([
+      'reads app/Http/Controllers/OrderController.php#OrderController.show -> orders',
+      'writes app/Http/Controllers/OrderController.php#OrderController.show -> audit_log',
+      'writes app/Http/Controllers/OrderController.php#OrderController.show -> orders',
+    ]);
+    expect(edges(index, 'calls', 'tests')).toEqual([
+      'calls app/Http/Controllers/OrderController.php#OrderController.show -> app/Jobs/ShipOrder.php#ShipOrder.handle',
+      'tests tests/Feature/OrderTest.php#OrderTest.test_show -> routes/api.php#GET /api/orders/{id} ?',
+    ]);
+  });
+
+  it('Symfony #[Route] + Doctrine entity/repository', async () => {
+    const index = await repo({
+      'src/Controller/OrderController.php': [
+        '<?php',
+        'namespace App\\Controller;',
+        'use App\\Repository\\OrderRepository;',
+        'use Symfony\\Component\\Routing\\Attribute\\Route;',
+        "#[Route('/api/orders')]",
+        'class OrderController',
+        '{',
+        '    public function __construct(private OrderRepository $orders) {}',
+        "    #[Route('/{id}', methods: ['GET'])]",
+        '    public function show(int $id) { return $this->orders->find($id); }',
+        '}',
+      ].join('\n'),
+      'src/Repository/OrderRepository.php': [
+        '<?php',
+        'namespace App\\Repository;',
+        'use App\\Entity\\Order;',
+        'class OrderRepository extends ServiceEntityRepository',
+        '{',
+        '    public function __construct(ManagerRegistry $registry) { parent::__construct($registry, Order::class); }',
+        '}',
+      ].join('\n'),
+      'src/Entity/Order.php': [
+        '<?php',
+        'namespace App\\Entity;',
+        'use Doctrine\\ORM\\Mapping as ORM;',
+        '#[ORM\\Entity(repositoryClass: OrderRepository::class)]',
+        "#[ORM\\Table(name: 'shop_orders')]",
+        'class Order {}',
+      ].join('\n'),
+    });
+    expect(symbols(index, 'route')).toEqual(['route src/Controller/OrderController.php#GET /api/orders/{id}']);
+    expect(edges(index, 'reads')).toEqual(['reads src/Controller/OrderController.php#OrderController.show -> shop_orders']);
+  });
+});
