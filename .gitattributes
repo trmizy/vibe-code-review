@@ -1,0 +1,5 @@
+# Mã nguồn dùng LF trên mọi máy.
+* text=auto eol=lf
+
+# Giữ nguyên từng byte của fixtures (CRLF, BOM) để test vị trí dòng thử đúng trường hợp.
+fixtures/** -text

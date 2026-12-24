@@ -1,0 +1,76 @@
+{
+  "$comment": "Viết tay từ việc đọc fixture. Hàm có decorator: span gồm cả dòng decorator. Route decorator: span là dòng decorator, nối tới hàm xử lý bằng cạnh handles. Tiền tố APIRouter(prefix=...) khai báo trong cùng file được gộp vào đường dẫn. Với file trong parseErrors: các node liệt kê phải có, node thừa trong chính file đó được chấp nhận.",
+  "files": [
+    "app.py",
+    "broken.py",
+    "clients/__init__.py",
+    "clients/payment.py",
+    "models.py",
+    "routes/__init__.py",
+    "routes/orders.py",
+    "routes/refunds.py",
+    "services/__init__.py",
+    "services/order_service.py",
+    "tests/test_orders.py",
+    "utils/__init__.py",
+    "utils/vi.py"
+  ],
+  "skipped": [],
+  "parseErrors": ["broken.py"],
+  "nodes": [
+    { "kind": "route", "file": "app.py", "qualifiedName": "GET /health", "startLine": 9, "endLine": 9 },
+    { "kind": "function", "file": "app.py", "qualifiedName": "health", "startLine": 9, "endLine": 12, "doc": "Kiểm tra server còn sống." },
+    { "kind": "function", "file": "app.py", "qualifiedName": "create_app", "startLine": 15, "endLine": 16 },
+
+    { "kind": "function", "file": "broken.py", "qualifiedName": "still_parsed", "startLine": 1, "endLine": 2 },
+
+    { "kind": "function", "file": "clients/payment.py", "qualifiedName": "get_rate", "startLine": 8, "endLine": 10 },
+    { "kind": "function", "file": "clients/payment.py", "qualifiedName": "charge", "startLine": 13, "endLine": 14 },
+
+    { "kind": "class", "file": "models.py", "qualifiedName": "Order", "startLine": 7, "endLine": 14 },
+    { "kind": "method", "file": "models.py", "qualifiedName": "Order.to_dict", "startLine": 13, "endLine": 14 },
+
+    { "kind": "route", "file": "routes/orders.py", "qualifiedName": "GET /orders", "startLine": 9, "endLine": 9 },
+    { "kind": "route", "file": "routes/orders.py", "qualifiedName": "POST /orders", "startLine": 9, "endLine": 9 },
+    { "kind": "function", "file": "routes/orders.py", "qualifiedName": "orders", "startLine": 9, "endLine": 18, "doc": "Liệt kê hoặc tạo đơn hàng." },
+    { "kind": "route", "file": "routes/orders.py", "qualifiedName": "GET /orders/<int:order_id>", "startLine": 21, "endLine": 21 },
+    { "kind": "function", "file": "routes/orders.py", "qualifiedName": "show_order", "startLine": 21, "endLine": 23 },
+    { "kind": "route", "file": "routes/orders.py", "qualifiedName": "DELETE /orders/<int:order_id>", "startLine": 26, "endLine": 26 },
+    { "kind": "function", "file": "routes/orders.py", "qualifiedName": "delete_order", "startLine": 26, "endLine": 30 },
+    { "kind": "function", "file": "routes/orders.py", "qualifiedName": "login_required", "startLine": 33, "endLine": 34 },
+
+    { "kind": "route", "file": "routes/refunds.py", "qualifiedName": "POST /refunds/", "startLine": 6, "endLine": 6 },
+    { "kind": "function", "file": "routes/refunds.py", "qualifiedName": "create_refund", "startLine": 6, "endLine": 9, "doc": "Tạo yêu cầu hoàn tiền." },
+    { "kind": "route", "file": "routes/refunds.py", "qualifiedName": "GET /refunds/{refund_id}", "startLine": 12, "endLine": 12 },
+    { "kind": "route", "file": "routes/refunds.py", "qualifiedName": "PUT /refunds/{refund_id}", "startLine": 12, "endLine": 12 },
+    { "kind": "function", "file": "routes/refunds.py", "qualifiedName": "refund_detail", "startLine": 12, "endLine": 14 },
+
+    { "kind": "class", "file": "services/order_service.py", "qualifiedName": "OrderService", "startLine": 4, "endLine": 34, "doc": "Nghiệp vụ đơn hàng." },
+    { "kind": "method", "file": "services/order_service.py", "qualifiedName": "OrderService.__init__", "startLine": 7, "endLine": 8 },
+    { "kind": "method", "file": "services/order_service.py", "qualifiedName": "OrderService.create", "startLine": 10, "endLine": 17, "doc": "Tạo đơn và trả về đơn đã lưu.\n\nTrả về dict của đơn." },
+    { "kind": "method", "file": "services/order_service.py", "qualifiedName": "OrderService.find_all", "startLine": 19, "endLine": 20 },
+    { "kind": "method", "file": "services/order_service.py", "qualifiedName": "OrderService.find_by_id", "startLine": 22, "endLine": 24 },
+    { "kind": "method", "file": "services/order_service.py", "qualifiedName": "OrderService.remove", "startLine": 26, "endLine": 27 },
+    { "kind": "method", "file": "services/order_service.py", "qualifiedName": "OrderService.validate", "startLine": 29, "endLine": 31 },
+    { "kind": "class", "file": "services/order_service.py", "qualifiedName": "OrderService.Error", "startLine": 33, "endLine": 34 },
+    { "kind": "function", "file": "services/order_service.py", "qualifiedName": "calculate_total", "startLine": 37, "endLine": 41 },
+    { "kind": "function", "file": "services/order_service.py", "qualifiedName": "fmt_id", "startLine": 44, "endLine": 44 },
+
+    { "kind": "function", "file": "tests/test_orders.py", "qualifiedName": "client", "startLine": 6, "endLine": 8, "isTest": true },
+    { "kind": "function", "file": "tests/test_orders.py", "qualifiedName": "test_create_order", "startLine": 11, "endLine": 13, "isTest": true },
+    { "kind": "function", "file": "tests/test_orders.py", "qualifiedName": "test_list_orders", "startLine": 16, "endLine": 17, "isTest": true },
+
+    { "kind": "function", "file": "utils/vi.py", "qualifiedName": "bo_dau", "startLine": 5, "endLine": 8, "doc": "Bỏ dấu: \"Đơn hàng\" -> \"Don hang\" 👍" },
+    { "kind": "function", "file": "utils/vi.py", "qualifiedName": "dinh_dang_tien", "startLine": 14, "endLine": 15 }
+  ],
+  "edges": [
+    { "kind": "handles", "from": "route:app.py#GET /health", "to": "function:app.py#health" },
+    { "kind": "handles", "from": "route:routes/orders.py#GET /orders", "to": "function:routes/orders.py#orders" },
+    { "kind": "handles", "from": "route:routes/orders.py#POST /orders", "to": "function:routes/orders.py#orders" },
+    { "kind": "handles", "from": "route:routes/orders.py#GET /orders/<int:order_id>", "to": "function:routes/orders.py#show_order" },
+    { "kind": "handles", "from": "route:routes/orders.py#DELETE /orders/<int:order_id>", "to": "function:routes/orders.py#delete_order" },
+    { "kind": "handles", "from": "route:routes/refunds.py#POST /refunds/", "to": "function:routes/refunds.py#create_refund" },
+    { "kind": "handles", "from": "route:routes/refunds.py#GET /refunds/{refund_id}", "to": "function:routes/refunds.py#refund_detail" },
+    { "kind": "handles", "from": "route:routes/refunds.py#PUT /refunds/{refund_id}", "to": "function:routes/refunds.py#refund_detail" }
+  ]
+}

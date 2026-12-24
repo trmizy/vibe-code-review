@@ -1,0 +1,6 @@
+{
+  "name": "ts-shop",
+  "private": true,
+  "dependencies": { "express": "^4.19.0", "axios": "^1.7.0", "react": "^18.3.0" },
+  "devDependencies": { "supertest": "^7.0.0" }
+}

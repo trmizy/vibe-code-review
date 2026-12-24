@@ -1,0 +1,103 @@
+import { symbolId, type CodeEdge, type CodeNode, type EdgeKind, type NodeKind } from '../model.js';
+import type { SyntaxNode } from './treeSitter.js';
+
+/** Thêm một ngôn ngữ = viết một adapter. */
+export interface LanguageAdapter {
+  readonly id: string;
+  /** Đuôi file, viết thường, có dấu chấm: `.ts`. */
+  readonly extensions: readonly string[];
+  /** Tên file grammar WASM cho file này. */
+  grammarFor(path: string): string;
+  /** Duyệt cây cú pháp và đưa node/cạnh vào ctx. */
+  extract(root: SyntaxNode, ctx: ExtractContext): void;
+}
+
+export interface SymbolInput {
+  kind: Exclude<NodeKind, 'folder' | 'file' | 'table'>;
+  name: string;
+  qualifiedName: string;
+  /** Node cú pháp đầu và cuối của vùng (có thể là cùng một node). */
+  from: SyntaxNode;
+  to?: SyntaxNode;
+  parentId: string;
+  doc?: string | undefined;
+}
+
+/** Dòng (từ 1) mà node bắt đầu. */
+export function startLineOf(node: SyntaxNode): number {
+  return node.startPosition.row + 1;
+}
+
+/** Dòng (từ 1) mà node kết thúc; node kết thúc ở cột 0 thì thuộc dòng trước. */
+export function endLineOf(node: SyntaxNode): number {
+  const { row, column } = node.endPosition;
+  return column === 0 && row > node.startPosition.row ? row : row + 1;
+}
+
+/** Thu thập kết quả của một file. Tự xử lý trùng id bằng hậu tố `~2`, `~3`. */
+export class ExtractContext {
+  readonly nodes: CodeNode[] = [];
+  readonly edges: CodeEdge[] = [];
+  private readonly seen = new Map<string, number>();
+
+  constructor(
+    readonly file: string,
+    readonly fileNodeId: string,
+    readonly isTest: boolean,
+  ) {}
+
+  addSymbol(input: SymbolInput): string {
+    let qualifiedName = input.qualifiedName;
+    const baseId = symbolId(input.kind, this.file, qualifiedName);
+    const count = (this.seen.get(baseId) ?? 0) + 1;
+    this.seen.set(baseId, count);
+    if (count > 1) qualifiedName = `${qualifiedName}~${count}`;
+    const id = symbolId(input.kind, this.file, qualifiedName);
+    const node: CodeNode = {
+      id,
+      kind: input.kind,
+      name: input.name,
+      qualifiedName,
+      file: this.file,
+      startLine: startLineOf(input.from),
+      endLine: endLineOf(input.to ?? input.from),
+      parentId: input.parentId,
+      isTest: this.isTest,
+      ...(input.doc !== undefined ? { doc: input.doc } : {}),
+    };
+    this.nodes.push(node);
+    return id;
+  }
+
+  addEdge(from: string, to: string, kind: EdgeKind, evidenceNode: SyntaxNode): void {
+    this.edges.push({
+      from,
+      to,
+      kind,
+      confidence: 'certain',
+      evidence: { file: this.file, line: startLineOf(evidenceNode) },
+    });
+  }
+}
+
+/** Duyệt các con có tên (bỏ null). */
+export function namedChildren(node: SyntaxNode): SyntaxNode[] {
+  return node.namedChildren.filter((c): c is SyntaxNode => c !== null);
+}
+
+/** Lấy giá trị của một literal chuỗi đơn giản (không nội suy). */
+export function stringLiteralValue(node: SyntaxNode | null | undefined): string | undefined {
+  if (!node) return undefined;
+  if (node.type === 'string') {
+    const text = node.text;
+    // JS: 'x' "x"; Python: "x", 'x', r"x", f"x" (f-string có nội suy thì bỏ).
+    const m = /^([rRuUbB]{0,2})("""|'''|"|')([\s\S]*)\2$/.exec(text);
+    if (m) return m[3];
+    return undefined;
+  }
+  if (node.type === 'template_string') {
+    if (namedChildren(node).some((c) => c.type === 'template_substitution')) return undefined;
+    return node.text.slice(1, -1);
+  }
+  return undefined;
+}

@@ -5,6 +5,9 @@ Kế hoạch đầy đủ nằm trong `CODEMAP_PLAN.md`. Đọc nó trước khi
 ## Cấu trúc
 
 - `packages/core`: TypeScript thuần (scan -> parse -> resolve -> graph -> query). Kiểu message dùng chung nằm ở `packages/core/src/protocol.ts`.
+  - `@codemap/core`: chỉ kiểu và hàm thuần, an toàn cho webview.
+  - `@codemap/core/node`: scanner, parser (WASM), indexer; chỉ dùng trong extension host, CLI và test.
+  - Thêm ngôn ngữ: viết một `LanguageAdapter` (xem `src/parse/adapter.ts`).
 - `packages/extension`: VS Code API. `esbuild.mjs` bundle cả extension lẫn webview vào `packages/extension/dist`.
 - `packages/webview`: mã chạy trong webview (trình duyệt, không có API vscode).
 - `fixtures/`: repo mẫu kèm đáp án.
