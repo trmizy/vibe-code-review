@@ -544,3 +544,88 @@ describe('PHP', () => {
     expect(edges(index, 'reads')).toEqual(['reads src/Controller/OrderController.php#OrderController.show -> shop_orders']);
   });
 });
+
+describe('Ruby', () => {
+  it('Rails: routes (resources lồng, member, namespace, to:), controller, model ActiveRecord, job, request spec', async () => {
+    const index = await repo({
+      'config/routes.rb': [
+        'Rails.application.routes.draw do',
+        "  root 'home#index'",
+        '  resources :orders, only: [:index, :show, :update] do',
+        '    resources :items, only: [:index]',
+        '    member do',
+        '      post :cancel',
+        '    end',
+        '  end',
+        '  namespace :api do',
+        "    get 'health', to: 'health#check'",
+        '  end',
+        "  post '/login' => 'sessions#create'",
+        'end',
+      ].join('\n'),
+      'app/controllers/orders_controller.rb': [
+        '# Đơn hàng.',
+        'class OrdersController < ApplicationController',
+        '  before_action :load_order',
+        '',
+        '  def index',
+        '    @orders = Order.where(paid: true).order(:id)',
+        '  end',
+        '',
+        '  def show; end',
+        '',
+        '  def update',
+        '    @order.update!(params[:order])',
+        '    ShipOrderJob.perform_later(@order.id)',
+        '  end',
+        '',
+        '  def cancel',
+        '    OrderCanceller.new.call(@order)',
+        '  end',
+        '',
+        '  private',
+        '',
+        '  def load_order',
+        '    @order = Order.find(params[:id])',
+        '  end',
+        'end',
+      ].join('\n'),
+      'app/controllers/api/health_controller.rb': ['module Api', '  class HealthController < ApplicationController', '    def check; end', '  end', 'end'].join('\n'),
+      'app/models/order.rb': ['class Order < ApplicationRecord', "  self.table_name = 'shop_orders'", 'end'].join('\n'),
+      'app/jobs/ship_order_job.rb': ['class ShipOrderJob < ApplicationJob', '  def perform(id); end', 'end'].join('\n'),
+      'app/services/order_canceller.rb': ['class OrderCanceller', '  def call(order)', '    order.cancel!', '  end', 'end'].join('\n'),
+      'spec/requests/orders_spec.rb': ["RSpec.describe 'Orders' do", "  it 'lists' do", "    get '/orders'", '  end', 'end'].join('\n'),
+    });
+    expect(symbols(index, 'route')).toEqual([
+      'route config/routes.rb#GET /',
+      'route config/routes.rb#GET /api/health',
+      'route config/routes.rb#GET /orders',
+      'route config/routes.rb#GET /orders/:id',
+      'route config/routes.rb#GET /orders/:order_id/items',
+      'route config/routes.rb#PATCH /orders/:id',
+      'route config/routes.rb#POST /login',
+      'route config/routes.rb#POST /orders/:id/cancel',
+      'route config/routes.rb#PUT /orders/:id',
+    ]);
+    expect(edges(index, 'handles')).toEqual([
+      'handles config/routes.rb#GET /api/health -> app/controllers/api/health_controller.rb#Api.HealthController.check',
+      'handles config/routes.rb#GET /orders -> app/controllers/orders_controller.rb#OrdersController.index',
+      'handles config/routes.rb#GET /orders/:id -> app/controllers/orders_controller.rb#OrdersController.show',
+      'handles config/routes.rb#PATCH /orders/:id -> app/controllers/orders_controller.rb#OrdersController.update',
+      'handles config/routes.rb#POST /orders/:id/cancel -> app/controllers/orders_controller.rb#OrdersController.cancel',
+      'handles config/routes.rb#PUT /orders/:id -> app/controllers/orders_controller.rb#OrdersController.update',
+    ]);
+    expect(edges(index, 'reads', 'writes')).toEqual([
+      'reads app/controllers/orders_controller.rb#OrdersController.index -> shop_orders',
+      'reads app/controllers/orders_controller.rb#OrdersController.load_order -> shop_orders',
+    ]);
+    expect(edges(index, 'calls', 'tests', 'uses').filter((e) => !e.includes('table:') && !e.includes('-> shop_orders'))).toEqual([
+      'calls app/controllers/orders_controller.rb#OrdersController.cancel -> app/services/order_canceller.rb#OrderCanceller',
+      'calls app/controllers/orders_controller.rb#OrdersController.cancel -> app/services/order_canceller.rb#OrderCanceller.call',
+      'calls app/controllers/orders_controller.rb#OrdersController.update -> app/jobs/ship_order_job.rb#ShipOrderJob.perform',
+      'tests spec/requests/orders_spec.rb -> config/routes.rb#GET /orders ?',
+      'uses app/controllers/orders_controller.rb#OrdersController -> app/controllers/orders_controller.rb#OrdersController.load_order',
+    ]);
+    expect(index.nodes.find((n) => n.qualifiedName === 'OrdersController')?.doc).toBe('Đơn hàng.');
+  });
+});
