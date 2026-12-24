@@ -9,6 +9,7 @@ import { extract, type ExtractOptions } from './extract.js';
 import { gitInfo } from './git.js';
 import { impactReport, STATIC_LIMITS_NOTE, type ImpactEntry } from './analysis.js';
 import { analyzeChanges } from './changes.js';
+import { arg, positional } from './cliArgs.js';
 
 declare const __dirname: string | undefined;
 
@@ -34,24 +35,6 @@ function usage(): never {
   process.exit(1);
 }
 
-function arg(args: string[], name: string): string | undefined {
-  const i = args.indexOf(name);
-  return i >= 0 ? args[i + 1] : undefined;
-}
-
-function positional(args: string[]): string[] {
-  const out: string[] = [];
-  for (let i = 0; i < args.length; i++) {
-    const a = args[i];
-    if (a === undefined) continue;
-    if (a.startsWith('--')) {
-      i++;
-      continue;
-    }
-    out.push(a);
-  }
-  return out;
-}
 
 /** Bộ sinh số ngẫu nhiên có seed để có thể chạy lại đúng mẫu đã soát. */
 function rng(seed: number): () => number {

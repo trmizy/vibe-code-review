@@ -13,6 +13,9 @@
     "test": "vitest run --root packages/core",
     "watch": "npm run watch -w codemap",
     "inspect": "node packages/core/scripts/build-cli.mjs && node packages/core/dist/codemap.cjs inspect",
+    "cli": "node packages/core/scripts/build-cli.mjs",
+    "package": "npm run typecheck && npm run package -w codemap",
+    "agent:install": "node scripts/install-agent.mjs",
     "bench:map": "esbuild packages/webview/bench/bench.ts --bundle --format=iife --target=es2022 --outfile=packages/webview/bench/dist/bench.js && node -e \"console.log('Mở packages/webview/bench/index.html?n=5000 trong trình duyệt')\""
   },
   "devDependencies": {

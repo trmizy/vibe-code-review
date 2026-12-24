@@ -13,6 +13,7 @@ Kế hoạch đầy đủ nằm trong `CODEMAP_PLAN.md`. Đọc nó trước khi
 - `packages/extension`: VS Code API. `esbuild.mjs` bundle cả extension lẫn webview vào `packages/extension/dist`.
 - `packages/webview`: mã chạy trong webview (trình duyệt, không có API vscode).
 - `fixtures/`: repo mẫu kèm đáp án.
+- `agents/codemap.md`: hướng dẫn dùng CLI cho AI agent (nguồn duy nhất). `scripts/install-agent.mjs` dựng CLI (minify) và cài thành skill Claude Code, `AGENTS.md`, rule Cursor, Copilot, Gemini.
 
 ## Lệnh
 

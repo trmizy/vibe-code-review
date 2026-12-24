@@ -1,4 +1,5 @@
 // Bundle CLI thành một file Node + chép WASM cần thiết bên cạnh, để chạy được mà không cần node_modules.
+// --minify: dùng cho bản chép vào repo của người dùng (skill/agent), để chính CodeMap bỏ qua nó khi quét.
 import { copyFileSync, mkdirSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
@@ -19,6 +20,7 @@ await esbuild.build({
   format: 'cjs',
   target: 'node18',
   logLevel: 'warning',
+  minify: process.argv.includes('--minify'),
   define: { 'import.meta.url': 'undefined' },
 });
 

@@ -54,3 +54,8 @@
 - Icon cho extension.
 - Repo lớn: thử trên django (2988 file, 44.733 nút, 75.758 cạnh) mất 11,2 s quét, RSS 436 MB, và message graph gửi sang webview khoảng 44 MB. Nên gửi graph nén/rút gọn (bỏ trường thừa, chỉ gửi nút ở mức zoom hiện tại) hoặc chia nhỏ theo thư mục.
 - Chưa thử trong Extension Host thật (mới chạy bản đóng gói với stub `vscode`): cần cài .vsix vào VS Code và thử bằng tay, nhất là webview với graph lớn.
+
+## Từ phần skill cho agent
+
+- CLI quét lại cả repo mỗi lần gọi (django: khoảng 11 s). Nên có cache trên đĩa (ngoài repo, ví dụ thư mục cache của người dùng) dùng lại file chưa đổi theo size + mtime, như extension đang làm trong bộ nhớ.
+- MCP server bọc các lệnh search/extract/impact/changes để agent gọi như tool, giữ index trong bộ nhớ giữa các lần gọi (cần thêm dependency `@modelcontextprotocol/sdk`).

@@ -1,0 +1,64 @@
+# CodeMap
+
+Bản đồ cho source code: xem repo như một tấm bản đồ, tìm chức năng bằng tiếng Việt hay tiếng Anh, trích code đúng phạm vi để gửi AI, xem sửa một chỗ thì ảnh hưởng tới đâu, và soát những gì vừa sửa so với git. Hỗ trợ TypeScript, JavaScript và Python. Chỉ đọc code tĩnh: không chạy code của repo, không gửi dữ liệu ra khỏi máy.
+
+CodeMap có ba cách dùng, cùng chung một lõi phân tích (`packages/core`).
+
+## 1. Extension VS Code
+
+```sh
+npm install
+npm run package
+code --install-extension packages/extension/codemap-0.1.0.vsix
+```
+
+Hướng dẫn đầy đủ (5 thao tác chính, phím tắt, giới hạn, cam kết dữ liệu không rời máy) ở [packages/extension/README.md](packages/extension/README.md).
+
+## 2. CLI
+
+```sh
+npm install
+npm run cli
+node packages/core/dist/codemap.cjs search  <repo> đổi mật khẩu
+node packages/core/dist/codemap.cjs extract <repo> <id hoặc từ khóa> --preset ai
+node packages/core/dist/codemap.cjs impact  <repo> <id hoặc từ khóa>
+node packages/core/dist/codemap.cjs changes <repo>
+node packages/core/dist/codemap.cjs inspect <repo>
+```
+
+Thêm `--json` vào `search`, `impact`, `changes` để lấy kết quả máy đọc được. File `codemap.cjs` và thư mục `wasm/` bên cạnh chép đi đâu cũng chạy được, chỉ cần Node 18+.
+
+## 3. Skill cho AI coding agent
+
+Agent dùng CLI để tìm đúng chỗ trong code, xem ảnh hưởng trước khi sửa, và soát thay đổi trước khi xong việc. Hướng dẫn cho agent viết một lần ở [agents/codemap.md](agents/codemap.md), script cài sẽ chuyển sang định dạng của từng agent:
+
+```sh
+npm install
+
+# Claude Code, cho mọi project của bạn (~/.claude/skills/codemap)
+npm run agent:install -- --claude
+
+# Claude Code, chỉ trong một project (<repo>/.claude/skills/codemap)
+npm run agent:install -- --claude-project <repo>
+
+# Codex (AGENTS.md), Cursor (.cursor/rules), Copilot (.github/copilot-instructions.md), Gemini CLI (GEMINI.md)
+npm run agent:install -- --repo <repo>
+npm run agent:install -- --repo <repo> --agents codex,cursor
+```
+
+Lưu ý:
+
+- Với `--repo`, CLI được chép vào `<repo>/.codemap/bin`, thư mục này tự bỏ qua trong git (có `.gitignore` riêng). Người khác clone repo cần chạy lại lệnh cài, nếu không file hướng dẫn sẽ trỏ tới CLI không có.
+- Với `AGENTS.md`, `copilot-instructions.md`, `GEMINI.md` có sẵn, script chỉ chèn hoặc thay khối giữa `<!-- codemap:start -->` và `<!-- codemap:end -->`, phần còn lại giữ nguyên.
+- Bản CLI cài cho agent được minify, nên khi CodeMap quét repo nó tự bỏ qua chính mình.
+- Mỗi lần gọi CLI quét lại cả repo: repo khoảng 100 file mất dưới nửa giây, repo khoảng 3000 file mất cỡ 11 giây.
+
+## Phát triển
+
+```sh
+npm run build   # kiểm tra kiểu 3 package rồi bundle extension
+npm run lint
+npm test
+```
+
+Quy tắc cho agent làm việc trên chính repo này ở [AGENTS.md](AGENTS.md), kế hoạch ở [CODEMAP_PLAN.md](CODEMAP_PLAN.md), việc để sau ở [BACKLOG.md](BACKLOG.md).

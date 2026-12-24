@@ -1,0 +1,23 @@
+/* Đọc tham số dòng lệnh của CLI. */
+
+export function arg(args: string[], name: string): string | undefined {
+  const i = args.indexOf(name);
+  return i >= 0 ? args[i + 1] : undefined;
+}
+
+/** Cờ bật/tắt, không có giá trị đi kèm. Các cờ còn lại (--limit, --scope...) lấy token kế tiếp làm giá trị. */
+const BOOLEAN_FLAGS = new Set(['--json', '--no-callers', '--no-schema']);
+
+export function positional(args: string[]): string[] {
+  const out: string[] = [];
+  for (let i = 0; i < args.length; i++) {
+    const a = args[i];
+    if (a === undefined) continue;
+    if (a.startsWith('--')) {
+      if (!BOOLEAN_FLAGS.has(a)) i++;
+      continue;
+    }
+    out.push(a);
+  }
+  return out;
+}
