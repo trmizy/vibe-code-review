@@ -493,7 +493,13 @@ class Resolver {
   }
 
   private constructorOf(cls: CodeNode): Target {
-    const ctor = this.symbols.get(cls.file)?.get(`${cls.qualifiedName}.constructor`) ?? this.symbols.get(cls.file)?.get(`${cls.qualifiedName}.__init__`);
+    let ctor = this.symbols.get(cls.file)?.get(`${cls.qualifiedName}.constructor`) ?? this.symbols.get(cls.file)?.get(`${cls.qualifiedName}.__init__`);
+    // C++ `A::A() {}` ở file .cpp, class ở header: tìm trong cùng package (không đi lên class cha).
+    const unit = this.units.get(cls.file);
+    if (!ctor && unit && PACKAGE_LANGUAGES.has(unit.language)) {
+      const found = this.pkg.lookup(unit.language, [unit.facts.package ?? ''], `${cls.qualifiedName}.constructor`).nodes.filter((n) => n.kind === 'method');
+      if (found.length === 1) ctor = found[0];
+    }
     return { kind: 'symbol', node: ctor ?? cls };
   }
 

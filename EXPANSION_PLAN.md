@@ -52,7 +52,9 @@ Bảng và collection đều là nút `table`. Nguồn định nghĩa được g
 - Nối producer và consumer của queue/topic theo tên literal (SQS, SNS, Kafka, RabbitMQ, BullMQ, Celery). Đánh dấu `inferred`.
 - Nhiều service trong một repo (monorepo) và nhiều thư mục gốc (multi-root) đều được nối chéo.
 
-## Đợt 11: ngôn ngữ có sẵn grammar trong `@vscode/tree-sitter-wasm` (không cần dependency mới)
+## Đợt 11: ngôn ngữ có sẵn grammar trong `@vscode/tree-sitter-wasm` (không cần dependency mới) (xong)
+
+Đã làm đủ 7 ngôn ngữ trong bảng. C/C++ có thêm route cpp-httplib và Crow. Đã thử trên repo thật: gothinkster realworld (Go, Rust axum, Laravel, Rails), spring-petclinic, eShopOnWeb, Crow, redis.
 
 | Ngôn ngữ | Framework web | ORM / DB |
 |---|---|---|
@@ -75,4 +77,4 @@ Gói hiện tại không có grammar cho ba ngôn ngữ này, nên cần thêm f
 
 ## Ảnh hưởng tới gói .vsix
 
-Mỗi grammar thêm vào làm tăng kích thước: C# khoảng 5 MB, C++ khoảng 5,4 MB, PHP khoảng 1 MB. Bản .vsix sẽ tăng từ khoảng 0,6 MB lên khoảng 6–8 MB (đã nén). Grammar chỉ được nạp khi repo có file của ngôn ngữ đó.
+Mỗi grammar thêm vào làm tăng kích thước: C# khoảng 5 MB, C++ khoảng 5,4 MB, PHP khoảng 1 MB. Bản .vsix sẽ tăng từ khoảng 0,6 MB lên khoảng 6–8 MB (đã nén). Grammar chỉ được nạp khi repo có file của ngôn ngữ đó. Thực tế sau đợt 11 (có đủ grammar Go, Java, C#, PHP, Ruby, Rust, C++): bản .vsix nặng 1,78 MB.

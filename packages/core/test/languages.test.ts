@@ -719,3 +719,131 @@ describe('Rust', () => {
     expect(edges(index, 'handles')).toEqual(['handles src/main.rs#GET /api/users/{id} -> src/main.rs#get_user']);
   });
 });
+
+describe('C/C++', () => {
+  it('#include, class + method ngoài class (A::f), field ->, new, namespace; cpp-httplib route; SQL chuỗi; file .c', async () => {
+    const index = await repo({
+      'include/shop/repo.h': [
+        '#pragma once',
+        'namespace shop {',
+        'class Repo {',
+        ' public:',
+        '  void persist(int id);',
+        '};',
+        '}',
+      ].join('\n'),
+      'src/repo.cpp': [
+        '#include "shop/repo.h"',
+        'namespace shop {',
+        'void Repo::persist(int id) {',
+        '  exec("INSERT INTO orders (id) VALUES (?)");',
+        '}',
+        '}',
+      ].join('\n'),
+      'src/orders.h': [
+        '#pragma once',
+        '#include <memory>',
+        '#include "shop/repo.h"',
+        'namespace shop {',
+        '/// Dịch vụ đơn hàng.',
+        'class OrderService {',
+        ' public:',
+        '  OrderService();',
+        '  void create(int id);',
+        '  int count() { return helper(); }',
+        ' private:',
+        '  int helper();',
+        '  Repo* repo_;',
+        '};',
+        '}',
+      ].join('\n'),
+      'src/orders.cpp': [
+        '#include "orders.h"',
+        'namespace shop {',
+        'OrderService::OrderService() : repo_(new Repo()) {}',
+        '// Tạo đơn.',
+        'void OrderService::create(int id) {',
+        '  validate(id);',
+        '  repo_->persist(id);',
+        '}',
+        'int OrderService::helper() { return query("SELECT count(*) FROM orders"); }',
+        '}',
+      ].join('\n'),
+      'src/main.cpp': [
+        '#include "orders.h"',
+        '#include "httplib.h"',
+        '',
+        'static void handle_create(const httplib::Request& req, httplib::Response& res) {',
+        '  auto s = new shop::OrderService();',
+        '  s->create(1);',
+        '}',
+        '',
+        'int main() {',
+        '  httplib::Server svr;',
+        '  svr.Post("/orders", handle_create);',
+        '  svr.Get("/health", [](const httplib::Request&, httplib::Response& res) { res.set_content("ok", "text/plain"); });',
+        '  std::cout << "up";',
+        '  return 0;',
+        '}',
+      ].join('\n'),
+      'src/util.c': ['#include <stdio.h>', 'int validate(int id) { return id > 0; }'].join('\n'),
+      'db/schema.sql': 'CREATE TABLE orders (id INT PRIMARY KEY);',
+    });
+    expect(symbols(index, 'class')).toEqual(['class include/shop/repo.h#Repo', 'class src/orders.h#OrderService']);
+    expect(symbols(index, 'route')).toEqual(['route src/main.cpp#GET /health', 'route src/main.cpp#POST /orders']);
+    expect(edges(index, 'handles')).toEqual(['handles src/main.cpp#POST /orders -> src/main.cpp#handle_create']);
+    expect(edges(index, 'calls')).toEqual([
+      'calls src/main.cpp#handle_create -> src/orders.cpp#OrderService.constructor',
+      'calls src/main.cpp#handle_create -> src/orders.cpp#OrderService.create',
+      // kiểu của field repo_ nằm ở header, method định nghĩa ở .cpp: chỉ đoán theo tên.
+      'calls src/orders.cpp#OrderService.create -> src/repo.cpp#Repo.persist ?',
+      'calls src/orders.cpp#OrderService.create -> src/util.c#validate',
+      'calls src/orders.h#OrderService.count -> src/orders.cpp#OrderService.helper',
+    ]);
+    expect(edges(index, 'imports')).toEqual([
+      'imports src/main.cpp -> src/orders.h',
+      'imports src/orders.cpp -> src/orders.h',
+      'imports src/orders.h -> include/shop/repo.h',
+      'imports src/repo.cpp -> include/shop/repo.h',
+    ]);
+    expect(edges(index, 'reads', 'writes')).toEqual([
+      'reads src/orders.cpp#OrderService.helper -> orders',
+      'writes src/repo.cpp#Repo.persist -> orders',
+    ]);
+    expect(index.nodes.find((n) => n.qualifiedName === 'OrderService')?.doc).toBe('Dịch vụ đơn hàng.');
+    expect(index.nodes.find((n) => n.qualifiedName === 'OrderService.create')?.doc).toBe('Tạo đơn.');
+  });
+
+  it('Crow: CROW_ROUTE, .methods(nhiều method, HTTPMethod::Post), CROW_BP_ROUTE; template specialization', async () => {
+    const index = await repo({
+      'main.cpp': [
+        '#include "crow.h"',
+        'template <bool B> struct Flag {};',
+        'template <> struct Flag<true> { void on() {} };',
+        'crow::response list_items() { return crow::response(200); }',
+        'int main() {',
+        '  crow::SimpleApp app;',
+        '  crow::Blueprint bp("api");',
+        '  CROW_ROUTE(app, "/")([]() { return "hi"; });',
+        '  CROW_ROUTE(app, "/items").methods("GET"_method, "POST"_method)([]() { return list_items(); });',
+        '  CROW_ROUTE(app, "/json").methods(crow::HTTPMethod::Post)([](const crow::request& req) { return list_items(); });',
+        '  CROW_BP_ROUTE(bp, "/ping")([]() { return "pong"; });',
+        '  app.port(18080).run();',
+        '}',
+      ].join('\n'),
+    });
+    expect(symbols(index, 'route')).toEqual([
+      'route main.cpp#ANY /',
+      'route main.cpp#ANY /ping',
+      'route main.cpp#GET /items',
+      'route main.cpp#POST /items',
+      'route main.cpp#POST /json',
+    ]);
+    expect(edges(index, 'calls')).toEqual([
+      'calls main.cpp#GET /items -> main.cpp#list_items',
+      'calls main.cpp#POST /items -> main.cpp#list_items',
+      'calls main.cpp#POST /json -> main.cpp#list_items',
+    ]);
+    expect(symbols(index, 'class')).toEqual(['class main.cpp#Flag', 'class main.cpp#Flag~2']);
+  });
+});
