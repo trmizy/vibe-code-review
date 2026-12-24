@@ -17,10 +17,14 @@ const END = '<!-- codemap:end -->';
 const AGENTS = ['codex', 'cursor', 'copilot', 'gemini'];
 
 const DESCRIPTION =
-  'Bản đồ code tĩnh cho repo TypeScript/JavaScript/Python: tìm nơi cài đặt một tính năng theo mô tả (tiếng Việt hoặc tiếng Anh), ' +
-  'xem sửa một hàm/API/bảng DB thì ảnh hưởng API, code, test nào, lấy code kèm nơi gọi làm ngữ cảnh, và soát thay đổi chưa commit ' +
-  '(hàm bị xoá còn bị gọi, test nên chạy). Use when locating where a feature is implemented, checking the blast radius before editing, ' +
-  'or reviewing uncommitted changes in a TS/JS/Python codebase.';
+  'Static code map of the repository (TypeScript, JavaScript, Python, Go, Java, C#, PHP, Ruby, Rust, C, C++, Kotlin, Dart): ' +
+  'find where a feature is implemented from a description (English or Vietnamese), see which API routes, code and tests ' +
+  'depend on a function, route or DB table before editing it, extract a function with its callers as context, and review ' +
+  'uncommitted changes (deleted functions still called, tests to run). Use when locating a feature, checking the blast radius ' +
+  'before an edit, or reviewing changes before finishing.';
+
+const PLUGIN_SKILL = join(repoRoot, 'plugins', 'codemap', 'skills', 'codemap', 'SKILL.md');
+const NPM_NAME = '@trmizy/codemap';
 
 function usage() {
   console.log(`Cách dùng:
@@ -34,21 +38,25 @@ function usage() {
         cursor  -> <repo>/.cursor/rules/codemap.mdc
         copilot -> <repo>/.github/copilot-instructions.md (khối như trên)
         gemini  -> <repo>/GEMINI.md (khối như trên)
+  node scripts/install-agent.mjs --plugin
+      Viết lại skill của plugin Claude Code (plugins/codemap/skills/codemap/SKILL.md),
+      gọi CLI qua npx ${NPM_NAME}@<phiên bản extension>. Chạy mỗi khi sửa agents/codemap.md hay đổi phiên bản.
   Có thể ghép nhiều lựa chọn trong một lần chạy.`);
   process.exit(1);
 }
 
 function parseArgs(argv) {
-  const opts = { claude: false, claudeProject: undefined, repo: undefined, agents: AGENTS };
+  const opts = { claude: false, claudeProject: undefined, repo: undefined, agents: AGENTS, plugin: false };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === '--claude') opts.claude = true;
+    else if (a === '--plugin') opts.plugin = true;
     else if (a === '--claude-project') opts.claudeProject = argv[++i];
     else if (a === '--repo') opts.repo = argv[++i];
     else if (a === '--agents') opts.agents = (argv[++i] ?? '').split(',').map((s) => s.trim()).filter(Boolean);
     else usage();
   }
-  if (!opts.claude && !opts.claudeProject && !opts.repo) usage();
+  if (!opts.claude && !opts.claudeProject && !opts.repo && !opts.plugin) usage();
   if (opts.claudeProject === '' || opts.repo === '' || opts.agents.some((a) => !AGENTS.includes(a))) usage();
   for (const dir of [opts.claudeProject, opts.repo]) {
     if (dir !== undefined && !existsSync(dir)) {
@@ -106,16 +114,29 @@ function upsertBlock(path, body) {
   write(path, next);
 }
 
+function skillFile(cli) {
+  return `---\nname: codemap\ndescription: ${JSON.stringify(DESCRIPTION)}\n---\n\n${render(cli)}`;
+}
+
 function installSkill(skillDir, cli) {
   copyCli(join(skillDir, 'bin'));
-  write(join(skillDir, 'SKILL.md'), `---\nname: codemap\ndescription: ${JSON.stringify(DESCRIPTION)}\n---\n\n${render(cli)}`);
+  write(join(skillDir, 'SKILL.md'), skillFile(cli));
   console.log(`  chép CLI vào ${join(skillDir, 'bin')}`);
 }
 
 const opts = parseArgs(process.argv.slice(2));
 
-console.log('Dựng CLI...');
-execFileSync(process.execPath, [join(repoRoot, 'packages', 'core', 'scripts', 'build-cli.mjs'), '--minify'], { stdio: 'inherit' });
+if (opts.plugin) {
+  // Plugin không mang theo CLI (24 MB WASM): skill gọi gói npm đúng phiên bản.
+  const { version } = JSON.parse(readFileSync(join(repoRoot, 'packages', 'extension', 'package.json'), 'utf8'));
+  console.log('Plugin Claude Code:');
+  write(PLUGIN_SKILL, skillFile(`npx -y ${NPM_NAME}@${version}`));
+}
+
+if (opts.claude || opts.claudeProject || opts.repo) {
+  console.log('Dựng CLI...');
+  execFileSync(process.execPath, [join(repoRoot, 'packages', 'core', 'scripts', 'build-cli.mjs'), '--minify'], { stdio: 'inherit' });
+}
 
 if (opts.claude) {
   const dir = join(homedir(), '.claude', 'skills', 'codemap');

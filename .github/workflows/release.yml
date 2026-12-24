@@ -1,0 +1,73 @@
+# Chạy khi đẩy tag dạng v0.1.0 (phải khớp "version" trong packages/extension/package.json).
+# Luôn tạo GitHub Release kèm file .vsix và gói npm .tgz.
+# Chỉ đăng lên VS Code Marketplace / Open VSX / npm khi đã thêm secret tương ứng
+# (VSCE_PAT, OVSX_PAT, NPM_TOKEN) trong Settings > Secrets and variables > Actions. Thiếu secret nào thì bỏ qua bước đó.
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+  id-token: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    env:
+      VSCE_PAT: ${{ secrets.VSCE_PAT }}
+      OVSX_PAT: ${{ secrets.OVSX_PAT }}
+      NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          registry-url: https://registry.npmjs.org
+
+      - name: Tag matches version
+        run: |
+          v=$(node -p "require('./packages/extension/package.json').version")
+          if [ "v$v" != "$GITHUB_REF_NAME" ]; then
+            echo "Tag $GITHUB_REF_NAME khác phiên bản v$v trong packages/extension/package.json"
+            exit 1
+          fi
+
+      - run: npm ci
+      - run: npm run build
+      - run: npm run lint
+      - run: npm test
+
+      - name: Plugin version and skill are in sync
+        run: |
+          npm run release:sync
+          git diff --exit-code -- plugins .claude-plugin
+
+      - name: Package extension
+        run: npm run package
+
+      - name: Package CLI for npm
+        run: |
+          npm run pack:npm
+          npm pack ./out/npm --pack-destination out
+
+      - name: GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" packages/extension/codemap-*.vsix out/trmizy-codemap-*.tgz --title "$GITHUB_REF_NAME" --generate-notes
+
+      - name: Publish to VS Code Marketplace
+        if: env.VSCE_PAT != ''
+        run: npx --yes @vscode/vsce@3.9.2 publish --packagePath packages/extension/codemap-*.vsix
+
+      - name: Publish to Open VSX
+        if: env.OVSX_PAT != ''
+        run: npx --yes ovsx@1.5.0 publish packages/extension/codemap-*.vsix -p "$OVSX_PAT"
+
+      - name: Publish CLI to npm
+        if: env.NPM_TOKEN != ''
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: npm publish ./out/npm --access public --provenance

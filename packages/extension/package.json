@@ -1,16 +1,62 @@
 {
   "name": "codemap",
-  "displayName": "CodeMap",
-  "description": "Google Maps cho source code: bản đồ code, tìm bằng tiếng Việt, trích xuất cho AI, xem ảnh hưởng và \"vừa sửa\". Mọi thứ chạy trên máy.",
+  "displayName": "CodeMap: Code Graph & AI Context",
+  "description": "A map of your codebase: functions, API routes and DB tables in one graph. Search in English or Vietnamese, see the blast radius of a change, extract exact context for AI, and review what an AI agent just changed. Runs fully offline.",
   "version": "0.1.0",
-  "publisher": "codemap-local",
+  "publisher": "trmizy",
+  "author": "trmizy",
   "private": true,
-  "license": "UNLICENSED",
+  "license": "AGPL-3.0-only",
+  "icon": "media/icon.png",
+  "galleryBanner": {
+    "color": "#0f1d30",
+    "theme": "dark"
+  },
+  "homepage": "https://github.com/trmizy/vibe-code-review#readme",
+  "bugs": {
+    "url": "https://github.com/trmizy/vibe-code-review/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/trmizy/vibe-code-review.git"
+  },
   "engines": {
     "vscode": "^1.90.0"
   },
   "categories": [
+    "Visualization",
+    "AI",
     "Other"
+  ],
+  "keywords": [
+    "code map",
+    "code graph",
+    "call graph",
+    "architecture",
+    "impact analysis",
+    "blast radius",
+    "dependency graph",
+    "codebase visualization",
+    "api routes",
+    "database",
+    "microservices",
+    "ai context",
+    "claude code",
+    "cursor",
+    "copilot",
+    "tree-sitter",
+    "typescript",
+    "python",
+    "go",
+    "java",
+    "csharp",
+    "php",
+    "ruby",
+    "rust",
+    "kotlin",
+    "dart",
+    "c++",
+    "vietnamese"
   ],
   "main": "./dist/extension.js",
   "activationEvents": [],
@@ -101,23 +147,12 @@
   "scripts": {
     "build": "node esbuild.mjs",
     "watch": "node esbuild.mjs --watch",
-    "package": "node esbuild.mjs --production && npx --yes @vscode/vsce@3.9.2 package --no-dependencies --skip-license --out codemap-0.1.0.vsix"
+    "package": "node esbuild.mjs --production && npx --yes @vscode/vsce@3.9.2 package --no-dependencies --baseContentUrl https://github.com/trmizy/vibe-code-review/blob/main/packages/extension --baseImagesUrl https://github.com/trmizy/vibe-code-review/raw/main/packages/extension"
   },
   "devDependencies": {
     "@codemap/core": "*",
     "@codemap/webview": "*"
   },
-  "repository": {
-    "type": "git",
-    "url": "https://github.com/trmizy/vibe-code-review.git"
-  },
-  "keywords": [
-    "code map",
-    "call graph",
-    "impact analysis",
-    "vietnamese",
-    "ai"
-  ],
   "capabilities": {
     "untrustedWorkspaces": {
       "supported": "limited",

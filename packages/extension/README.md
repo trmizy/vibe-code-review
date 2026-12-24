@@ -1,121 +1,122 @@
-# CodeMap: Google Maps cho source code
+# CodeMap: Code Graph & AI Context
 
-CodeMap vẽ cả repo thành một bản đồ: thư mục, file, hàm, API và bảng DB nằm chung một chỗ. Bạn tìm bằng tiếng Việt, bấm vào một hàm để thấy ai gọi nó và nó gọi gì, trích xuất code để dán cho AI, xem sửa một chỗ thì ảnh hưởng tới đâu, và xem AI vừa đụng vào những gì.
+CodeMap draws your whole repository as one map: folders, files, functions, API routes and database tables. Click a function to see who calls it and what it calls, search in plain English or Vietnamese, extract exact code context to paste into an AI, see what a change would break, and review what an AI agent just touched.
 
-Mọi thứ chạy trên máy bạn: không server, không tài khoản, không gọi AI, không gửi dữ liệu đi đâu.
+Everything runs on your machine: no server, no account, no AI calls, no telemetry.
 
-## Cài đặt
+[Tiếng Việt](README.vi.md)
 
-1. Mở VS Code, vào Extensions, bấm `...` rồi chọn **Install from VSIX...**.
-2. Chọn file `codemap-0.1.0.vsix`.
-3. Mở thư mục dự án, nhấn `Ctrl+Shift+P` và chạy **CodeMap: Mở bản đồ**.
+> **Note:** the user interface is currently in Vietnamese (command names, map panel, dialogs). This README explains each command in English. An English UI is planned.
 
-Lần đầu CodeMap quét cả repo (repo vài trăm file mất dưới 1 giây, vài nghìn file mất vài giây). Những lần sau chỉ quét file đã đổi. Khi bạn lưu một file, bản đồ tự cập nhật.
+## Install
 
-Cần VS Code 1.90 trở lên. Tính năng "Vừa sửa" cần cài `git`.
+- **VS Code:** search for "CodeMap: Code Graph & AI Context" in the Extensions view.
+- **Cursor, Windsurf, VSCodium:** install from [Open VSX](https://open-vsx.org/).
+- **Manual:** download the `.vsix` from [GitHub Releases](https://github.com/trmizy/vibe-code-review/releases), then in the Extensions view click `...` and choose **Install from VSIX...**.
 
-## 5 thao tác chính
+Open a project folder, press `Ctrl+Shift+P` and run **CodeMap: Mở bản đồ** (Open map).
 
-### 1. Xem bản đồ
+The first scan reads the whole repository (a few hundred files take under a second, a few thousand take a few seconds). After that only changed files are re-read, and the map updates when you save. Requires VS Code 1.90+. The "Recently changed" view needs `git`.
 
-- Cuộn chuột để zoom, kéo để di chuyển, phím `0` để xem toàn bộ.
-- Bấm một ô để xem chi tiết: ai gọi nó (đường cam), nó gọi gì (đường xanh), bảng DB nó đọc/ghi, test của nó. Nét đứt là liên kết **suy đoán**, nét liền là **chắc chắn**.
-- Bấm đúp hoặc nhấn `Enter` để mở code đúng dòng.
-- Trong editor, chuột phải rồi chọn **CodeMap: Hiện trên bản đồ** (`Ctrl+Alt+M`) để bay tới hàm đang đặt con trỏ.
+## Five things you can do
 
-### 2. Tìm
+### 1. Explore the map
 
-- Ô tìm kiếm luôn nằm trên bản đồ. Nhấn `/` hoặc `Ctrl+F` trong bản đồ, hoặc chạy **CodeMap: Tìm** (`Ctrl+Alt+F`).
-- Gõ tên hàm, đường dẫn API, tên bảng, hoặc tiếng Việt có dấu hay không dấu đều được: `đăng nhập`, `hoan tien`, `tạo đơn hàng`, `bảng sản phẩm`.
-- Bộ lọc: Tất cả, API, Bảng DB, Hàm, Dùng nhiều nhất. Phím mũi tên để chọn, `Enter` để bay tới, `Esc` để xoá.
-- Thêm từ điển riêng trong setting `codemap.dictionary`, ví dụ:
+- Scroll to zoom, drag to pan, press `0` to fit everything.
+- Click a box to see its details: callers (orange lines), callees (blue lines), tables it reads or writes, and its tests. A solid line is a **certain** link; a dashed line is an **inferred** one.
+- Double-click or press `Enter` to open the code at that line.
+- In the editor, right-click and choose **CodeMap: Hiện trên bản đồ** (Show on map, `Ctrl+Alt+M`) to jump to the function under the cursor.
+
+### 2. Search
+
+- The search box sits on top of the map. Press `/` or `Ctrl+F` in the map, or run **CodeMap: Tìm** (Search, `Ctrl+Alt+F`).
+- Type a function name, a route path, a table name, or a description in English or Vietnamese (with or without accents): `change password`, `POST /orders`, `đăng nhập`, `hoan tien`.
+- Filters: All, API, DB tables, Functions, Most used. Arrow keys select, `Enter` jumps, `Esc` clears.
+- Add your own Vietnamese → English terms with the `codemap.dictionary` setting:
 
   ```json
-  "codemap.dictionary": { "chuyển khoản": ["transfer", "bank"], "phiếu nhập": ["receipt", "grn"] }
+  "codemap.dictionary": { "chuyển khoản": ["transfer", "bank"] }
   ```
 
-### 3. Trích xuất cho AI
+### 3. Extract context for AI
 
-- Bấm **Trích xuất** ở bảng chi tiết hoặc trên kết quả tìm, nhấn phím `E`, hoặc chuột phải trong editor rồi chọn **CodeMap: Trích xuất**.
-- Chọn phạm vi: chỉ đoạn này, kèm code nó gọi trực tiếp (mặc định), hoặc kèm toàn bộ phụ thuộc trong repo. Có thể bật hoặc tắt danh sách nơi gọi và schema bảng DB.
-- Có hai preset: **Cho AI** (có sẵn dòng yêu cầu để trống ở đầu) và **Cho sếp** (tóm tắt liên kết trước, code để cuối).
-- Code được lấy nguyên văn, kể cả phần chưa lưu trong editor. Hộp trích xuất hiện số dòng và số token **ước lượng**, và cảnh báo nếu thấy chuỗi giống khóa bí mật trước khi sao chép hoặc lưu.
-- Hành động: Sao chép, Lưu file `.md`, Mở trong tab mới.
+- Click **Trích xuất** (Extract) in the details panel or on a search result, press `E`, or right-click in the editor and choose **CodeMap: Trích xuất**.
+- Choose the scope: just this item, plus the code it calls directly (default), or plus every dependency in the repository. Callers and table schemas can be toggled.
+- Two presets: **For AI** (starts with an empty request line for you to fill in) and **For a manager** (summary of links first, code last).
+- Code is copied verbatim, including unsaved editor changes. The dialog shows line count and an **estimated** token count, and warns about strings that look like secrets before you copy or save.
 
-### 4. Sửa thì ảnh hưởng gì, và chỉ đường
+### 4. Impact and directions
 
-- Ở bảng chi tiết, bấm **Sửa thì ảnh hưởng gì** (phím `I`): CodeMap đếm số API, số nơi trong code và số test phụ thuộc vào mục đó. Bản đồ tô màu theo khoảng cách, và mỗi mục ghi rõ đi qua những hàm nào. Phần chỉ tới được qua liên kết suy đoán được tách riêng.
-- **Chỉ đường**: bấm **Chỉ đường từ đây** ở điểm đầu, chọn điểm cuối, rồi bấm **Chỉ đường tới đây**. Bản đồ đánh số từng chặng, mỗi chặng có dòng code chứng minh. Bạn có thể trích xuất cả đường đi. Nếu không có đường, CodeMap nói rõ và thử chiều ngược lại.
+- **Impact** (`I` in the details panel): counts the API routes, code locations and tests that depend on an item, colors the map by distance, and shows the call chain for each one. Anything reachable only through inferred links is listed separately.
+- **Directions**: pick a start, pick an end, and CodeMap numbers each hop on the map with the line of code that proves it. You can extract the whole path. If there is no path, it says so and tries the reverse direction.
 
-### 5. Vừa sửa (xem sau mỗi lần AI viết code)
+### 5. Recently changed (review after an AI edit)
 
-Bấm **Vừa sửa** trên thanh công cụ hoặc chạy **CodeMap: Vừa sửa (so với HEAD)**. CodeMap so code hiện tại với commit HEAD, tính cả file mới chưa track, và cho biết:
+Run **CodeMap: Vừa sửa (so với HEAD)** (Changes since HEAD). CodeMap compares the working tree with `HEAD`, including untracked files, and shows:
 
-- AI đã đụng những hàm nào, gom theo file, để bạn thấy chỗ nào nằm ngoài phạm vi yêu cầu.
-- Hàm bị xoá hoặc đổi tên mà vẫn còn nơi gọi tới (chỉ đúng dòng).
-- API nên thử lại và test nên chạy.
-- Code khác bị ảnh hưởng.
+- which functions were touched, grouped by file, so you can spot edits outside the requested scope;
+- functions that were deleted or renamed but are still called somewhere (with the exact line);
+- API routes worth re-testing and tests worth running;
+- other affected code.
 
-## Ngôn ngữ hỗ trợ
+## Supported languages and frameworks
 
-| Ngôn ngữ | Đọc được |
+| Language | What CodeMap reads |
 |---|---|
-| TypeScript, TSX, JavaScript, JSX | hàm, class, method, import/export, `require`, `import()`, route kiểu Express (Express, Fastify, Koa Router, Hono, Polka, kể cả `app.use('/api', router)` ở file khác), NestJS (`@Controller` + `@Get`..., `@MessagePattern`, GraphQL `@Query`/`@Mutation`), route theo thư mục (Next.js pages/api và app router, SvelteKit, Nuxt, Vercel, Netlify), Firebase Functions, middleware, decorator, JSX component, Prisma client |
-| Python | hàm, class, import, route Flask/FastAPI (kể cả `register_blueprint`, `include_router` ở file khác), Django `urlpatterns` (`include` nhiều tầng, class-based view, router Django REST Framework), decorator, ORM SQLAlchemy/SQLModel/Django/Flask-SQLAlchemy |
-| Go | hàm, method (kể cả method ở file khác cùng package), struct/interface, import theo module path, route net/http (cả mẫu `"GET /x"`), Gin, Echo, Fiber, Chi, gorilla/mux, kể cả nhóm `r.Group("/api")` truyền sang hàm khác; GORM (model, `TableName()`, `db.Find(&x)`), SQL trong chuỗi; `http.Get`/`http.NewRequest` tới service khác |
-| Java | class/interface/enum/record, method, constructor, package + import (kể cả `import x.*`, `import static`), kiểu field/biến; route Spring MVC/WebFlux (`@RequestMapping` + `@GetMapping`...), JAX-RS, Micronaut; `@KafkaListener`, `@RabbitListener`, `@JmsListener`, `@SqsListener`; JPA `@Entity`/`@Table`, Spring Data repository, MongoDB `@Document`, SQL trong chuỗi; RestTemplate, WebClient, Feign, MockMvc, KafkaTemplate, RabbitTemplate |
-| C# | class/struct/interface/record, method, constructor, property, namespace + `using`, partial class; route ASP.NET Core controller (`[Route("api/[controller]")]` + `[HttpGet]`...), minimal API (`MapGet`, `MapGroup`), Azure Functions (HTTP, Queue, Service Bus, Timer); EF Core (`DbSet<T>`, `[Table]`, `db.Orders.Where(...)`, `Set<T>()`), SQL trong chuỗi (Dapper, ADO.NET); `HttpClient` |
-| PHP | class/interface/trait/enum, method, hàm, namespace + `use`; route Laravel (`Route::get`, `[C::class, 'm']`, `'C@m'`, `resource`/`apiResource`, nhóm `prefix`/`namespace`, `routes/api.php` có `/api`), Symfony (`#[Route]`, `@Route`), Slim; Eloquent (model, `$table`, `Order::where()->get()`), `DB::table`, Doctrine (entity, repository), SQL trong chuỗi; Guzzle, `Http::get`; Job `dispatch()` -> `handle()` |
-| Ruby | module/class lồng nhau, method, `include`, `before_action`; route Rails `config/routes.rb` (`resources`/`resource` lồng nhau, `only`/`except`/`param`, `member`/`collection`, `namespace`/`scope`, `get 'x', to: 'c#a'`, `root`), Sinatra; ActiveRecord (model, `self.table_name`, `Order.where(...)`), SQL trong chuỗi; HTTParty, RestClient, Faraday, request spec; job `perform_later` -> `perform` |
-| Rust | hàm, struct/enum/trait, method trong `impl` (kể cả ở module khác), module theo đường dẫn file, `use crate::`/`super::`/`self::`, `mod x;`; route Axum (`route`, `nest`, `merge`), Actix (`#[get]`, `web::scope().service()`, `.route(..., web::get().to(h))`), Rocket (`mount`, `routes!`); SQLx (`query!`...), Diesel (`table!`, `orders::table`), SeaORM; reqwest |
-| Kotlin | class/interface/object/companion, hàm (kể cả hàm mở rộng `fun Route.x()`), package + import, kiểu field/tham số; route Spring (như Java), Ktor (`routing { route("/api") { get("/x") { } } }`, kể cả gọi sang `fun Route.orders()` ở file khác); JPA, Spring Data repository, Room (`@Entity`, `@Dao` + `@Query`/`@Insert`), Exposed (`object Users : Table("users")`), SQL trong chuỗi; RestTemplate, WebClient, Ktor client, Retrofit, Feign |
-| Dart, Flutter | class/mixin/extension/enum, hàm, method, constructor (kể cả `A.named`, `factory`), `import`/`part` (`package:app/x.dart` -> `lib/x.dart`); route shelf_router (`router.get('/x', h)`, `mount`, `@Route.get`, `@Route.mount`), dart_frog (`routes/**.dart` + `onRequest`); sqflite, drift, Floor, Firestore, SQL trong chuỗi; package http, dio |
-| C, C++ | hàm, class/struct (kể cả template specialization), method trong class và định nghĩa ngoài class (`void A::f() {}` ở file `.cpp`, class ở header), constructor, `#include "x.h"` (tương đối hoặc theo thư mục include), namespace, kiểu field/biến, `new`, `->`; route cpp-httplib (`svr.Get("/x", h)`), Crow (`CROW_ROUTE`, `.methods(...)`, `CROW_BP_ROUTE`); SQL trong chuỗi |
-| Cơ sở dữ liệu | SQL viết trong chuỗi (mọi hệ: PostgreSQL, MySQL, SQLite, SQL Server, Oracle...), Prisma, TypeORM/MikroORM, Sequelize, Mongoose (kể cả NestJS `@Schema`), Drizzle, Knex, Objection, MongoDB driver, Supabase, Firestore, DynamoDB; Python: Django ORM, SQLAlchemy/SQLModel, Peewee, Tortoise, PyMongo/Motor, Firestore, boto3 DynamoDB. Collection không có schema (MongoDB, Firestore, DynamoDB) được nhận theo nơi dùng |
-| Microservice | Lời gọi HTTP phía client có đường dẫn literal (`fetch`, `axios`, `got`, `ky`, `$fetch`, client tên `api`/`http`/`client`, supertest; Python `requests`, `httpx`, test client) nối tới route khớp method + path. Producer và consumer nối theo tên: NestJS `ClientProxy.send/emit` -> `@MessagePattern`/`@EventPattern`, BullMQ `queue.add` -> `new Worker` / `@Processor`, RabbitMQ (amqplib, pika), Kafka producer -> trigger Kafka, SQS/SNS client -> trigger serverless, Pub/Sub. Celery `task.delay()` được tính là gọi tới task. Các liên kết này là **suy đoán** |
-| Cấu hình serverless | `serverless.yml` (Serverless Framework) và `template.yaml` (AWS SAM): mỗi sự kiện HTTP, SQS, SNS, S3, lịch chạy... là một điểm vào nối tới hàm handler |
-| SQL | `CREATE TABLE`, câu SQL trong chuỗi (chỉ nối tới bảng đã biết) |
-| Prisma | `model`, `@@map` |
+| TypeScript, TSX, JavaScript, JSX | functions, classes, methods, imports/exports, `require`, `import()`; Express-style routes (Express, Fastify, Koa Router, Hono, Polka, including `app.use('/api', router)` across files), NestJS (`@Controller` + `@Get`, `@MessagePattern`, GraphQL resolvers), file-based routes (Next.js pages and app router, SvelteKit, Nuxt, Vercel, Netlify), Firebase Functions, JSX components |
+| Python | functions, classes, imports; Flask and FastAPI routes (including blueprints and `include_router` across files), Django `urlpatterns` (nested `include`, class-based views, DRF routers); SQLAlchemy, SQLModel, Django ORM, Flask-SQLAlchemy |
+| Go | functions, methods across files of a package, structs/interfaces, module imports; net/http (including `"GET /x"` patterns), Gin, Echo, Fiber, Chi, gorilla/mux with route groups passed between functions; GORM; SQL in strings; outgoing `http.Get` |
+| Java | classes, interfaces, enums, records, methods, constructors, packages and imports; Spring MVC/WebFlux, JAX-RS, Micronaut; Kafka/Rabbit/JMS/SQS listeners; JPA, Spring Data, MongoDB `@Document`, SQL in strings; RestTemplate, WebClient, Feign, MockMvc, Kafka and Rabbit templates |
+| C# | classes, structs, interfaces, records, methods, properties, namespaces, partial classes; ASP.NET Core controllers and minimal APIs (`MapGet`, `MapGroup`), Azure Functions; EF Core, Dapper/ADO.NET SQL; `HttpClient` |
+| PHP | classes, interfaces, traits, enums, functions, namespaces; Laravel routes (controllers, resources, groups, `routes/api.php`), Symfony `#[Route]`, Slim; Eloquent, `DB::table`, Doctrine, SQL in strings; Guzzle, `Http::get`; jobs |
+| Ruby | nested modules and classes, methods, `include`, `before_action`; Rails `config/routes.rb` (nested `resources`, `member`/`collection`, `namespace`/`scope`), Sinatra; ActiveRecord, SQL in strings; HTTParty, RestClient, Faraday; jobs |
+| Rust | functions, structs, enums, traits, `impl` methods across modules, module paths, `use crate::`/`super::`; Axum (`route`, `nest`, `merge`), Actix, Rocket; SQLx, Diesel, SeaORM; reqwest |
+| Kotlin | classes, objects, companions, extension functions, packages; Spring, Ktor routing (including `fun Route.orders()` in other files); JPA, Spring Data, Room, Exposed, SQL in strings; RestTemplate, WebClient, Ktor client, Retrofit, Feign |
+| Dart, Flutter | classes, mixins, extensions, enums, constructors (named and factory), `import`/`part`; shelf_router (including `mount` and `@Route`), dart_frog; sqflite, drift, Floor, Firestore, SQL in strings; http, dio |
+| C, C++ | functions, classes/structs, out-of-class method definitions (`void A::f()` in `.cpp`, class in a header), `#include "x.h"`; cpp-httplib, Crow; SQL in strings |
+| Databases | SQL in strings for any engine, Prisma, TypeORM, MikroORM, Sequelize, Mongoose, Drizzle, Knex, Objection, MongoDB driver, Supabase, Firestore, DynamoDB, plus the Python ORMs above. Schemaless collections are detected where they are used |
+| Microservices | HTTP calls with literal paths (`fetch`, `axios`, `requests`, `httpx`, and the clients above) are linked to the matching route in another service. Producers and consumers are linked by channel name: NestJS `ClientProxy`, BullMQ, RabbitMQ, Kafka, SQS/SNS, Pub/Sub, Celery. These links are **inferred** |
+| Serverless | `serverless.yml` and AWS SAM `template.yaml`: every HTTP, queue, storage or schedule event becomes an entry point linked to its handler |
 
-CodeMap tự bỏ qua thư mục và file theo `.gitignore`, `node_modules`, môi trường ảo Python, file build, file minified, file quá lớn (trên 600 KB), file nhị phân và `.env`.
+CodeMap skips files ignored by `.gitignore`, `node_modules`, Python virtual environments, build output, minified files, files over 600 KB, binaries and `.env` files.
 
-## Giới hạn
+## Limitations
 
-- CodeMap **đọc code tĩnh**. Nó có thể bỏ sót lời gọi qua tên chuỗi, event, queue, dependency injection, reflection, hay code sinh ra lúc chạy. Không thấy ảnh hưởng **không** có nghĩa là sửa sẽ không làm hỏng gì.
-- Một router được gắn ở nhiều tiền tố khác nhau: chỉ lấy tiền tố đầu tiên. Tiền tố toàn cục kiểu NestJS `app.setGlobalPrefix('api')` chưa được ghép.
-- Nối microservice chỉ dùng đường dẫn và tên kênh viết literal. URL ghép từ biến lúc chạy, hoặc khớp với hơn 3 route, thì bỏ qua. Consumer Kafka viết bằng code (kafkajs `consumer.subscribe`) chưa thành điểm vào.
-- Go, Java, C#, PHP, Ruby, Rust, C/C++: không theo dependency injection theo cấu hình, reflection, macro hay code sinh ra (Lombok, source generator, `method_missing`, macro Rust/C++). File C/C++ dùng macro dày đặc có thể bị lỗi cú pháp một phần; CodeMap vẫn đọc phần còn lại và báo lỗi. Method C++ định nghĩa ở file `.cpp` gọi qua field khai báo ở header chỉ được nối **suy đoán**.
-- Kotlin, Dart: grammar cũ hơn ngôn ngữ một chút. Cú pháp Dart rất mới (phần tử `?x` trong collection, Dart 3.8) có thể gây lỗi cú pháp cục bộ. Swift chưa hỗ trợ (xem BACKLOG).
-- Monorepo: bảng trùng tên khai báo ở nhiều service được tách thành nhiều node, tên hiện kèm service (`gym/audit_logs`). Lời gọi HTTP khớp nhiều route thì ưu tiên route viết cố định (`/sessions/no-show-reports` thắng `/sessions/:id`).
-- AWS CDK và Terraform chưa được đọc: handler khai báo ở đó không hiện thành điểm vào.
-- Liên kết **suy đoán** (nét đứt) được tạo khi chỉ có đúng một hàm trùng tên trong cùng ngôn ngữ và cùng service (thư mục có `package.json`, `go.mod`, `pom.xml`, `pyproject.toml`...), hoặc khi lời gọi HTTP/queue khớp route theo đường dẫn hay tên kênh. Hãy kiểm tra lại các liên kết này trước khi tin.
-- Số token chỉ là ước lượng (số ký tự chia 4), không phải số thật của model nào.
-- Cảnh báo khóa bí mật dựa trên mẫu chuỗi thường gặp. Nó không bắt được mọi loại khóa.
-- Trong workspace chưa được tin cậy (Restricted Mode), "Vừa sửa" bị tắt vì cần chạy git. Các tính năng khác vẫn dùng được.
-- Không hỗ trợ workspace ảo (ví dụ mở repo trực tiếp từ GitHub trên web).
+- CodeMap reads code **statically**. It can miss calls made through string names, events, dependency injection, reflection, macros or generated code. Seeing no impact does **not** mean a change is safe.
+- Cross-service links use literal paths and channel names only. URLs built at runtime, or calls matching more than three routes, are skipped.
+- An **inferred** (dashed) link is created when exactly one function with that name exists in the same language and the same service, or when an HTTP/queue call matches a route. Check these before trusting them.
+- Kotlin and Dart grammars lag slightly behind the newest syntax. Swift is not supported yet. AWS CDK and Terraform are not read.
+- Token counts are estimates (characters ÷ 4). The secret warning uses common patterns and will not catch every key.
+- In Restricted Mode, "Recently changed" is disabled because it runs `git`. Virtual workspaces are not supported.
 
-## Dữ liệu không rời máy
+## Your code stays on your machine
 
-Đây là điều đã kiểm tra trong code, không chỉ là lời hứa:
+This is checked in the code, not just promised:
 
-- Extension không gọi mạng. Không có `fetch`, `http`, `https`, `net` hay WebSocket nào trong code của CodeMap.
-- Giao diện bản đồ chạy với Content Security Policy `default-src 'none'`: chỉ chạy script của chính extension (có nonce), không tải gì từ mạng.
-- CodeMap chỉ **đọc** file trong repo và không bao giờ chạy code của dự án. Chương trình ngoài duy nhất nó gọi là `git`, và chỉ với các lệnh đọc (`rev-parse`, `status`, `diff`, `cat-file`). Các lệnh này chạy với `core.fsmonitor=false`, `--no-ext-diff`, `--no-textconv` và `GIT_OPTIONAL_LOCKS=0`, để cấu hình của repo không thể khiến git chạy chương trình khác hay ghi vào repo.
-- Cache chỉ mục nằm trong thư mục lưu trữ riêng của extension mà VS Code cấp, không ghi vào repo của bạn.
-- Nội dung chỉ rời khỏi CodeMap khi chính bạn bấm Sao chép (vào clipboard), Lưu (vào file bạn chọn) hoặc Mở tab mới.
+- The extension makes no network requests: there is no `fetch`, `http`, `https`, `net` or WebSocket in CodeMap's code.
+- The map runs under a Content Security Policy of `default-src 'none'`, loads only the extension's own nonce-tagged script, and fetches nothing from the network.
+- CodeMap only **reads** files and never runs your project's code. The only external program it calls is `git`, with read-only commands (`rev-parse`, `status`, `diff`, `cat-file`), run with `core.fsmonitor=false`, `--no-ext-diff`, `--no-textconv` and `GIT_OPTIONAL_LOCKS=0` so repository config cannot make git run other programs or write to the repository.
+- The index cache lives in the storage folder VS Code gives the extension, never in your repository.
+- Content leaves CodeMap only when you click Copy, Save or Open in new tab.
 
-## Lệnh
+## Commands
 
-| Lệnh | Phím tắt |
-|---|---|
-| CodeMap: Mở bản đồ | |
-| CodeMap: Tìm | `Ctrl+Alt+F` (Mac: `Cmd+Alt+Shift+F`) |
-| CodeMap: Vừa sửa (so với HEAD) | |
-| CodeMap: Hiện trên bản đồ | `Ctrl+Alt+M` (Mac: `Cmd+Alt+M`) |
-| CodeMap: Trích xuất | |
+| Command | Meaning | Shortcut |
+|---|---|---|
+| CodeMap: Mở bản đồ | Open map | |
+| CodeMap: Tìm | Search | `Ctrl+Alt+F` (Mac: `Cmd+Alt+Shift+F`) |
+| CodeMap: Vừa sửa (so với HEAD) | Changes since HEAD | |
+| CodeMap: Hiện trên bản đồ | Show on map | `Ctrl+Alt+M` (Mac: `Cmd+Alt+M`) |
+| CodeMap: Trích xuất | Extract | |
 
-Phím trong bản đồ: `+` và `-` để zoom, mũi tên để di chuyển, `0` để xem toàn bộ, `Enter` để mở code, `E` để trích xuất, `I` để xem ảnh hưởng, `/` để tìm, `Esc` để đóng.
+Keys inside the map: `+`/`-` zoom, arrows pan, `0` fit, `Enter` open code, `E` extract, `I` impact, `/` search, `Esc` close.
 
-## Giấy phép bên thứ ba
+## Use it from AI coding agents
 
-Xem [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). Mọi thành phần đi kèm đều theo giấy phép MIT.
+The same engine ships as a command-line tool, so Claude Code, Codex, Cursor, Copilot and Gemini CLI can search the code, check impact before editing, and review their own changes. See the [project README](https://github.com/trmizy/vibe-code-review#use-it-from-ai-coding-agents).
+
+## License
+
+Copyright (C) 2026 trmizy. Licensed under the [GNU Affero General Public License v3.0](LICENSE). For use under different terms (for example inside a closed-source product), open an issue on GitHub to ask about a commercial license.
+
+Bundled third-party components are listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md); they are under the MIT license or the Unlicense.

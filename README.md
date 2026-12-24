@@ -1,64 +1,94 @@
-# CodeMap
+<p align="center"><img src="packages/extension/media/icon.png" width="96" alt=""></p>
 
-Bản đồ cho source code: xem repo như một tấm bản đồ, tìm chức năng bằng tiếng Việt hay tiếng Anh, trích code đúng phạm vi để gửi AI, xem sửa một chỗ thì ảnh hưởng tới đâu, và soát những gì vừa sửa so với git. Hỗ trợ TypeScript, JavaScript và Python. Chỉ đọc code tĩnh: không chạy code của repo, không gửi dữ liệu ra khỏi máy.
+<h1 align="center">CodeMap</h1>
 
-CodeMap có ba cách dùng, cùng chung một lõi phân tích (`packages/core`).
+<p align="center"><b>Google Maps for your source code.</b> One graph of functions, API routes and database tables, for you in VS Code and for your AI coding agent on the command line.</p>
 
-## 1. Extension VS Code
+<p align="center"><a href="README.vi.md">Tiếng Việt</a></p>
+
+CodeMap reads a repository statically and links everything it can prove: who calls a function, which route a handler serves, which tables a query reads or writes, which tests cover what, and which HTTP calls or queue messages reach another service. Then it lets you:
+
+- **search** in plain English or Vietnamese (`change password`, `POST /orders`, `hoàn tiền`);
+- see the **blast radius** of a change: routes, code and tests that depend on it, with the call chain for each;
+- **extract** a function with its callers, callees, routes and table schemas, ready to paste into an AI;
+- **review what just changed** since `HEAD`: touched functions, deleted functions that are still called, routes to re-test, tests to run.
+
+It never runs your code and never sends anything over the network.
+
+**Languages:** TypeScript, JavaScript, Python, Go, Java, C#, PHP, Ruby, Rust, C, C++, Kotlin, Dart, plus SQL, Prisma and serverless configs. Framework-aware routes for Express, NestJS, Next.js, Flask, FastAPI, Django, Spring, ASP.NET Core, Laravel, Rails, Gin, Axum, Ktor and more; ORMs from Prisma and TypeORM to JPA, EF Core, Eloquent, ActiveRecord and GORM. Full list in the [extension README](packages/extension/README.md#supported-languages-and-frameworks).
+
+## VS Code extension
+
+Install "CodeMap: Code Graph & AI Context" from the VS Code Marketplace, or from [Open VSX](https://open-vsx.org/) for Cursor, Windsurf and VSCodium, or grab the `.vsix` from [Releases](https://github.com/trmizy/vibe-code-review/releases). Then run **CodeMap: Mở bản đồ** (Open map) from the command palette.
+
+The extension UI is currently in Vietnamese; the [extension README](packages/extension/README.md) explains every command in English.
+
+## Use it from AI coding agents
+
+### Claude Code plugin
+
+```text
+/plugin marketplace add trmizy/vibe-code-review
+/plugin install codemap@codemap
+```
+
+Claude then uses CodeMap to locate features, check impact before editing, and review its own changes before finishing.
+
+### Any agent, through the CLI
+
+```sh
+npx -y @trmizy/codemap search  . "change password" --json
+npx -y @trmizy/codemap impact  . "<id or keyword>" --json
+npx -y @trmizy/codemap extract . "<id or keyword>" --preset ai
+npx -y @trmizy/codemap changes . --json
+npx -y @trmizy/codemap inspect .
+```
+
+To install instructions for Codex (`AGENTS.md`), Cursor (`.cursor/rules`), Copilot (`.github/copilot-instructions.md`) or Gemini CLI (`GEMINI.md`) from a clone of this repository:
 
 ```sh
 npm install
-npm run package
-code --install-extension packages/extension/codemap-0.1.0.vsix
+npm run agent:install -- --repo <your repo>                       # all four
+npm run agent:install -- --repo <your repo> --agents codex,cursor
+npm run agent:install -- --claude                                  # Claude Code skill without the plugin
 ```
 
-Hướng dẫn đầy đủ (5 thao tác chính, phím tắt, giới hạn, cam kết dữ liệu không rời máy) ở [packages/extension/README.md](packages/extension/README.md).
+The CLI is copied to `<your repo>/.codemap/bin` (git-ignored by its own `.gitignore`). Existing instruction files keep their content: only the block between `<!-- codemap:start -->` and `<!-- codemap:end -->` is inserted or replaced. The agent instructions live in [agents/codemap.md](agents/codemap.md).
 
-## 2. CLI
+Each CLI call rescans the repository: about 100 files take under half a second, about 3000 files around 11 seconds.
+
+## How it compares
+
+| | CodeMap | Sourcegraph | Sourcetrail | AI repo maps (Aider, Repomix) |
+|---|---|---|---|---|
+| Runs offline, no server | yes | self-host or cloud | yes (archived) | yes |
+| API routes and DB tables as nodes | yes | no | no | no |
+| Cross-service links (HTTP, queues) | inferred | no | no | no |
+| Impact and "what just changed" review | yes | partial | no | no |
+
+## Development
 
 ```sh
 npm install
-npm run cli
-node packages/core/dist/codemap.cjs search  <repo> đổi mật khẩu
-node packages/core/dist/codemap.cjs extract <repo> <id hoặc từ khóa> --preset ai
-node packages/core/dist/codemap.cjs impact  <repo> <id hoặc từ khóa>
-node packages/core/dist/codemap.cjs changes <repo>
-node packages/core/dist/codemap.cjs inspect <repo>
-```
-
-Thêm `--json` vào `search`, `impact`, `changes` để lấy kết quả máy đọc được. File `codemap.cjs` và thư mục `wasm/` bên cạnh chép đi đâu cũng chạy được, chỉ cần Node 18+.
-
-## 3. Skill cho AI coding agent
-
-Agent dùng CLI để tìm đúng chỗ trong code, xem ảnh hưởng trước khi sửa, và soát thay đổi trước khi xong việc. Hướng dẫn cho agent viết một lần ở [agents/codemap.md](agents/codemap.md), script cài sẽ chuyển sang định dạng của từng agent:
-
-```sh
-npm install
-
-# Claude Code, cho mọi project của bạn (~/.claude/skills/codemap)
-npm run agent:install -- --claude
-
-# Claude Code, chỉ trong một project (<repo>/.claude/skills/codemap)
-npm run agent:install -- --claude-project <repo>
-
-# Codex (AGENTS.md), Cursor (.cursor/rules), Copilot (.github/copilot-instructions.md), Gemini CLI (GEMINI.md)
-npm run agent:install -- --repo <repo>
-npm run agent:install -- --repo <repo> --agents codex,cursor
-```
-
-Lưu ý:
-
-- Với `--repo`, CLI được chép vào `<repo>/.codemap/bin`, thư mục này tự bỏ qua trong git (có `.gitignore` riêng). Người khác clone repo cần chạy lại lệnh cài, nếu không file hướng dẫn sẽ trỏ tới CLI không có.
-- Với `AGENTS.md`, `copilot-instructions.md`, `GEMINI.md` có sẵn, script chỉ chèn hoặc thay khối giữa `<!-- codemap:start -->` và `<!-- codemap:end -->`, phần còn lại giữ nguyên.
-- Bản CLI cài cho agent được minify, nên khi CodeMap quét repo nó tự bỏ qua chính mình.
-- Mỗi lần gọi CLI quét lại cả repo: repo khoảng 100 file mất dưới nửa giây, repo khoảng 3000 file mất cỡ 11 giây.
-
-## Phát triển
-
-```sh
-npm run build   # kiểm tra kiểu 3 package rồi bundle extension
+npm run build   # typecheck the 3 packages, then bundle the extension
 npm run lint
 npm test
+npm run package # build the .vsix locally
+npm run pack:npm # build the npm CLI package into out/npm
 ```
 
-Quy tắc cho agent làm việc trên chính repo này ở [AGENTS.md](AGENTS.md), kế hoạch ở [CODEMAP_PLAN.md](CODEMAP_PLAN.md), việc để sau ở [BACKLOG.md](BACKLOG.md).
+Rules for agents working on this repository are in [AGENTS.md](AGENTS.md); contributions are welcome, see [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## Support the project
+
+If CodeMap saves you time, star the repository and tell a friend. Sponsorship links will appear on the repository page once they are set up.
+
+## License
+
+Copyright (C) 2026 trmizy.
+
+CodeMap is free software under the [GNU Affero General Public License v3.0](LICENSE). You can use, study, modify and share it; if you distribute a modified version, or let people use one over a network, you must publish its source under the same license.
+
+To use CodeMap under other terms, for example inside a closed-source product, open an issue to ask about a commercial license. The names "CodeMap" and the CodeMap logo identify the official releases from this repository; forks should use a different name.
+
+Third-party components bundled in the extension and CLI are listed in [THIRD_PARTY_NOTICES.md](packages/extension/THIRD_PARTY_NOTICES.md).

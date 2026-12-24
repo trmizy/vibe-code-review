@@ -1,9 +1,11 @@
-# Chỉ đóng gói bundle, WASM, CSS, README, giấy phép bên thứ ba và package.json.
+# Chỉ đóng gói bundle, WASM, CSS, icon, README, giấy phép và package.json.
 **
 !dist/extension.js
 !dist/webview.js
 !dist/webview.css
 !dist/wasm/*.wasm
+!media/icon.png
 !README.md
+!LICENSE
 !THIRD_PARTY_NOTICES.md
 !package.json

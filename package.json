@@ -16,7 +16,10 @@
     "cli": "node packages/core/scripts/build-cli.mjs",
     "package": "npm run typecheck && npm run package -w codemap",
     "agent:install": "node scripts/install-agent.mjs",
-    "bench:map": "esbuild packages/webview/bench/bench.ts --bundle --format=iife --target=es2022 --outfile=packages/webview/bench/dist/bench.js && node -e \"console.log('Mở packages/webview/bench/index.html?n=5000 trong trình duyệt')\""
+    "bench:map": "esbuild packages/webview/bench/bench.ts --bundle --format=iife --target=es2022 --outfile=packages/webview/bench/dist/bench.js && node -e \"console.log('Mở packages/webview/bench/index.html?n=5000 trong trình duyệt')\"",
+    "release:sync": "node scripts/sync-version.mjs",
+    "pack:npm": "node scripts/build-npm-cli.mjs",
+    "make:icon": "node scripts/make-icon.mjs"
   },
   "devDependencies": {
     "@eslint/js": "^9.17.0",
@@ -27,5 +30,6 @@
     "typescript": "~5.7.2",
     "typescript-eslint": "^8.18.0",
     "vitest": "^5.1.2"
-  }
+  },
+  "license": "AGPL-3.0-only"
 }

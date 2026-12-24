@@ -77,3 +77,9 @@
 - Kotlin: route kiểu hàm của Spring WebFlux (`router { GET("/x", h::get) }`, `coRouter`) và Ktor type-safe routing (`get<Articles> { }`) chưa thành route.
 - Dart: endpoint Serverpod (`class XEndpoint extends Endpoint`) chưa thành điểm vào; cú pháp Dart 3.8 (`?x` trong collection) làm grammar báo lỗi cục bộ.
 - C++: kiểu field khai báo ở header không có khi method được định nghĩa ở file `.cpp` (`A::f`), nên lời gọi qua field chỉ được nối suy đoán. Có thể ghép field của class từ header được `#include` ở bước resolver.
+
+## Từ đợt chuẩn bị phát hành
+
+- Giao diện tiếng Anh: lệnh và setting qua `package.nls.json` / `package.nls.vi.json`, chuỗi trong webview và thông báo của extension qua `vscode.l10n`, CLI in tiếng Anh khi `LANG` không phải `vi`. Hiện README tiếng Anh phải giải nghĩa tên lệnh tiếng Việt.
+- Ý tưởng cho bản trả phí hoặc GitHub Action (chỉ làm khi đã có người dùng): so sánh bản đồ giữa hai commit/nhánh (PR này đổi những luồng nào) và bình luận vào pull request; xuất sơ đồ kiến trúc ra Markdown/Mermaid/PDF; quy tắc kiến trúc (ví dụ controller không gọi thẳng DB) và báo vi phạm.
+- GIF demo cho README và trang Marketplace.

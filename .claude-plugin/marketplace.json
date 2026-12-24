@@ -1,0 +1,24 @@
+{
+  "name": "codemap",
+  "owner": {
+    "name": "trmizy"
+  },
+  "metadata": {
+    "description": "CodeMap: a static code map for AI coding agents."
+  },
+  "plugins": [
+    {
+      "name": "codemap",
+      "source": "./plugins/codemap",
+      "description": "Find where a feature lives, check the blast radius before an edit, extract context, and review uncommitted changes. 13 languages, runs offline.",
+      "version": "0.1.0",
+      "category": "development",
+      "keywords": [
+        "code-map",
+        "call-graph",
+        "impact-analysis",
+        "code-review"
+      ]
+    }
+  ]
+}
