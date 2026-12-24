@@ -15,3 +15,9 @@ def test_create_order(client):
 
 def test_list_orders(client):
     assert client.get("/api/orders").status_code == 200
+
+
+def test_calculate_total():
+    from services.order_service import calculate_total
+
+    assert calculate_total([{"price": 2, "qty": 3}]) == 6

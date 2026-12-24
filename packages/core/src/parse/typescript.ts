@@ -1,23 +1,30 @@
 import {
   namedChildren,
+  startLineOf,
   stringLiteralValue,
   type ExtractContext,
   type LanguageAdapter,
 } from './adapter.js';
+import type { Ref, RefHead, RefRole } from './facts.js';
+import { sqlTablesInString } from './sql.js';
 import { cleanJsComment } from './text.js';
 import type { SyntaxNode } from './treeSitter.js';
 
 /**
  * Adapter cho TS/TSX/JS/JSX.
  *
- * Quy tắc chính:
+ * Node:
  * - Hàm lồng trong hàm khác không tạo node riêng (thuộc hàm cha).
  * - `const f = () => {}`, `const f = memo(() => {})`, `exports.f = ...`, `module.exports = {...}`.
  * - Method trong class và trong object literal cấp cao nhất.
  * - Route Express-style: `router.post('/x', ...handlers)` là MỘT node route, code handler inline thuộc route.
+ *
+ * Facts (cho bước nối): import/export, lời gọi kèm gốc (biến cục bộ, biến có kiểu, this, import...),
+ * truy cập DB qua Prisma và câu SQL trong chuỗi.
  */
 
 const FUNCTION_VALUE = new Set(['arrow_function', 'function_expression', 'function', 'generator_function']);
+const FUNCTION_LIKE = new Set([...FUNCTION_VALUE, 'function_declaration', 'generator_function_declaration', 'method_definition']);
 const WRAPPER_DENYLIST = new Set([
   'map', 'filter', 'reduce', 'reduceRight', 'forEach', 'find', 'findIndex', 'some', 'every',
   'flatMap', 'sort', 'then', 'catch', 'finally', 'setTimeout', 'setInterval', 'describe', 'it', 'test',
@@ -28,7 +35,42 @@ const ROUTER_FACTORY_NEW = /^(Router|KoaRouter|Hono|Elysia)$/;
 const ROUTER_NAME = /^(app|router|routes)$|(Router|Routes|router)$/;
 const MAX_OBJECT_DEPTH = 3;
 
-interface Scope {
+const JS_GLOBALS = new Set([
+  'console', 'Math', 'JSON', 'Object', 'Array', 'String', 'Number', 'Boolean', 'Symbol', 'BigInt', 'Date', 'RegExp',
+  'Error', 'TypeError', 'RangeError', 'Promise', 'Map', 'Set', 'WeakMap', 'WeakSet', 'Reflect', 'Proxy', 'Intl',
+  'window', 'document', 'globalThis', 'process', 'Buffer', 'require', 'module', 'exports', 'setTimeout', 'setInterval',
+  'clearTimeout', 'clearInterval', 'queueMicrotask', 'structuredClone', 'fetch', 'URL', 'URLSearchParams', 'parseInt',
+  'parseFloat', 'isNaN', 'isFinite', 'encodeURIComponent', 'decodeURIComponent', 'atob', 'btoa', 'localStorage',
+  'sessionStorage', 'navigator', 'location', 'history', 'performance', 'crypto', 'TextEncoder', 'TextDecoder',
+  'AbortController', 'FormData', 'Headers', 'Request', 'Response', 'Blob', 'File', 'Event', 'CustomEvent', 'alert',
+  'Uint8Array', 'ArrayBuffer', 'DataView', 'Function', 'eval', 'undefined', 'NaN', 'Infinity',
+]);
+
+const PRISMA_READS = new Set(['findMany', 'findUnique', 'findUniqueOrThrow', 'findFirst', 'findFirstOrThrow', 'count', 'aggregate', 'groupBy']);
+const PRISMA_WRITES = new Set(['create', 'createMany', 'createManyAndReturn', 'update', 'updateMany', 'upsert', 'delete', 'deleteMany']);
+
+/** Bảng biến của một phạm vi: tên -> tên kiểu (undefined nếu không rõ). */
+class Scope {
+  readonly vars = new Map<string, string | undefined>();
+
+  constructor(
+    readonly parent: Scope | undefined,
+    readonly isFile: boolean,
+    /** Kiểu các field của class đang ở trong (cho `this.x`). */
+    readonly classFields?: Map<string, string | undefined>,
+  ) {}
+
+  lookup(name: string): { scope: Scope; type: string | undefined } | undefined {
+    if (this.vars.has(name)) return { scope: this, type: this.vars.get(name) };
+    return this.parent?.lookup(name);
+  }
+
+  fields(): Map<string, string | undefined> | undefined {
+    return this.classFields ?? this.parent?.fields();
+  }
+}
+
+interface NodeScope {
   parentId: string;
   /** Tiền tố tên đầy đủ, ví dụ `OrderService`. */
   prefix: string;
@@ -41,8 +83,11 @@ interface FileFacts {
 
 function unwrap(node: SyntaxNode | null): SyntaxNode | null {
   let cur = node;
-  while (cur && ['parenthesized_expression', 'as_expression', 'satisfies_expression', 'non_null_expression', 'type_assertion'].includes(cur.type)) {
-    cur = cur.namedChild(0);
+  while (
+    cur &&
+    ['parenthesized_expression', 'as_expression', 'satisfies_expression', 'non_null_expression', 'type_assertion', 'await_expression'].includes(cur.type)
+  ) {
+    cur = cur.namedChild(cur.type === 'type_assertion' ? 1 : 0);
   }
   return cur;
 }
@@ -107,6 +152,18 @@ function functionValue(value: SyntaxNode | null, depth = 0): SyntaxNode | undefi
   return undefined;
 }
 
+/** Lời gọi bọc hàm như memo(fn): trả về callee để ghi nhận tham chiếu (memo, asyncHandler...). */
+function wrapperCalls(value: SyntaxNode | null): SyntaxNode[] {
+  const out: SyntaxNode[] = [];
+  let v = unwrap(value);
+  while (v && v.type === 'call_expression') {
+    out.push(v);
+    const args = v.childForFieldName('arguments');
+    v = args ? unwrap(args.namedChild(0)) : null;
+  }
+  return out;
+}
+
 function collectFacts(root: SyntaxNode): FileFacts {
   const routerVars = new Set<string>();
   const otherVars = new Set<string>();
@@ -145,8 +202,8 @@ const HANDLER_ARG = new Set([
   'identifier', 'member_expression', 'call_expression', 'array', 'subscript_expression', ...FUNCTION_VALUE,
 ]);
 
-/** Nhận diện `X.method('/path', ...handlers)`. Trả về [METHOD, path] nếu là route. */
-function routeOf(call: SyntaxNode, facts: FileFacts): [string, string] | undefined {
+/** Nhận diện `X.method('/path', ...handlers)`. Trả về [METHOD, path, các tham số handler] nếu là route. */
+function routeOf(call: SyntaxNode, facts: FileFacts): [string, string, SyntaxNode[]] | undefined {
   const callee = call.childForFieldName('function');
   if (!callee || callee.type !== 'member_expression') return undefined;
   const method = callee.childForFieldName('property')?.text;
@@ -165,40 +222,343 @@ function routeOf(call: SyntaxNode, facts: FileFacts): [string, string] | undefin
   // Ở giữa cho phép object (ví dụ options của Fastify), không cho phép literal khác.
   if (rest.slice(0, -1).some((a) => !HANDLER_ARG.has(a.type) && a.type !== 'object')) return undefined;
   const verb = method === 'del' ? 'DELETE' : method.toUpperCase();
-  return [verb, path];
+  return [verb, path, rest];
+}
+
+/** Tên kiểu từ type_annotation: `: OrderService`, `: Repo<T>`, `: ns.Service`. Kiểu hợp/mảng: undefined. */
+function typeFromAnnotation(annotation: SyntaxNode | null): string | undefined {
+  if (!annotation) return undefined;
+  const t = annotation.type === 'type_annotation' ? annotation.namedChild(0) : annotation;
+  if (!t) return undefined;
+  if (t.type === 'type_identifier' || t.type === 'nested_type_identifier') return t.text;
+  if (t.type === 'generic_type') {
+    const name = t.childForFieldName('name') ?? t.namedChild(0);
+    return name ? typeFromAnnotation(name) : undefined;
+  }
+  return undefined;
+}
+
+/** Kiểu suy ra từ giá trị: `new X()` -> X. */
+function typeFromValue(value: SyntaxNode | null): string | undefined {
+  const v = unwrap(value);
+  if (v?.type === 'new_expression') {
+    const ctor = v.childForFieldName('constructor');
+    if (ctor && (ctor.type === 'identifier' || ctor.type === 'member_expression')) return ctor.text.replace(/\s+/g, '');
+  }
+  return undefined;
+}
+
+/** Tên được khai báo bởi một pattern (identifier, destructuring). */
+function patternNames(node: SyntaxNode | null, out: string[] = []): string[] {
+  if (!node) return out;
+  switch (node.type) {
+    case 'identifier':
+    case 'shorthand_property_identifier_pattern':
+      out.push(node.text);
+      return out;
+    case 'pair_pattern':
+      return patternNames(node.childForFieldName('value'), out);
+    case 'assignment_pattern':
+      return patternNames(node.childForFieldName('left'), out);
+    case 'object_assignment_pattern':
+      return patternNames(node.childForFieldName('left'), out);
+    case 'rest_pattern':
+      return patternNames(node.namedChild(0), out);
+    case 'object_pattern':
+    case 'array_pattern':
+      for (const c of namedChildren(node)) patternNames(c, out);
+      return out;
+    default:
+      return out;
+  }
+}
+
+/** Tham số của hàm -> scope. */
+function addParams(fn: SyntaxNode, scope: Scope): void {
+  const single = fn.childForFieldName('parameter');
+  if (single) patternNames(single).forEach((n) => scope.vars.set(n, undefined));
+  const params = fn.childForFieldName('parameters');
+  if (!params) return;
+  for (const p of namedChildren(params)) {
+    if (p.type === 'required_parameter' || p.type === 'optional_parameter') {
+      const pattern = p.childForFieldName('pattern');
+      const type = typeFromAnnotation(p.childForFieldName('type'));
+      const names = patternNames(pattern);
+      for (const n of names) scope.vars.set(n, pattern?.type === 'identifier' ? type : undefined);
+    } else {
+      patternNames(p).forEach((n) => scope.vars.set(n, undefined));
+    }
+  }
+}
+
+/** Biến cục bộ khai báo trong thân hàm (kể cả hàm lồng: gần đúng, đủ để không nối nhầm ra ngoài). */
+function addLocals(body: SyntaxNode, scope: Scope): void {
+  for (const d of body.descendantsOfType(['variable_declarator', 'function_declaration', 'class_declaration', 'catch_clause', 'for_in_statement'])) {
+    if (!d) continue;
+    if (d.type === 'variable_declarator') {
+      const name = d.childForFieldName('name');
+      if (name?.type === 'identifier') {
+        scope.vars.set(name.text, typeFromAnnotation(d.childForFieldName('type')) ?? typeFromValue(d.childForFieldName('value')));
+      } else {
+        patternNames(name).forEach((n) => scope.vars.set(n, undefined));
+      }
+    } else if (d.type === 'catch_clause') {
+      patternNames(d.childForFieldName('parameter')).forEach((n) => scope.vars.set(n, undefined));
+    } else if (d.type === 'for_in_statement') {
+      patternNames(d.childForFieldName('left')).forEach((n) => scope.vars.set(n, undefined));
+    } else {
+      const name = d.childForFieldName('name');
+      if (name) scope.vars.set(name.text, undefined);
+    }
+  }
 }
 
 class TsWalker {
   private readonly facts: FileFacts;
+  private readonly fileScope = new Scope(undefined, true);
+  private readonly handledRequires = new Set<number>();
 
   constructor(
     private readonly ctx: ExtractContext,
     root: SyntaxNode,
   ) {
     this.facts = collectFacts(root);
+    this.collectFileVars(root);
   }
 
-  statements(parent: SyntaxNode, scope: Scope): void {
+  // ---------- phạm vi file ----------
+
+  /** Biến cấp file có kiểu biết trước: `const service = new OrderService()`. */
+  private collectFileVars(root: SyntaxNode): void {
+    for (const stmt of namedChildren(root)) {
+      const decl = stmt.type === 'export_statement' ? stmt.childForFieldName('declaration') : stmt;
+      if (!decl || (decl.type !== 'lexical_declaration' && decl.type !== 'variable_declaration')) continue;
+      for (const d of namedChildren(decl)) {
+        if (d.type !== 'variable_declarator') continue;
+        const name = d.childForFieldName('name');
+        if (name?.type !== 'identifier') continue;
+        const type = typeFromAnnotation(d.childForFieldName('type')) ?? typeFromValue(d.childForFieldName('value'));
+        if (type) this.fileScope.vars.set(name.text, type);
+      }
+    }
+  }
+
+  // ---------- tham chiếu ----------
+
+  private makeRef(expr: SyntaxNode | null, scope: Scope): { ref: Ref; at: SyntaxNode } | undefined {
+    let cur = unwrap(expr);
+    if (!cur) return undefined;
+    const path: string[] = [];
+    let at: SyntaxNode = cur;
+    let first = true;
+    while (cur && cur.type === 'member_expression') {
+      const prop = cur.childForFieldName('property');
+      if (!prop || (prop.type !== 'property_identifier' && prop.type !== 'private_property_identifier')) return undefined;
+      path.unshift(prop.text);
+      if (first) {
+        at = prop;
+        first = false;
+      }
+      cur = unwrap(cur.childForFieldName('object'));
+    }
+    if (!cur) return undefined;
+    let head: RefHead;
+    if (cur.type === 'identifier') {
+      const name = cur.text;
+      const found = scope.lookup(name);
+      if (found && !found.scope.isFile) {
+        head = found.type ? { type: 'typed', typeName: found.type } : { type: 'local', name };
+      } else if (found?.type) {
+        head = { type: 'typed', typeName: found.type };
+      } else if (JS_GLOBALS.has(name)) {
+        head = { type: 'global', name };
+      } else {
+        head = { type: 'name', name };
+      }
+    } else if (cur.type === 'this') {
+      head = { type: 'this' };
+      const fieldType = path.length >= 2 && path[0] !== undefined ? scope.fields()?.get(path[0]) : undefined;
+      if (fieldType) {
+        head = { type: 'typed', typeName: fieldType };
+        path.shift();
+      }
+    } else if (cur.type === 'super') {
+      head = { type: 'super' };
+    } else {
+      head = { type: 'unknown' };
+    }
+    if (first) at = cur;
+    return { ref: { head, path }, at };
+  }
+
+  private ref(from: string, expr: SyntaxNode | null, role: RefRole, scope: Scope): void {
+    const r = this.makeRef(expr, scope);
+    if (r) this.ctx.addRef(from, r.ref, role, r.at);
+  }
+
+  // ---------- duyệt biểu thức ----------
+
+  /** Duyệt cây con: ghi lời gọi, route, SQL. Không tạo node cho hàm lồng. */
+  private visit(node: SyntaxNode | null, fromId: string, scope: Scope): void {
+    if (!node) return;
+    switch (node.type) {
+      case 'call_expression':
+        this.visitCall(node, fromId, scope, undefined);
+        return;
+      case 'new_expression': {
+        this.ref(fromId, node.childForFieldName('constructor'), 'new', scope);
+        this.visit(node.childForFieldName('arguments'), fromId, scope);
+        return;
+      }
+      case 'jsx_self_closing_element':
+      case 'jsx_opening_element': {
+        const name = node.childForFieldName('name');
+        const last = name?.text.split('.').pop() ?? '';
+        if (name && /^[A-Z]/.test(last)) this.ref(fromId, name, 'jsx', scope);
+        for (const c of namedChildren(node)) if (c.id !== name?.id) this.visit(c, fromId, scope);
+        return;
+      }
+      case 'string':
+        this.sql(stringLiteralValue(node) ?? '', fromId, node);
+        return;
+      case 'template_string': {
+        const text = namedChildren(node).reduce(
+          (acc, c) => (c.type === 'template_substitution' ? acc.replace(c.text, () => ' $1 ') : acc),
+          node.text.slice(1, -1),
+        );
+        this.sql(text, fromId, node);
+        for (const c of namedChildren(node)) if (c.type === 'template_substitution') this.visit(c, fromId, scope);
+        return;
+      }
+      case 'import_statement':
+        return;
+      default:
+        if (FUNCTION_LIKE.has(node.type)) {
+          const inner = new Scope(scope, false);
+          addParams(node, inner);
+          const body = node.childForFieldName('body');
+          if (body) addLocals(body, inner);
+          this.visit(body, fromId, inner);
+          return;
+        }
+        for (const c of namedChildren(node)) this.visit(c, fromId, scope);
+    }
+  }
+
+  private sql(text: string, fromId: string, at: SyntaxNode): void {
+    const tables = sqlTablesInString(text);
+    if (!tables) return;
+    for (const name of tables.reads) this.ctx.addDb(fromId, 'reads', { type: 'table', name }, at);
+    for (const name of tables.writes) this.ctx.addDb(fromId, 'writes', { type: 'table', name }, at);
+  }
+
+  private visitCall(call: SyntaxNode, fromId: string, scope: Scope, statement: SyntaxNode | undefined): void {
+    const route = this.ctx.isTest ? undefined : routeOf(call, this.facts);
+    if (route) {
+      this.addRoute(call, route, fromId, scope, statement);
+      return;
+    }
+    const callee = call.childForFieldName('function');
+    const args = call.childForFieldName('arguments');
+
+    // require('./x') và import('./x') không gắn tên: chỉ là phụ thuộc file.
+    if (callee?.type === 'identifier' && callee.text === 'require' && !this.handledRequires.has(call.id)) {
+      const src = stringLiteralValue(args?.namedChild(0));
+      if (src !== undefined) this.ctx.facts.imports.push({ local: '', source: src, imported: '*', line: startLineOf(call) });
+    }
+    if (callee?.type === 'import') {
+      const src = stringLiteralValue(args?.namedChild(0));
+      if (src !== undefined) this.ctx.facts.imports.push({ local: '', source: src, imported: '*', line: startLineOf(call) });
+    }
+
+    const r = this.makeRef(callee, scope);
+    if (r) {
+      this.ctx.addRef(fromId, r.ref, 'call', r.at);
+      const { path } = r.ref;
+      const op = path[path.length - 1];
+      const accessor = path[path.length - 2];
+      if (path.length >= 2 && op && accessor && r.ref.head.type !== 'global') {
+        if (PRISMA_READS.has(op)) this.ctx.addDb(fromId, 'reads', { type: 'prisma', accessor }, r.at);
+        else if (PRISMA_WRITES.has(op)) this.ctx.addDb(fromId, 'writes', { type: 'prisma', accessor }, r.at);
+      }
+    }
+    // Phần bên trong callee (ví dụ a().b(): lời gọi a()).
+    if (callee && callee.type === 'member_expression') this.visitMemberObject(callee, fromId, scope);
+    else if (callee && callee.type !== 'identifier') this.visit(callee, fromId, scope);
+
+    if (!args) return;
+    if (args.type === 'template_string') {
+      this.visit(args, fromId, scope);
+      return;
+    }
+    for (const arg of namedChildren(args)) {
+      const a = unwrap(arg);
+      if (a && (a.type === 'identifier' || a.type === 'member_expression')) {
+        this.ref(fromId, a, 'callback', scope);
+        if (a.type === 'member_expression') this.visitMemberObject(a, fromId, scope);
+      } else {
+        this.visit(arg, fromId, scope);
+      }
+    }
+  }
+
+  private visitMemberObject(member: SyntaxNode, fromId: string, scope: Scope): void {
+    let obj = member.childForFieldName('object');
+    while (obj && obj.type === 'member_expression') obj = obj.childForFieldName('object');
+    if (obj && obj.type !== 'identifier' && obj.type !== 'this' && obj.type !== 'super') this.visit(obj, fromId, scope);
+  }
+
+  private addRoute(
+    call: SyntaxNode,
+    [verb, path, handlers]: [string, string, SyntaxNode[]],
+    parentId: string,
+    scope: Scope,
+    statement: SyntaxNode | undefined,
+  ): void {
+    const qualifiedName = `${verb} ${path}`;
+    // Câu lệnh chỉ gồm lời gọi route: vùng và doc theo câu lệnh.
+    const whole = statement ?? call;
+    const routeId = this.ctx.addSymbol({
+      kind: 'route',
+      name: qualifiedName,
+      qualifiedName,
+      from: whole,
+      parentId,
+      doc: statement ? docFor(statement) : undefined,
+    });
+    handlers.forEach((h, i) => {
+      const isLast = i === handlers.length - 1;
+      const elements = h.type === 'array' ? namedChildren(h) : [h];
+      for (const el of elements) {
+        const e = unwrap(el) ?? el;
+        if (e.type === 'identifier' || e.type === 'member_expression') {
+          this.ref(routeId, e, isLast && h.type !== 'array' ? 'handler' : 'middleware', scope);
+        } else {
+          this.visit(e, routeId, scope);
+        }
+      }
+    });
+  }
+
+  // ---------- câu lệnh và khai báo ----------
+
+  statements(parent: SyntaxNode, scope: NodeScope): void {
     for (const stmt of namedChildren(parent)) this.statement(stmt, scope, stmt);
   }
 
   /** anchor: node để lấy doc và dòng bắt đầu (ví dụ export_statement bao ngoài). */
-  private statement(stmt: SyntaxNode, scope: Scope, anchor: SyntaxNode): void {
+  private statement(stmt: SyntaxNode, scope: NodeScope, anchor: SyntaxNode): void {
     switch (stmt.type) {
-      case 'export_statement': {
-        const decl = stmt.childForFieldName('declaration');
-        if (decl) {
-          this.statement(decl, scope, stmt);
-          return;
-        }
-        const value = stmt.childForFieldName('value');
-        if (value) this.defaultExport(value, scope, stmt);
+      case 'export_statement':
+        this.exportStatement(stmt, scope);
         return;
-      }
+      case 'import_statement':
+        this.importStatement(stmt);
+        return;
       case 'function_declaration':
       case 'generator_function_declaration': {
         const name = stmt.childForFieldName('name')?.text ?? 'default';
-        this.addFunction('function', name, scope, anchor, stmt, stmt.childForFieldName('body'));
+        this.addFunction('function', name, scope, anchor, stmt, stmt);
         return;
       }
       case 'class_declaration':
@@ -224,11 +584,14 @@ class TsWalker {
           this.assignment(expr, scope, anchor);
           return;
         }
-        this.scanRoutes(stmt, scope.parentId, anchor);
+        if (expr?.type === 'call_expression') {
+          this.visitCall(expr, scope.parentId, this.fileScope, stmt);
+          return;
+        }
+        this.visit(stmt, scope.parentId, this.fileScope);
         return;
       }
       case 'comment':
-      case 'import_statement':
       case 'interface_declaration':
       case 'type_alias_declaration':
       case 'enum_declaration':
@@ -236,12 +599,103 @@ class TsWalker {
       case 'ambient_declaration':
         return;
       default:
-        // if/try/block cấp cao nhất: chỉ tìm route, không tạo hàm.
-        this.scanRoutes(stmt, scope.parentId, undefined);
+        // if/try/block cấp cao nhất: tìm lời gọi và route, không tạo hàm.
+        this.visit(stmt, scope.parentId, this.fileScope);
     }
   }
 
-  private defaultExport(value: SyntaxNode, scope: Scope, anchor: SyntaxNode): void {
+  private importStatement(stmt: SyntaxNode): void {
+    const source = stringLiteralValue(stmt.childForFieldName('source'));
+    if (source === undefined) return;
+    const line = startLineOf(stmt);
+    const clause = namedChildren(stmt).find((c) => c.type === 'import_clause');
+    if (!clause) {
+      this.ctx.facts.imports.push({ local: '', source, imported: '*', line });
+      return;
+    }
+    for (const c of namedChildren(clause)) {
+      if (c.type === 'identifier') {
+        this.ctx.facts.imports.push({ local: c.text, source, imported: 'default', line });
+      } else if (c.type === 'namespace_import') {
+        const id = namedChildren(c).find((x) => x.type === 'identifier');
+        if (id) this.ctx.facts.imports.push({ local: id.text, source, imported: '*', line });
+      } else if (c.type === 'named_imports') {
+        for (const spec of namedChildren(c)) {
+          if (spec.type !== 'import_specifier') continue;
+          const name = spec.childForFieldName('name');
+          const alias = spec.childForFieldName('alias');
+          const imported = name ? (stringLiteralValue(name) ?? name.text) : undefined;
+          if (imported) this.ctx.facts.imports.push({ local: alias?.text ?? imported, source, imported, line });
+        }
+      }
+    }
+  }
+
+  private exportStatement(stmt: SyntaxNode, scope: NodeScope): void {
+    const source = stringLiteralValue(stmt.childForFieldName('source'));
+    const line = startLineOf(stmt);
+    const decl = stmt.childForFieldName('declaration');
+    if (decl) {
+      // `export default function X` cũng nằm ở trường declaration: export tên `default`.
+      const isDefault = stmt.children.some((c) => c?.type === 'default');
+      for (const name of this.declaredNames(decl)) {
+        this.ctx.facts.exports.push({ exported: isDefault ? 'default' : name, local: name });
+      }
+      this.statement(decl, scope, stmt);
+      return;
+    }
+    const value = stmt.childForFieldName('value');
+    if (value) {
+      const v = unwrap(value);
+      if (v?.type === 'identifier') {
+        this.ctx.facts.exports.push({ exported: 'default', local: v.text });
+      } else {
+        const named = v?.childForFieldName('name')?.text;
+        this.ctx.facts.exports.push({ exported: 'default', local: named ?? 'default' });
+        this.defaultExport(value, scope, stmt);
+      }
+      return;
+    }
+    const clause = namedChildren(stmt).find((c) => c.type === 'export_clause');
+    const nsExport = namedChildren(stmt).find((c) => c.type === 'namespace_export');
+    if (source !== undefined) {
+      this.ctx.facts.imports.push({ local: '', source, imported: '*', line });
+      if (clause) {
+        for (const spec of namedChildren(clause)) {
+          if (spec.type !== 'export_specifier') continue;
+          const name = spec.childForFieldName('name')?.text;
+          const alias = spec.childForFieldName('alias')?.text;
+          if (name) this.ctx.facts.reExports.push({ source, imported: name, exported: alias ?? name, line });
+        }
+      } else if (nsExport) {
+        const id = namedChildren(nsExport).find((x) => x.type === 'identifier');
+        if (id) this.ctx.facts.reExports.push({ source, imported: '*', exported: id.text, line });
+      } else {
+        this.ctx.facts.reExports.push({ source, imported: '*', exported: '*', line });
+      }
+      return;
+    }
+    if (clause) {
+      for (const spec of namedChildren(clause)) {
+        if (spec.type !== 'export_specifier') continue;
+        const name = spec.childForFieldName('name')?.text;
+        const alias = spec.childForFieldName('alias')?.text;
+        if (name) this.ctx.facts.exports.push({ exported: alias ?? name, local: name });
+      }
+    }
+  }
+
+  private declaredNames(decl: SyntaxNode): string[] {
+    if (decl.type === 'lexical_declaration' || decl.type === 'variable_declaration') {
+      return namedChildren(decl)
+        .filter((d) => d.type === 'variable_declarator')
+        .flatMap((d) => patternNames(d.childForFieldName('name')));
+    }
+    const name = decl.childForFieldName('name')?.text;
+    return name ? [name] : [];
+  }
+
+  private defaultExport(value: SyntaxNode, scope: NodeScope, anchor: SyntaxNode): void {
     const v = unwrap(value);
     if (!v) return;
     if (v.type === 'class') {
@@ -255,16 +709,46 @@ class TsWalker {
     const fn = functionValue(v);
     if (fn) {
       const name = fn.childForFieldName('name')?.text ?? 'default';
-      this.addFunction('function', name, scope, anchor, anchor, fn.childForFieldName('body'));
+      const id = this.addFunction('function', name, scope, anchor, anchor, fn);
+      for (const w of wrapperCalls(v)) this.ref(id, w.childForFieldName('function'), 'call', this.fileScope);
+      return;
     }
+    this.visit(v, scope.parentId, this.fileScope);
   }
 
-  private declarator(d: SyntaxNode, scope: Scope, span: SyntaxNode): void {
+  private declarator(d: SyntaxNode, scope: NodeScope, span: SyntaxNode): void {
     const nameNode = d.childForFieldName('name');
-    if (!nameNode || nameNode.type !== 'identifier') return;
-    const name = nameNode.text;
     const value = unwrap(d.childForFieldName('value'));
-    if (!value) return;
+    if (!nameNode || !value) return;
+
+    // const x = require('./m') | const { a, b: c } = require('./m')
+    if (value.type === 'call_expression' && value.childForFieldName('function')?.text === 'require') {
+      const source = stringLiteralValue(value.childForFieldName('arguments')?.namedChild(0));
+      if (source !== undefined) {
+        this.handledRequires.add(value.id);
+        const line = startLineOf(value);
+        if (nameNode.type === 'identifier') {
+          this.ctx.facts.imports.push({ local: nameNode.text, source, imported: '*', line });
+        } else if (nameNode.type === 'object_pattern') {
+          for (const p of namedChildren(nameNode)) {
+            if (p.type === 'shorthand_property_identifier_pattern') {
+              this.ctx.facts.imports.push({ local: p.text, source, imported: p.text, line });
+            } else if (p.type === 'pair_pattern') {
+              const key = memberName(p.childForFieldName('key'));
+              const local = patternNames(p.childForFieldName('value'))[0];
+              if (key && local) this.ctx.facts.imports.push({ local, source, imported: key, line });
+            }
+          }
+        }
+        return;
+      }
+    }
+
+    if (nameNode.type !== 'identifier') {
+      this.visit(value, scope.parentId, this.fileScope);
+      return;
+    }
+    const name = nameNode.text;
     if (value.type === 'class') {
       this.addClass(name, scope, span, value);
       return;
@@ -275,74 +759,99 @@ class TsWalker {
     }
     const fn = functionValue(value);
     if (fn) {
-      this.addFunction('function', name, scope, span, span, fn.childForFieldName('body'));
+      const id = this.addFunction('function', name, scope, span, span, fn);
+      for (const w of wrapperCalls(value)) this.ref(id, w.childForFieldName('function'), 'call', this.fileScope);
       return;
     }
-    this.scanRoutes(value, scope.parentId, undefined);
+    this.visit(value, scope.parentId, this.fileScope);
   }
 
-  private assignment(expr: SyntaxNode, scope: Scope, anchor: SyntaxNode): void {
+  private assignment(expr: SyntaxNode, scope: NodeScope, anchor: SyntaxNode): void {
     const left = expr.childForFieldName('left');
     const right = unwrap(expr.childForFieldName('right'));
     if (!left || !right) return;
     const target = left.text.replace(/\s+/g, '');
 
-    // module.exports = { a() {}, b: () => {} } | module.exports = function name() {}
+    // module.exports = { a() {}, b: () => {}, c } | module.exports = function name() {} | module.exports = X
     if (target === 'module.exports' || target === 'exports') {
+      if (right.type === 'identifier') {
+        this.ctx.facts.exports.push({ exported: 'default', local: right.text });
+        return;
+      }
       if (right.type === 'object') {
+        for (const member of namedChildren(right)) {
+          if (member.type === 'shorthand_property_identifier') {
+            this.ctx.facts.exports.push({ exported: member.text, local: member.text });
+          } else if (member.type === 'pair') {
+            const key = memberName(member.childForFieldName('key'));
+            const value = unwrap(member.childForFieldName('value'));
+            if (key && value?.type === 'identifier') this.ctx.facts.exports.push({ exported: key, local: value.text });
+          }
+        }
         this.objectMembers(right, scope, '', 'function', 0);
         return;
       }
       const fn = functionValue(right);
       if (fn) {
         const name = fn.childForFieldName('name')?.text ?? 'default';
-        this.addFunction('function', name, scope, anchor, anchor, fn.childForFieldName('body'));
+        this.ctx.facts.exports.push({ exported: 'default', local: name });
+        this.addFunction('function', name, scope, anchor, anchor, fn);
+        return;
       }
+      this.visit(right, scope.parentId, this.fileScope);
       return;
     }
 
     if (left.type === 'member_expression') {
       const obj = left.childForFieldName('object')?.text.replace(/\s+/g, '') ?? '';
       const prop = memberName(left.childForFieldName('property'));
+      const isExports = obj === 'exports' || obj === 'module.exports';
+      if (prop && isExports && right.type === 'identifier') {
+        this.ctx.facts.exports.push({ exported: prop, local: right.text });
+        return;
+      }
       const fn = functionValue(right);
       if (prop && fn) {
         // exports.f = ... | module.exports.f = ...
-        if (obj === 'exports' || obj === 'module.exports') {
-          this.addFunction('function', prop, scope, anchor, anchor, fn.childForFieldName('body'));
+        if (isExports) {
+          this.ctx.facts.exports.push({ exported: prop, local: prop });
+          this.addFunction('function', prop, scope, anchor, anchor, fn);
           return;
         }
         // Foo.prototype.bar = function () {}
         const proto = /^([A-Za-z_$][\w$]*)\.prototype$/.exec(obj);
         if (proto?.[1]) {
-          this.addFunction('method', prop, { ...scope, prefix: join(scope.prefix, proto[1]) }, anchor, anchor, fn.childForFieldName('body'));
+          this.addFunction('method', prop, { ...scope, prefix: join(scope.prefix, proto[1]) }, anchor, anchor, fn);
           return;
         }
       }
     }
-    this.scanRoutes(expr, scope.parentId, undefined);
+    this.visit(expr, scope.parentId, this.fileScope);
   }
 
-  private objectMembers(obj: SyntaxNode, scope: Scope, prefix: string, kind: 'method' | 'function', depth: number): void {
+  private objectMembers(obj: SyntaxNode, scope: NodeScope, prefix: string, kind: 'method' | 'function', depth: number): void {
     const fullPrefix = prefix ? join(scope.prefix, prefix) : scope.prefix;
     for (const member of namedChildren(obj)) {
       if (member.type === 'method_definition') {
         const name = memberName(member.childForFieldName('name'));
-        if (name) this.addFunction(kind, name, { ...scope, prefix: fullPrefix }, member, member, member.childForFieldName('body'));
+        if (name) this.addFunction(kind, name, { ...scope, prefix: fullPrefix }, member, member, member);
       } else if (member.type === 'pair') {
         const name = memberName(member.childForFieldName('key'));
         const value = unwrap(member.childForFieldName('value'));
         if (!name || !value) continue;
         const fn = functionValue(value);
         if (fn) {
-          this.addFunction(kind, name, { ...scope, prefix: fullPrefix }, member, member, fn.childForFieldName('body'));
+          this.addFunction(kind, name, { ...scope, prefix: fullPrefix }, member, member, fn);
         } else if (value.type === 'object' && depth + 1 < MAX_OBJECT_DEPTH) {
           this.objectMembers(value, { ...scope, prefix: fullPrefix }, name, kind, depth + 1);
+        } else {
+          this.visit(value, scope.parentId, this.fileScope);
         }
       }
     }
   }
 
-  private addClass(name: string, scope: Scope, anchor: SyntaxNode, cls: SyntaxNode): void {
+  private addClass(name: string, scope: NodeScope, anchor: SyntaxNode, cls: SyntaxNode): void {
     const qualifiedName = join(scope.prefix, name);
     const id = this.ctx.addSymbol({
       kind: 'class',
@@ -352,37 +861,94 @@ class TsWalker {
       parentId: scope.parentId,
       doc: docFor(anchor),
     });
+    // extends
+    for (const heritage of namedChildren(cls).filter((c) => c.type === 'class_heritage')) {
+      const ext = namedChildren(heritage).find((c) => c.type === 'extends_clause');
+      const value = ext ? (ext.childForFieldName('value') ?? ext.namedChild(0)) : heritage.namedChild(0);
+      if (value) this.ref(id, value, 'extends', this.fileScope);
+    }
+    const decoratorsBefore = namedChildren(cls).filter((c) => c.type === 'decorator');
+    for (const d of decoratorsBefore) this.decorator(d, id, this.fileScope);
+
     const body = cls.childForFieldName('body');
     if (!body) return;
-    const inner: Scope = { parentId: id, prefix: qualifiedName };
-    let pendingDecorator: SyntaxNode | undefined;
+    const fields = this.classFieldTypes(body);
+    const classScope = new Scope(this.fileScope, false, fields);
+    const inner: NodeScope = { parentId: id, prefix: qualifiedName };
+    let decorators: SyntaxNode[] = [];
     for (const member of namedChildren(body)) {
       if (member.type === 'decorator') {
-        pendingDecorator ??= member;
+        decorators.push(member);
         continue;
       }
-      const from = pendingDecorator ?? member;
-      pendingDecorator = undefined;
+      const from = decorators[0] ?? member;
+      const memberDecorators = decorators;
+      decorators = [];
+      let memberId: string | undefined;
       if (member.type === 'method_definition') {
         const memberNameText = memberName(member.childForFieldName('name'));
-        if (memberNameText) this.addFunction('method', memberNameText, inner, from, member, member.childForFieldName('body'));
+        if (memberNameText) memberId = this.addFunction('method', memberNameText, inner, from, member, member, classScope);
       } else if (member.type === 'public_field_definition' || member.type === 'field_definition') {
         const key = member.childForFieldName('name') ?? member.childForFieldName('property');
         const memberNameText = memberName(key);
-        const fn = functionValue(member.childForFieldName('value'));
-        if (memberNameText && fn) this.addFunction('method', memberNameText, inner, from, member, fn.childForFieldName('body'));
+        const value = member.childForFieldName('value');
+        const fn = functionValue(value);
+        if (memberNameText && fn) memberId = this.addFunction('method', memberNameText, inner, from, member, fn, classScope);
+        else this.visit(value, id, classScope);
+      } else if (member.type === 'class_static_block') {
+        this.visit(member, id, classScope);
       }
+      for (const d of memberDecorators) this.decorator(d, memberId ?? id, classScope);
+    }
+  }
+
+  /** Kiểu của field: khai báo field, tham số constructor có modifier, `this.x = new T()`. */
+  private classFieldTypes(body: SyntaxNode): Map<string, string | undefined> {
+    const fields = new Map<string, string | undefined>();
+    for (const member of namedChildren(body)) {
+      if (member.type === 'public_field_definition' || member.type === 'field_definition') {
+        const name = memberName(member.childForFieldName('name') ?? member.childForFieldName('property'));
+        if (!name) continue;
+        fields.set(name, typeFromAnnotation(member.childForFieldName('type')) ?? typeFromValue(member.childForFieldName('value')));
+      } else if (member.type === 'method_definition' && member.childForFieldName('name')?.text === 'constructor') {
+        const params = member.childForFieldName('parameters');
+        for (const p of params ? namedChildren(params) : []) {
+          const hasModifier = namedChildren(p).some((c) => c.type === 'accessibility_modifier' || c.type === 'override_modifier') || /^\s*readonly\b/.test(p.text);
+          const pattern = p.childForFieldName('pattern');
+          if (hasModifier && pattern?.type === 'identifier') fields.set(pattern.text, typeFromAnnotation(p.childForFieldName('type')));
+        }
+      }
+    }
+    for (const asg of body.descendantsOfType('assignment_expression')) {
+      const left = asg?.childForFieldName('left');
+      if (!asg || left?.type !== 'member_expression' || left.childForFieldName('object')?.type !== 'this') continue;
+      const name = left.childForFieldName('property')?.text;
+      const type = typeFromValue(asg.childForFieldName('right'));
+      if (name && type && !fields.get(name)) fields.set(name, type);
+    }
+    return fields;
+  }
+
+  private decorator(d: SyntaxNode, fromId: string, scope: Scope): void {
+    const expr = d.namedChild(0);
+    if (!expr) return;
+    if (expr.type === 'call_expression') {
+      this.ref(fromId, expr.childForFieldName('function'), 'decorator', scope);
+      this.visit(expr.childForFieldName('arguments'), fromId, scope);
+    } else {
+      this.ref(fromId, expr, 'decorator', scope);
     }
   }
 
   private addFunction(
     kind: 'function' | 'method',
     name: string,
-    scope: Scope,
+    scope: NodeScope,
     anchor: SyntaxNode,
     end: SyntaxNode,
-    body: SyntaxNode | null,
-  ): void {
+    fn: SyntaxNode,
+    outer: Scope = this.fileScope,
+  ): string {
     // Doc nằm trên decorator đầu tiên (nếu có) hoặc trên chính node.
     const id = this.ctx.addSymbol({
       kind,
@@ -393,41 +959,15 @@ class TsWalker {
       parentId: scope.parentId,
       doc: docFor(anchor),
     });
-    // Không tạo node cho hàm lồng; chỉ tìm route đăng ký bên trong (ví dụ registerRoutes(app)).
-    if (body) this.scanRoutes(body, id, undefined);
-  }
-
-  /** Tìm lời gọi đăng ký route trong cây con. Không đi vào bên trong route đã nhận. */
-  private scanRoutes(node: SyntaxNode, parentId: string, statementAnchor: SyntaxNode | undefined): void {
-    if (this.ctx.isTest) return;
-    const stack: SyntaxNode[] = [node];
-    while (stack.length > 0) {
-      const cur = stack.pop();
-      if (!cur) continue;
-      if (cur.type === 'call_expression') {
-        const route = routeOf(cur, this.facts);
-        if (route) {
-          const [verb, path] = route;
-          const qualifiedName = `${verb} ${path}`;
-          // Câu lệnh chỉ gồm lời gọi route: vùng và doc theo câu lệnh.
-          const whole = statementAnchor && unwrap(statementAnchor.namedChild(0))?.id === cur.id ? statementAnchor : cur;
-          this.ctx.addSymbol({
-            kind: 'route',
-            name: qualifiedName,
-            qualifiedName,
-            from: whole,
-            parentId,
-            doc: whole === statementAnchor ? docFor(whole) : undefined,
-          });
-          continue;
-        }
-      }
-      const children = namedChildren(cur);
-      for (let i = children.length - 1; i >= 0; i--) {
-        const child = children[i];
-        if (child) stack.push(child);
-      }
+    const local = new Scope(outer, false);
+    addParams(fn, local);
+    const body = fn.childForFieldName('body');
+    if (body) {
+      addLocals(body, local);
+      // Hàm lồng không tạo node; lời gọi bên trong thuộc hàm này. Route đăng ký bên trong vẫn được nhận.
+      this.visit(body, id, local);
     }
+    return id;
   }
 }
 

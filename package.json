@@ -11,7 +11,8 @@
     "typecheck": "tsc -p packages/core && tsc -p packages/webview && tsc -p packages/extension",
     "lint": "eslint .",
     "test": "vitest run --root packages/core",
-    "watch": "npm run watch -w codemap"
+    "watch": "npm run watch -w codemap",
+    "inspect": "node packages/core/scripts/build-cli.mjs && node packages/core/dist/codemap.cjs inspect"
   },
   "devDependencies": {
     "@eslint/js": "^9.17.0",

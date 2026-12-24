@@ -1,4 +1,5 @@
 import { symbolId, type CodeEdge, type CodeNode, type EdgeKind, type NodeKind } from '../model.js';
+import { emptyFacts, type DbAccessFact, type FileFacts, type Ref, type RefRole } from './facts.js';
 import type { SyntaxNode } from './treeSitter.js';
 
 /** Thêm một ngôn ngữ = viết một adapter. */
@@ -6,10 +7,12 @@ export interface LanguageAdapter {
   readonly id: string;
   /** Đuôi file, viết thường, có dấu chấm: `.ts`. */
   readonly extensions: readonly string[];
-  /** Tên file grammar WASM cho file này. */
-  grammarFor(path: string): string;
-  /** Duyệt cây cú pháp và đưa node/cạnh vào ctx. */
-  extract(root: SyntaxNode, ctx: ExtractContext): void;
+  /** Tên file grammar WASM cho file này (adapter dùng tree-sitter). */
+  grammarFor?(path: string): string;
+  /** Duyệt cây cú pháp và đưa node/cạnh/facts vào ctx. */
+  extract?(root: SyntaxNode, ctx: ExtractContext): void;
+  /** Adapter không cần tree-sitter (ví dụ schema .sql, .prisma): đọc thẳng văn bản. */
+  extractText?(source: string, ctx: ExtractContext): void;
 }
 
 export interface SymbolInput {
@@ -38,13 +41,25 @@ export function endLineOf(node: SyntaxNode): number {
 export class ExtractContext {
   readonly nodes: CodeNode[] = [];
   readonly edges: CodeEdge[] = [];
+  readonly facts: FileFacts;
   private readonly seen = new Map<string, number>();
 
   constructor(
     readonly file: string,
     readonly fileNodeId: string,
     readonly isTest: boolean,
-  ) {}
+    language = 'unknown',
+  ) {
+    this.facts = emptyFacts(language);
+  }
+
+  addRef(from: string, ref: Ref, role: RefRole, at: SyntaxNode): void {
+    this.facts.refs.push({ from, ref, role, line: startLineOf(at) });
+  }
+
+  addDb(from: string, access: DbAccessFact['access'], target: DbAccessFact['target'], at: SyntaxNode): void {
+    this.facts.db.push({ from, access, target, line: startLineOf(at) });
+  }
 
   addSymbol(input: SymbolInput): string {
     let qualifiedName = input.qualifiedName;

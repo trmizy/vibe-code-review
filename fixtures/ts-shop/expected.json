@@ -1,62 +1,700 @@
 {
-  "$comment": "Viết tay từ việc đọc fixture. Node: class/function/method/route. Dòng tính từ 1. 'doc' chỉ có khi node có doc. Với file trong parseErrors: các node liệt kê phải có, node thừa trong chính file đó được chấp nhận.",
+  "$comment": "Viết tay từ việc đọc fixture. Node: class/function/method/route. Dòng tính từ 1. 'doc' chỉ có khi node có doc. Với file trong parseErrors: các node liệt kê phải có, node thừa trong chính file đó được chấp nhận. Cạnh (giai đoạn 2): line là dòng bằng chứng; id bảng là table:<tên bảng>; cạnh tới bảng dùng tên bảng thật (@@map, __tablename__, Meta.db_table, mặc định Django <app>_<model>).",
   "files": [
+    "db/schema.sql",
+    "prisma/schema.prisma",
     "src/app.ts",
     "src/broken.ts",
     "src/clients/paymentClient.ts",
     "src/controllers/orderController.ts",
+    "src/db/client.ts",
     "src/middleware/auth.js",
+    "src/repositories/orderRepository.ts",
     "src/routes/orders.ts",
+    "src/services/baseService.ts",
     "src/services/orderService.ts",
+    "src/services/reportService.ts",
+    "src/ui/App.tsx",
     "src/ui/OrderCard.tsx",
+    "src/utils/legacy.ts",
+    "src/utils/money.ts",
     "src/utils/vietnamese.ts",
     "test/orders.test.ts"
   ],
   "skipped": [
-    { "path": "src/utils/vendor.min.js", "reason": "minified" }
+    {
+      "path": "src/utils/vendor.min.js",
+      "reason": "minified"
+    }
   ],
-  "parseErrors": ["src/broken.ts"],
+  "parseErrors": [
+    "src/broken.ts"
+  ],
   "nodes": [
-    { "kind": "route", "file": "src/app.ts", "qualifiedName": "GET /health", "startLine": 10, "endLine": 12, "doc": "Kiểm tra server còn sống." },
-    { "kind": "function", "file": "src/app.ts", "qualifiedName": "start", "startLine": 14, "endLine": 16 },
-
-    { "kind": "function", "file": "src/broken.ts", "qualifiedName": "stillParsed", "startLine": 1, "endLine": 3 },
-    { "kind": "function", "file": "src/broken.ts", "qualifiedName": "halfWritten", "startLine": 5, "endLine": 7 },
-
-    { "kind": "function", "file": "src/clients/paymentClient.ts", "qualifiedName": "charge", "startLine": 5, "endLine": 8 },
-    { "kind": "function", "file": "src/clients/paymentClient.ts", "qualifiedName": "refund", "startLine": 10, "endLine": 13 },
-
-    { "kind": "function", "file": "src/controllers/orderController.ts", "qualifiedName": "list", "startLine": 10, "endLine": 13, "doc": "Danh sách đơn hàng.\n@param req request" },
-    { "kind": "function", "file": "src/controllers/orderController.ts", "qualifiedName": "remove", "startLine": 15, "endLine": 18 },
-    { "kind": "method", "file": "src/controllers/orderController.ts", "qualifiedName": "orderController.show", "startLine": 22, "endLine": 24, "doc": "Xem chi tiết một đơn." },
-    { "kind": "method", "file": "src/controllers/orderController.ts", "qualifiedName": "orderController.update", "startLine": 25, "endLine": 27 },
-
-    { "kind": "function", "file": "src/middleware/auth.js", "qualifiedName": "auth", "startLine": 6, "endLine": 11, "doc": "Chặn request chưa đăng nhập." },
-    { "kind": "function", "file": "src/middleware/auth.js", "qualifiedName": "requireAdmin", "startLine": 13, "endLine": 16 },
-
-    { "kind": "route", "file": "src/routes/orders.ts", "qualifiedName": "GET /orders", "startLine": 9, "endLine": 9 },
-    { "kind": "route", "file": "src/routes/orders.ts", "qualifiedName": "POST /orders", "startLine": 12, "endLine": 21, "doc": "Tạo đơn hàng mới." },
-    { "kind": "route", "file": "src/routes/orders.ts", "qualifiedName": "DELETE /orders/:id", "startLine": 23, "endLine": 23 },
-    { "kind": "route", "file": "src/routes/orders.ts", "qualifiedName": "PATCH /orders/:id", "startLine": 25, "endLine": 29 },
-
-    { "kind": "class", "file": "src/services/orderService.ts", "qualifiedName": "OrderService", "startLine": 7, "endLine": 44, "doc": "Nghiệp vụ đơn hàng." },
-    { "kind": "method", "file": "src/services/orderService.ts", "qualifiedName": "OrderService.constructor", "startLine": 10, "endLine": 10 },
-    { "kind": "method", "file": "src/services/orderService.ts", "qualifiedName": "OrderService.create", "startLine": 13, "endLine": 17, "doc": "Tạo đơn và trả về đơn đã lưu." },
-    { "kind": "method", "file": "src/services/orderService.ts", "qualifiedName": "OrderService.findAll", "startLine": 19, "endLine": 21 },
-    { "kind": "method", "file": "src/services/orderService.ts", "qualifiedName": "OrderService.findById", "startLine": 23, "endLine": 25 },
-    { "kind": "method", "file": "src/services/orderService.ts", "qualifiedName": "OrderService.update", "startLine": 27, "endLine": 33 },
-    { "kind": "method", "file": "src/services/orderService.ts", "qualifiedName": "OrderService.remove", "startLine": 35, "endLine": 37 },
-    { "kind": "method", "file": "src/services/orderService.ts", "qualifiedName": "OrderService.count", "startLine": 39, "endLine": 41 },
-    { "kind": "method", "file": "src/services/orderService.ts", "qualifiedName": "OrderService.nextId", "startLine": 43, "endLine": 43 },
-    { "kind": "function", "file": "src/services/orderService.ts", "qualifiedName": "calculateTotal", "startLine": 46, "endLine": 49 },
-
-    { "kind": "function", "file": "src/ui/OrderCard.tsx", "qualifiedName": "OrderCard", "startLine": 3, "endLine": 6 },
-    { "kind": "function", "file": "src/ui/OrderCard.tsx", "qualifiedName": "OrderList", "startLine": 8, "endLine": 16 },
-
-    { "kind": "function", "file": "src/utils/vietnamese.ts", "qualifiedName": "boDau", "startLine": 4, "endLine": 6, "doc": "Bỏ dấu tiếng Việt: \"Đơn hàng\" -> \"Don hang\"." },
-    { "kind": "function", "file": "src/utils/vietnamese.ts", "qualifiedName": "dinhDangTien", "startLine": 11, "endLine": 11, "doc": "Định dạng tiền: 1500000 -> \"1.500.000 ₫\"" },
-
-    { "kind": "function", "file": "test/orders.test.ts", "qualifiedName": "makeOrder", "startLine": 4, "endLine": 6, "isTest": true }
+    {
+      "kind": "route",
+      "file": "src/app.ts",
+      "qualifiedName": "GET /health",
+      "startLine": 10,
+      "endLine": 12,
+      "doc": "Kiểm tra server còn sống."
+    },
+    {
+      "kind": "function",
+      "file": "src/app.ts",
+      "qualifiedName": "start",
+      "startLine": 14,
+      "endLine": 16
+    },
+    {
+      "kind": "function",
+      "file": "src/broken.ts",
+      "qualifiedName": "stillParsed",
+      "startLine": 1,
+      "endLine": 3
+    },
+    {
+      "kind": "function",
+      "file": "src/broken.ts",
+      "qualifiedName": "halfWritten",
+      "startLine": 5,
+      "endLine": 7
+    },
+    {
+      "kind": "function",
+      "file": "src/clients/paymentClient.ts",
+      "qualifiedName": "charge",
+      "startLine": 5,
+      "endLine": 8
+    },
+    {
+      "kind": "function",
+      "file": "src/clients/paymentClient.ts",
+      "qualifiedName": "refund",
+      "startLine": 10,
+      "endLine": 13
+    },
+    {
+      "kind": "function",
+      "file": "src/controllers/orderController.ts",
+      "qualifiedName": "list",
+      "startLine": 10,
+      "endLine": 13,
+      "doc": "Danh sách đơn hàng.\n@param req request"
+    },
+    {
+      "kind": "function",
+      "file": "src/controllers/orderController.ts",
+      "qualifiedName": "remove",
+      "startLine": 15,
+      "endLine": 18
+    },
+    {
+      "kind": "method",
+      "file": "src/controllers/orderController.ts",
+      "qualifiedName": "orderController.show",
+      "startLine": 22,
+      "endLine": 24,
+      "doc": "Xem chi tiết một đơn."
+    },
+    {
+      "kind": "method",
+      "file": "src/controllers/orderController.ts",
+      "qualifiedName": "orderController.update",
+      "startLine": 25,
+      "endLine": 27
+    },
+    {
+      "kind": "function",
+      "file": "src/middleware/auth.js",
+      "qualifiedName": "auth",
+      "startLine": 6,
+      "endLine": 11,
+      "doc": "Chặn request chưa đăng nhập."
+    },
+    {
+      "kind": "function",
+      "file": "src/middleware/auth.js",
+      "qualifiedName": "requireAdmin",
+      "startLine": 13,
+      "endLine": 16
+    },
+    {
+      "kind": "route",
+      "file": "src/routes/orders.ts",
+      "qualifiedName": "GET /orders",
+      "startLine": 9,
+      "endLine": 9
+    },
+    {
+      "kind": "route",
+      "file": "src/routes/orders.ts",
+      "qualifiedName": "POST /orders",
+      "startLine": 12,
+      "endLine": 21,
+      "doc": "Tạo đơn hàng mới."
+    },
+    {
+      "kind": "route",
+      "file": "src/routes/orders.ts",
+      "qualifiedName": "DELETE /orders/:id",
+      "startLine": 23,
+      "endLine": 23
+    },
+    {
+      "kind": "route",
+      "file": "src/routes/orders.ts",
+      "qualifiedName": "PATCH /orders/:id",
+      "startLine": 25,
+      "endLine": 29
+    },
+    {
+      "kind": "class",
+      "file": "src/services/orderService.ts",
+      "qualifiedName": "OrderService",
+      "startLine": 7,
+      "endLine": 44,
+      "doc": "Nghiệp vụ đơn hàng."
+    },
+    {
+      "kind": "method",
+      "file": "src/services/orderService.ts",
+      "qualifiedName": "OrderService.constructor",
+      "startLine": 10,
+      "endLine": 10
+    },
+    {
+      "kind": "method",
+      "file": "src/services/orderService.ts",
+      "qualifiedName": "OrderService.create",
+      "startLine": 13,
+      "endLine": 17,
+      "doc": "Tạo đơn và trả về đơn đã lưu."
+    },
+    {
+      "kind": "method",
+      "file": "src/services/orderService.ts",
+      "qualifiedName": "OrderService.findAll",
+      "startLine": 19,
+      "endLine": 21
+    },
+    {
+      "kind": "method",
+      "file": "src/services/orderService.ts",
+      "qualifiedName": "OrderService.findById",
+      "startLine": 23,
+      "endLine": 25
+    },
+    {
+      "kind": "method",
+      "file": "src/services/orderService.ts",
+      "qualifiedName": "OrderService.update",
+      "startLine": 27,
+      "endLine": 33
+    },
+    {
+      "kind": "method",
+      "file": "src/services/orderService.ts",
+      "qualifiedName": "OrderService.remove",
+      "startLine": 35,
+      "endLine": 37
+    },
+    {
+      "kind": "method",
+      "file": "src/services/orderService.ts",
+      "qualifiedName": "OrderService.count",
+      "startLine": 39,
+      "endLine": 41
+    },
+    {
+      "kind": "method",
+      "file": "src/services/orderService.ts",
+      "qualifiedName": "OrderService.nextId",
+      "startLine": 43,
+      "endLine": 43
+    },
+    {
+      "kind": "function",
+      "file": "src/services/orderService.ts",
+      "qualifiedName": "calculateTotal",
+      "startLine": 46,
+      "endLine": 49
+    },
+    {
+      "kind": "function",
+      "file": "src/ui/OrderCard.tsx",
+      "qualifiedName": "OrderCard",
+      "startLine": 3,
+      "endLine": 6
+    },
+    {
+      "kind": "function",
+      "file": "src/ui/OrderCard.tsx",
+      "qualifiedName": "OrderList",
+      "startLine": 8,
+      "endLine": 16
+    },
+    {
+      "kind": "function",
+      "file": "src/utils/vietnamese.ts",
+      "qualifiedName": "boDau",
+      "startLine": 4,
+      "endLine": 6,
+      "doc": "Bỏ dấu tiếng Việt: \"Đơn hàng\" -> \"Don hang\"."
+    },
+    {
+      "kind": "function",
+      "file": "src/utils/vietnamese.ts",
+      "qualifiedName": "dinhDangTien",
+      "startLine": 11,
+      "endLine": 11,
+      "doc": "Định dạng tiền: 1500000 -> \"1.500.000 ₫\""
+    },
+    {
+      "kind": "function",
+      "file": "test/orders.test.ts",
+      "qualifiedName": "makeOrder",
+      "startLine": 4,
+      "endLine": 6,
+      "isTest": true
+    },
+    {
+      "kind": "function",
+      "file": "src/repositories/orderRepository.ts",
+      "qualifiedName": "findOrders",
+      "startLine": 4,
+      "endLine": 6
+    },
+    {
+      "kind": "function",
+      "file": "src/repositories/orderRepository.ts",
+      "qualifiedName": "saveOrder",
+      "startLine": 8,
+      "endLine": 12
+    },
+    {
+      "kind": "function",
+      "file": "src/repositories/orderRepository.ts",
+      "qualifiedName": "paymentsFor",
+      "startLine": 14,
+      "endLine": 16
+    },
+    {
+      "kind": "function",
+      "file": "src/repositories/orderRepository.ts",
+      "qualifiedName": "describeOrder",
+      "startLine": 18,
+      "endLine": 20
+    },
+    {
+      "kind": "class",
+      "file": "src/services/baseService.ts",
+      "qualifiedName": "BaseService",
+      "startLine": 1,
+      "endLine": 5
+    },
+    {
+      "kind": "method",
+      "file": "src/services/baseService.ts",
+      "qualifiedName": "BaseService.log",
+      "startLine": 2,
+      "endLine": 4
+    },
+    {
+      "kind": "class",
+      "file": "src/services/reportService.ts",
+      "qualifiedName": "ReportService",
+      "startLine": 6,
+      "endLine": 24
+    },
+    {
+      "kind": "method",
+      "file": "src/services/reportService.ts",
+      "qualifiedName": "ReportService.summary",
+      "startLine": 9,
+      "endLine": 13
+    },
+    {
+      "kind": "method",
+      "file": "src/services/reportService.ts",
+      "qualifiedName": "ReportService.payments",
+      "startLine": 15,
+      "endLine": 19
+    },
+    {
+      "kind": "method",
+      "file": "src/services/reportService.ts",
+      "qualifiedName": "ReportService.summarizeRows",
+      "startLine": 21,
+      "endLine": 23
+    },
+    {
+      "kind": "function",
+      "file": "src/services/reportService.ts",
+      "qualifiedName": "ping",
+      "startLine": 26,
+      "endLine": 28
+    },
+    {
+      "kind": "function",
+      "file": "src/services/reportService.ts",
+      "qualifiedName": "pong",
+      "startLine": 30,
+      "endLine": 32
+    },
+    {
+      "kind": "function",
+      "file": "src/utils/money.ts",
+      "qualifiedName": "formatPrice",
+      "startLine": 1,
+      "endLine": 3
+    },
+    {
+      "kind": "function",
+      "file": "src/utils/legacy.ts",
+      "qualifiedName": "formatPrice",
+      "startLine": 2,
+      "endLine": 4,
+      "doc": "Bản cũ, trùng tên với utils/money.ts. Không ai import."
+    },
+    {
+      "kind": "function",
+      "file": "src/ui/App.tsx",
+      "qualifiedName": "App",
+      "startLine": 4,
+      "endLine": 6
+    },
+    {
+      "kind": "table",
+      "file": "prisma/schema.prisma",
+      "qualifiedName": "orders",
+      "startLine": 10,
+      "endLine": 16
+    },
+    {
+      "kind": "table",
+      "file": "prisma/schema.prisma",
+      "qualifiedName": "OrderItem",
+      "startLine": 18,
+      "endLine": 22
+    },
+    {
+      "kind": "table",
+      "file": "db/schema.sql",
+      "qualifiedName": "payments",
+      "startLine": 2,
+      "endLine": 6,
+      "doc": "Bảng thanh toán"
+    },
+    {
+      "kind": "table",
+      "file": "db/schema.sql",
+      "qualifiedName": "audit_log",
+      "startLine": 8,
+      "endLine": 11
+    }
   ],
-  "edges": []
+  "edges": [
+    {
+      "kind": "imports",
+      "from": "file:src/app.ts",
+      "to": "file:src/routes/orders.ts",
+      "confidence": "certain",
+      "line": 2
+    },
+    {
+      "kind": "imports",
+      "from": "file:src/routes/orders.ts",
+      "to": "file:src/controllers/orderController.ts",
+      "confidence": "certain",
+      "line": 2
+    },
+    {
+      "kind": "imports",
+      "from": "file:src/routes/orders.ts",
+      "to": "file:src/middleware/auth.js",
+      "confidence": "certain",
+      "line": 3
+    },
+    {
+      "kind": "imports",
+      "from": "file:src/routes/orders.ts",
+      "to": "file:src/services/orderService.ts",
+      "confidence": "certain",
+      "line": 4
+    },
+    {
+      "kind": "imports",
+      "from": "file:src/controllers/orderController.ts",
+      "to": "file:src/services/orderService.ts",
+      "confidence": "certain",
+      "line": 2
+    },
+    {
+      "kind": "imports",
+      "from": "file:src/repositories/orderRepository.ts",
+      "to": "file:src/db/client.ts",
+      "confidence": "certain",
+      "line": 1
+    },
+    {
+      "kind": "imports",
+      "from": "file:src/repositories/orderRepository.ts",
+      "to": "file:src/services/orderService.ts",
+      "confidence": "certain",
+      "line": 2
+    },
+    {
+      "kind": "imports",
+      "from": "file:src/services/reportService.ts",
+      "to": "file:src/repositories/orderRepository.ts",
+      "confidence": "certain",
+      "line": 1
+    },
+    {
+      "kind": "imports",
+      "from": "file:src/services/reportService.ts",
+      "to": "file:src/utils/money.ts",
+      "confidence": "certain",
+      "line": 3
+    },
+    {
+      "kind": "imports",
+      "from": "file:src/services/reportService.ts",
+      "to": "file:src/services/baseService.ts",
+      "confidence": "certain",
+      "line": 4
+    },
+    {
+      "kind": "imports",
+      "from": "file:src/ui/App.tsx",
+      "to": "file:src/ui/OrderCard.tsx",
+      "confidence": "certain",
+      "line": 1
+    },
+    {
+      "kind": "imports",
+      "from": "file:src/ui/App.tsx",
+      "to": "file:src/services/orderService.ts",
+      "confidence": "certain",
+      "line": 2
+    },
+    {
+      "kind": "imports",
+      "from": "file:test/orders.test.ts",
+      "to": "file:src/app.ts",
+      "confidence": "certain",
+      "line": 2
+    },
+    {
+      "kind": "handles",
+      "from": "route:src/routes/orders.ts#GET /orders",
+      "to": "function:src/controllers/orderController.ts#list",
+      "confidence": "certain",
+      "line": 9
+    },
+    {
+      "kind": "uses",
+      "from": "route:src/routes/orders.ts#POST /orders",
+      "to": "function:src/middleware/auth.js#auth",
+      "confidence": "certain",
+      "line": 12
+    },
+    {
+      "kind": "calls",
+      "from": "route:src/routes/orders.ts#POST /orders",
+      "to": "method:src/services/orderService.ts#OrderService.create",
+      "confidence": "certain",
+      "line": 19
+    },
+    {
+      "kind": "uses",
+      "from": "route:src/routes/orders.ts#DELETE /orders/:id",
+      "to": "function:src/middleware/auth.js#auth",
+      "confidence": "certain",
+      "line": 23
+    },
+    {
+      "kind": "handles",
+      "from": "route:src/routes/orders.ts#DELETE /orders/:id",
+      "to": "function:src/controllers/orderController.ts#remove",
+      "confidence": "certain",
+      "line": 23
+    },
+    {
+      "kind": "uses",
+      "from": "route:src/routes/orders.ts#PATCH /orders/:id",
+      "to": "function:src/middleware/auth.js#auth",
+      "confidence": "certain",
+      "line": 27
+    },
+    {
+      "kind": "handles",
+      "from": "route:src/routes/orders.ts#PATCH /orders/:id",
+      "to": "method:src/controllers/orderController.ts#orderController.update",
+      "confidence": "certain",
+      "line": 28
+    },
+    {
+      "kind": "calls",
+      "from": "file:src/routes/orders.ts",
+      "to": "method:src/services/orderService.ts#OrderService.constructor",
+      "confidence": "certain",
+      "line": 7
+    },
+    {
+      "kind": "calls",
+      "from": "file:src/controllers/orderController.ts",
+      "to": "method:src/services/orderService.ts#OrderService.constructor",
+      "confidence": "certain",
+      "line": 4
+    },
+    {
+      "kind": "calls",
+      "from": "function:src/controllers/orderController.ts#list",
+      "to": "method:src/services/orderService.ts#OrderService.findAll",
+      "confidence": "certain",
+      "line": 11
+    },
+    {
+      "kind": "calls",
+      "from": "function:src/controllers/orderController.ts#remove",
+      "to": "method:src/services/orderService.ts#OrderService.remove",
+      "confidence": "certain",
+      "line": 16
+    },
+    {
+      "kind": "calls",
+      "from": "method:src/controllers/orderController.ts#orderController.show",
+      "to": "method:src/services/orderService.ts#OrderService.findById",
+      "confidence": "certain",
+      "line": 23
+    },
+    {
+      "kind": "calls",
+      "from": "method:src/controllers/orderController.ts#orderController.update",
+      "to": "method:src/services/orderService.ts#OrderService.update",
+      "confidence": "certain",
+      "line": 26
+    },
+    {
+      "kind": "calls",
+      "from": "method:src/services/orderService.ts#OrderService.create",
+      "to": "method:src/services/orderService.ts#OrderService.nextId",
+      "confidence": "certain",
+      "line": 14
+    },
+    {
+      "kind": "calls",
+      "from": "function:src/ui/OrderCard.tsx#OrderList",
+      "to": "function:src/ui/OrderCard.tsx#OrderCard",
+      "confidence": "certain",
+      "line": 12
+    },
+    {
+      "kind": "tests",
+      "from": "file:test/orders.test.ts",
+      "to": "function:test/orders.test.ts#makeOrder",
+      "confidence": "certain",
+      "line": 10
+    },
+    {
+      "kind": "reads",
+      "from": "function:src/repositories/orderRepository.ts#findOrders",
+      "to": "table:orders",
+      "confidence": "certain",
+      "line": 5
+    },
+    {
+      "kind": "writes",
+      "from": "function:src/repositories/orderRepository.ts#saveOrder",
+      "to": "table:orders",
+      "confidence": "certain",
+      "line": 10
+    },
+    {
+      "kind": "writes",
+      "from": "function:src/repositories/orderRepository.ts#saveOrder",
+      "to": "table:audit_log",
+      "confidence": "certain",
+      "line": 11
+    },
+    {
+      "kind": "reads",
+      "from": "function:src/repositories/orderRepository.ts#paymentsFor",
+      "to": "table:payments",
+      "confidence": "certain",
+      "line": 15
+    },
+    {
+      "kind": "uses",
+      "from": "class:src/services/reportService.ts#ReportService",
+      "to": "class:src/services/baseService.ts#BaseService",
+      "confidence": "certain",
+      "line": 6
+    },
+    {
+      "kind": "calls",
+      "from": "method:src/services/reportService.ts#ReportService.summary",
+      "to": "function:src/repositories/orderRepository.ts#findOrders",
+      "confidence": "certain",
+      "line": 10
+    },
+    {
+      "kind": "calls",
+      "from": "method:src/services/reportService.ts#ReportService.summary",
+      "to": "method:src/services/baseService.ts#BaseService.log",
+      "confidence": "certain",
+      "line": 11
+    },
+    {
+      "kind": "calls",
+      "from": "method:src/services/reportService.ts#ReportService.summary",
+      "to": "function:src/utils/money.ts#formatPrice",
+      "confidence": "certain",
+      "line": 12
+    },
+    {
+      "kind": "calls",
+      "from": "method:src/services/reportService.ts#ReportService.payments",
+      "to": "function:src/repositories/orderRepository.ts#paymentsFor",
+      "confidence": "certain",
+      "line": 16
+    },
+    {
+      "kind": "calls",
+      "from": "method:src/services/reportService.ts#ReportService.payments",
+      "to": "method:src/services/reportService.ts#ReportService.summarizeRows",
+      "confidence": "certain",
+      "line": 18
+    },
+    {
+      "kind": "calls",
+      "from": "function:src/services/reportService.ts#ping",
+      "to": "function:src/services/reportService.ts#pong",
+      "confidence": "certain",
+      "line": 27
+    },
+    {
+      "kind": "calls",
+      "from": "function:src/services/reportService.ts#pong",
+      "to": "function:src/services/reportService.ts#ping",
+      "confidence": "certain",
+      "line": 31
+    },
+    {
+      "kind": "calls",
+      "from": "function:src/ui/App.tsx#App",
+      "to": "function:src/ui/OrderCard.tsx#OrderList",
+      "confidence": "certain",
+      "line": 5
+    },
+    {
+      "kind": "calls",
+      "from": "function:src/ui/App.tsx#App",
+      "to": "function:src/services/orderService.ts#calculateTotal",
+      "confidence": "certain",
+      "line": 5
+    }
+  ]
 }

@@ -1,76 +1,745 @@
 {
-  "$comment": "Viết tay từ việc đọc fixture. Hàm có decorator: span gồm cả dòng decorator. Route decorator: span là dòng decorator, nối tới hàm xử lý bằng cạnh handles. Tiền tố APIRouter(prefix=...) khai báo trong cùng file được gộp vào đường dẫn. Với file trong parseErrors: các node liệt kê phải có, node thừa trong chính file đó được chấp nhận.",
+  "$comment": "Viết tay từ việc đọc fixture. Hàm có decorator: span gồm cả dòng decorator. Route decorator: span là dòng decorator, nối tới hàm xử lý bằng cạnh handles. Tiền tố APIRouter(prefix=...) khai báo trong cùng file được gộp vào đường dẫn. Với file trong parseErrors: các node liệt kê phải có, node thừa trong chính file đó được chấp nhận. Cạnh (giai đoạn 2): line là dòng bằng chứng; id bảng là table:<tên bảng>; cạnh tới bảng dùng tên bảng thật (@@map, __tablename__, Meta.db_table, mặc định Django <app>_<model>).",
   "files": [
     "app.py",
     "broken.py",
+    "catalog/__init__.py",
+    "catalog/models.py",
+    "catalog/views.py",
     "clients/__init__.py",
     "clients/payment.py",
+    "db.py",
     "models.py",
+    "repositories/__init__.py",
+    "repositories/order_repo.py",
     "routes/__init__.py",
     "routes/orders.py",
     "routes/refunds.py",
     "services/__init__.py",
     "services/order_service.py",
+    "services/search.py",
     "tests/test_orders.py",
     "utils/__init__.py",
+    "utils/legacy.py",
     "utils/vi.py"
   ],
   "skipped": [],
-  "parseErrors": ["broken.py"],
+  "parseErrors": [
+    "broken.py"
+  ],
   "nodes": [
-    { "kind": "route", "file": "app.py", "qualifiedName": "GET /health", "startLine": 9, "endLine": 9 },
-    { "kind": "function", "file": "app.py", "qualifiedName": "health", "startLine": 9, "endLine": 12, "doc": "Kiểm tra server còn sống." },
-    { "kind": "function", "file": "app.py", "qualifiedName": "create_app", "startLine": 15, "endLine": 16 },
-
-    { "kind": "function", "file": "broken.py", "qualifiedName": "still_parsed", "startLine": 1, "endLine": 2 },
-
-    { "kind": "function", "file": "clients/payment.py", "qualifiedName": "get_rate", "startLine": 8, "endLine": 10 },
-    { "kind": "function", "file": "clients/payment.py", "qualifiedName": "charge", "startLine": 13, "endLine": 14 },
-
-    { "kind": "class", "file": "models.py", "qualifiedName": "Order", "startLine": 7, "endLine": 14 },
-    { "kind": "method", "file": "models.py", "qualifiedName": "Order.to_dict", "startLine": 13, "endLine": 14 },
-
-    { "kind": "route", "file": "routes/orders.py", "qualifiedName": "GET /orders", "startLine": 9, "endLine": 9 },
-    { "kind": "route", "file": "routes/orders.py", "qualifiedName": "POST /orders", "startLine": 9, "endLine": 9 },
-    { "kind": "function", "file": "routes/orders.py", "qualifiedName": "orders", "startLine": 9, "endLine": 18, "doc": "Liệt kê hoặc tạo đơn hàng." },
-    { "kind": "route", "file": "routes/orders.py", "qualifiedName": "GET /orders/<int:order_id>", "startLine": 21, "endLine": 21 },
-    { "kind": "function", "file": "routes/orders.py", "qualifiedName": "show_order", "startLine": 21, "endLine": 23 },
-    { "kind": "route", "file": "routes/orders.py", "qualifiedName": "DELETE /orders/<int:order_id>", "startLine": 26, "endLine": 26 },
-    { "kind": "function", "file": "routes/orders.py", "qualifiedName": "delete_order", "startLine": 26, "endLine": 30 },
-    { "kind": "function", "file": "routes/orders.py", "qualifiedName": "login_required", "startLine": 33, "endLine": 34 },
-
-    { "kind": "route", "file": "routes/refunds.py", "qualifiedName": "POST /refunds/", "startLine": 6, "endLine": 6 },
-    { "kind": "function", "file": "routes/refunds.py", "qualifiedName": "create_refund", "startLine": 6, "endLine": 9, "doc": "Tạo yêu cầu hoàn tiền." },
-    { "kind": "route", "file": "routes/refunds.py", "qualifiedName": "GET /refunds/{refund_id}", "startLine": 12, "endLine": 12 },
-    { "kind": "route", "file": "routes/refunds.py", "qualifiedName": "PUT /refunds/{refund_id}", "startLine": 12, "endLine": 12 },
-    { "kind": "function", "file": "routes/refunds.py", "qualifiedName": "refund_detail", "startLine": 12, "endLine": 14 },
-
-    { "kind": "class", "file": "services/order_service.py", "qualifiedName": "OrderService", "startLine": 4, "endLine": 34, "doc": "Nghiệp vụ đơn hàng." },
-    { "kind": "method", "file": "services/order_service.py", "qualifiedName": "OrderService.__init__", "startLine": 7, "endLine": 8 },
-    { "kind": "method", "file": "services/order_service.py", "qualifiedName": "OrderService.create", "startLine": 10, "endLine": 17, "doc": "Tạo đơn và trả về đơn đã lưu.\n\nTrả về dict của đơn." },
-    { "kind": "method", "file": "services/order_service.py", "qualifiedName": "OrderService.find_all", "startLine": 19, "endLine": 20 },
-    { "kind": "method", "file": "services/order_service.py", "qualifiedName": "OrderService.find_by_id", "startLine": 22, "endLine": 24 },
-    { "kind": "method", "file": "services/order_service.py", "qualifiedName": "OrderService.remove", "startLine": 26, "endLine": 27 },
-    { "kind": "method", "file": "services/order_service.py", "qualifiedName": "OrderService.validate", "startLine": 29, "endLine": 31 },
-    { "kind": "class", "file": "services/order_service.py", "qualifiedName": "OrderService.Error", "startLine": 33, "endLine": 34 },
-    { "kind": "function", "file": "services/order_service.py", "qualifiedName": "calculate_total", "startLine": 37, "endLine": 41 },
-    { "kind": "function", "file": "services/order_service.py", "qualifiedName": "fmt_id", "startLine": 44, "endLine": 44 },
-
-    { "kind": "function", "file": "tests/test_orders.py", "qualifiedName": "client", "startLine": 6, "endLine": 8, "isTest": true },
-    { "kind": "function", "file": "tests/test_orders.py", "qualifiedName": "test_create_order", "startLine": 11, "endLine": 13, "isTest": true },
-    { "kind": "function", "file": "tests/test_orders.py", "qualifiedName": "test_list_orders", "startLine": 16, "endLine": 17, "isTest": true },
-
-    { "kind": "function", "file": "utils/vi.py", "qualifiedName": "bo_dau", "startLine": 5, "endLine": 8, "doc": "Bỏ dấu: \"Đơn hàng\" -> \"Don hang\" 👍" },
-    { "kind": "function", "file": "utils/vi.py", "qualifiedName": "dinh_dang_tien", "startLine": 14, "endLine": 15 }
+    {
+      "kind": "route",
+      "file": "app.py",
+      "qualifiedName": "GET /health",
+      "startLine": 9,
+      "endLine": 9
+    },
+    {
+      "kind": "function",
+      "file": "app.py",
+      "qualifiedName": "health",
+      "startLine": 9,
+      "endLine": 12,
+      "doc": "Kiểm tra server còn sống."
+    },
+    {
+      "kind": "function",
+      "file": "app.py",
+      "qualifiedName": "create_app",
+      "startLine": 15,
+      "endLine": 16
+    },
+    {
+      "kind": "function",
+      "file": "broken.py",
+      "qualifiedName": "still_parsed",
+      "startLine": 1,
+      "endLine": 2
+    },
+    {
+      "kind": "function",
+      "file": "clients/payment.py",
+      "qualifiedName": "get_rate",
+      "startLine": 8,
+      "endLine": 10
+    },
+    {
+      "kind": "function",
+      "file": "clients/payment.py",
+      "qualifiedName": "charge",
+      "startLine": 13,
+      "endLine": 14
+    },
+    {
+      "kind": "class",
+      "file": "models.py",
+      "qualifiedName": "Order",
+      "startLine": 7,
+      "endLine": 14
+    },
+    {
+      "kind": "method",
+      "file": "models.py",
+      "qualifiedName": "Order.to_dict",
+      "startLine": 13,
+      "endLine": 14
+    },
+    {
+      "kind": "route",
+      "file": "routes/orders.py",
+      "qualifiedName": "GET /orders",
+      "startLine": 9,
+      "endLine": 9
+    },
+    {
+      "kind": "route",
+      "file": "routes/orders.py",
+      "qualifiedName": "POST /orders",
+      "startLine": 9,
+      "endLine": 9
+    },
+    {
+      "kind": "function",
+      "file": "routes/orders.py",
+      "qualifiedName": "orders",
+      "startLine": 9,
+      "endLine": 18,
+      "doc": "Liệt kê hoặc tạo đơn hàng."
+    },
+    {
+      "kind": "route",
+      "file": "routes/orders.py",
+      "qualifiedName": "GET /orders/<int:order_id>",
+      "startLine": 21,
+      "endLine": 21
+    },
+    {
+      "kind": "function",
+      "file": "routes/orders.py",
+      "qualifiedName": "show_order",
+      "startLine": 21,
+      "endLine": 23
+    },
+    {
+      "kind": "route",
+      "file": "routes/orders.py",
+      "qualifiedName": "DELETE /orders/<int:order_id>",
+      "startLine": 26,
+      "endLine": 26
+    },
+    {
+      "kind": "function",
+      "file": "routes/orders.py",
+      "qualifiedName": "delete_order",
+      "startLine": 26,
+      "endLine": 30
+    },
+    {
+      "kind": "function",
+      "file": "routes/orders.py",
+      "qualifiedName": "login_required",
+      "startLine": 33,
+      "endLine": 34
+    },
+    {
+      "kind": "route",
+      "file": "routes/refunds.py",
+      "qualifiedName": "POST /refunds/",
+      "startLine": 6,
+      "endLine": 6
+    },
+    {
+      "kind": "function",
+      "file": "routes/refunds.py",
+      "qualifiedName": "create_refund",
+      "startLine": 6,
+      "endLine": 9,
+      "doc": "Tạo yêu cầu hoàn tiền."
+    },
+    {
+      "kind": "route",
+      "file": "routes/refunds.py",
+      "qualifiedName": "GET /refunds/{refund_id}",
+      "startLine": 12,
+      "endLine": 12
+    },
+    {
+      "kind": "route",
+      "file": "routes/refunds.py",
+      "qualifiedName": "PUT /refunds/{refund_id}",
+      "startLine": 12,
+      "endLine": 12
+    },
+    {
+      "kind": "function",
+      "file": "routes/refunds.py",
+      "qualifiedName": "refund_detail",
+      "startLine": 12,
+      "endLine": 14
+    },
+    {
+      "kind": "class",
+      "file": "services/order_service.py",
+      "qualifiedName": "OrderService",
+      "startLine": 4,
+      "endLine": 34,
+      "doc": "Nghiệp vụ đơn hàng."
+    },
+    {
+      "kind": "method",
+      "file": "services/order_service.py",
+      "qualifiedName": "OrderService.__init__",
+      "startLine": 7,
+      "endLine": 8
+    },
+    {
+      "kind": "method",
+      "file": "services/order_service.py",
+      "qualifiedName": "OrderService.create",
+      "startLine": 10,
+      "endLine": 17,
+      "doc": "Tạo đơn và trả về đơn đã lưu.\n\nTrả về dict của đơn."
+    },
+    {
+      "kind": "method",
+      "file": "services/order_service.py",
+      "qualifiedName": "OrderService.find_all",
+      "startLine": 19,
+      "endLine": 20
+    },
+    {
+      "kind": "method",
+      "file": "services/order_service.py",
+      "qualifiedName": "OrderService.find_by_id",
+      "startLine": 22,
+      "endLine": 24
+    },
+    {
+      "kind": "method",
+      "file": "services/order_service.py",
+      "qualifiedName": "OrderService.remove",
+      "startLine": 26,
+      "endLine": 27
+    },
+    {
+      "kind": "method",
+      "file": "services/order_service.py",
+      "qualifiedName": "OrderService.validate",
+      "startLine": 29,
+      "endLine": 31
+    },
+    {
+      "kind": "class",
+      "file": "services/order_service.py",
+      "qualifiedName": "OrderService.Error",
+      "startLine": 33,
+      "endLine": 34
+    },
+    {
+      "kind": "function",
+      "file": "services/order_service.py",
+      "qualifiedName": "calculate_total",
+      "startLine": 37,
+      "endLine": 41
+    },
+    {
+      "kind": "function",
+      "file": "services/order_service.py",
+      "qualifiedName": "fmt_id",
+      "startLine": 44,
+      "endLine": 44
+    },
+    {
+      "kind": "function",
+      "file": "tests/test_orders.py",
+      "qualifiedName": "client",
+      "startLine": 6,
+      "endLine": 8,
+      "isTest": true
+    },
+    {
+      "kind": "function",
+      "file": "tests/test_orders.py",
+      "qualifiedName": "test_create_order",
+      "startLine": 11,
+      "endLine": 13,
+      "isTest": true
+    },
+    {
+      "kind": "function",
+      "file": "tests/test_orders.py",
+      "qualifiedName": "test_list_orders",
+      "startLine": 16,
+      "endLine": 17,
+      "isTest": true
+    },
+    {
+      "kind": "function",
+      "file": "utils/vi.py",
+      "qualifiedName": "bo_dau",
+      "startLine": 5,
+      "endLine": 8,
+      "doc": "Bỏ dấu: \"Đơn hàng\" -> \"Don hang\" 👍"
+    },
+    {
+      "kind": "function",
+      "file": "utils/vi.py",
+      "qualifiedName": "dinh_dang_tien",
+      "startLine": 14,
+      "endLine": 15
+    },
+    {
+      "kind": "function",
+      "file": "repositories/order_repo.py",
+      "qualifiedName": "all_orders",
+      "startLine": 5,
+      "endLine": 6
+    },
+    {
+      "kind": "function",
+      "file": "repositories/order_repo.py",
+      "qualifiedName": "save",
+      "startLine": 9,
+      "endLine": 11
+    },
+    {
+      "kind": "function",
+      "file": "repositories/order_repo.py",
+      "qualifiedName": "total_revenue",
+      "startLine": 14,
+      "endLine": 15
+    },
+    {
+      "kind": "function",
+      "file": "repositories/order_repo.py",
+      "qualifiedName": "notify",
+      "startLine": 18,
+      "endLine": 19
+    },
+    {
+      "kind": "class",
+      "file": "catalog/models.py",
+      "qualifiedName": "Product",
+      "startLine": 4,
+      "endLine": 8
+    },
+    {
+      "kind": "class",
+      "file": "catalog/models.py",
+      "qualifiedName": "Product.Meta",
+      "startLine": 7,
+      "endLine": 8
+    },
+    {
+      "kind": "class",
+      "file": "catalog/models.py",
+      "qualifiedName": "Category",
+      "startLine": 11,
+      "endLine": 12
+    },
+    {
+      "kind": "function",
+      "file": "catalog/views.py",
+      "qualifiedName": "product_list",
+      "startLine": 4,
+      "endLine": 5
+    },
+    {
+      "kind": "function",
+      "file": "catalog/views.py",
+      "qualifiedName": "add_category",
+      "startLine": 8,
+      "endLine": 9
+    },
+    {
+      "kind": "function",
+      "file": "catalog/views.py",
+      "qualifiedName": "rename_products",
+      "startLine": 12,
+      "endLine": 16
+    },
+    {
+      "kind": "function",
+      "file": "catalog/views.py",
+      "qualifiedName": "archive",
+      "startLine": 19,
+      "endLine": 20
+    },
+    {
+      "kind": "function",
+      "file": "utils/legacy.py",
+      "qualifiedName": "bo_dau",
+      "startLine": 1,
+      "endLine": 3,
+      "doc": "Bản cũ, trùng tên với utils/vi.py."
+    },
+    {
+      "kind": "class",
+      "file": "services/search.py",
+      "qualifiedName": "SearchService",
+      "startLine": 6,
+      "endLine": 16
+    },
+    {
+      "kind": "method",
+      "file": "services/search.py",
+      "qualifiedName": "SearchService.__init__",
+      "startLine": 7,
+      "endLine": 8
+    },
+    {
+      "kind": "method",
+      "file": "services/search.py",
+      "qualifiedName": "SearchService.search",
+      "startLine": 10,
+      "endLine": 13
+    },
+    {
+      "kind": "method",
+      "file": "services/search.py",
+      "qualifiedName": "SearchService.total",
+      "startLine": 15,
+      "endLine": 16
+    },
+    {
+      "kind": "function",
+      "file": "tests/test_orders.py",
+      "qualifiedName": "test_calculate_total",
+      "startLine": 20,
+      "endLine": 23,
+      "isTest": true
+    },
+    {
+      "kind": "table",
+      "file": "models.py",
+      "qualifiedName": "orders",
+      "startLine": 7,
+      "endLine": 14
+    },
+    {
+      "kind": "table",
+      "file": "catalog/models.py",
+      "qualifiedName": "products",
+      "startLine": 4,
+      "endLine": 8
+    },
+    {
+      "kind": "table",
+      "file": "catalog/models.py",
+      "qualifiedName": "catalog_category",
+      "startLine": 11,
+      "endLine": 12
+    }
   ],
   "edges": [
-    { "kind": "handles", "from": "route:app.py#GET /health", "to": "function:app.py#health" },
-    { "kind": "handles", "from": "route:routes/orders.py#GET /orders", "to": "function:routes/orders.py#orders" },
-    { "kind": "handles", "from": "route:routes/orders.py#POST /orders", "to": "function:routes/orders.py#orders" },
-    { "kind": "handles", "from": "route:routes/orders.py#GET /orders/<int:order_id>", "to": "function:routes/orders.py#show_order" },
-    { "kind": "handles", "from": "route:routes/orders.py#DELETE /orders/<int:order_id>", "to": "function:routes/orders.py#delete_order" },
-    { "kind": "handles", "from": "route:routes/refunds.py#POST /refunds/", "to": "function:routes/refunds.py#create_refund" },
-    { "kind": "handles", "from": "route:routes/refunds.py#GET /refunds/{refund_id}", "to": "function:routes/refunds.py#refund_detail" },
-    { "kind": "handles", "from": "route:routes/refunds.py#PUT /refunds/{refund_id}", "to": "function:routes/refunds.py#refund_detail" }
+    {
+      "kind": "handles",
+      "from": "route:app.py#GET /health",
+      "to": "function:app.py#health",
+      "confidence": "certain",
+      "line": 9
+    },
+    {
+      "kind": "handles",
+      "from": "route:routes/orders.py#GET /orders",
+      "to": "function:routes/orders.py#orders",
+      "confidence": "certain",
+      "line": 9
+    },
+    {
+      "kind": "handles",
+      "from": "route:routes/orders.py#POST /orders",
+      "to": "function:routes/orders.py#orders",
+      "confidence": "certain",
+      "line": 9
+    },
+    {
+      "kind": "handles",
+      "from": "route:routes/orders.py#GET /orders/<int:order_id>",
+      "to": "function:routes/orders.py#show_order",
+      "confidence": "certain",
+      "line": 21
+    },
+    {
+      "kind": "handles",
+      "from": "route:routes/orders.py#DELETE /orders/<int:order_id>",
+      "to": "function:routes/orders.py#delete_order",
+      "confidence": "certain",
+      "line": 26
+    },
+    {
+      "kind": "handles",
+      "from": "route:routes/refunds.py#POST /refunds/",
+      "to": "function:routes/refunds.py#create_refund",
+      "confidence": "certain",
+      "line": 6
+    },
+    {
+      "kind": "handles",
+      "from": "route:routes/refunds.py#GET /refunds/{refund_id}",
+      "to": "function:routes/refunds.py#refund_detail",
+      "confidence": "certain",
+      "line": 12
+    },
+    {
+      "kind": "handles",
+      "from": "route:routes/refunds.py#PUT /refunds/{refund_id}",
+      "to": "function:routes/refunds.py#refund_detail",
+      "confidence": "certain",
+      "line": 12
+    },
+    {
+      "kind": "imports",
+      "from": "file:app.py",
+      "to": "file:routes/orders.py",
+      "confidence": "certain",
+      "line": 3
+    },
+    {
+      "kind": "imports",
+      "from": "file:routes/orders.py",
+      "to": "file:services/order_service.py",
+      "confidence": "certain",
+      "line": 3
+    },
+    {
+      "kind": "imports",
+      "from": "file:services/order_service.py",
+      "to": "file:models.py",
+      "confidence": "certain",
+      "line": 1
+    },
+    {
+      "kind": "imports",
+      "from": "file:tests/test_orders.py",
+      "to": "file:app.py",
+      "confidence": "certain",
+      "line": 3
+    },
+    {
+      "kind": "imports",
+      "from": "file:tests/test_orders.py",
+      "to": "file:services/order_service.py",
+      "confidence": "certain",
+      "line": 21
+    },
+    {
+      "kind": "imports",
+      "from": "file:repositories/order_repo.py",
+      "to": "file:db.py",
+      "confidence": "certain",
+      "line": 1
+    },
+    {
+      "kind": "imports",
+      "from": "file:repositories/order_repo.py",
+      "to": "file:models.py",
+      "confidence": "certain",
+      "line": 2
+    },
+    {
+      "kind": "imports",
+      "from": "file:catalog/views.py",
+      "to": "file:catalog/models.py",
+      "confidence": "certain",
+      "line": 1
+    },
+    {
+      "kind": "imports",
+      "from": "file:services/search.py",
+      "to": "file:repositories/order_repo.py",
+      "confidence": "certain",
+      "line": 1
+    },
+    {
+      "kind": "imports",
+      "from": "file:services/search.py",
+      "to": "file:services/order_service.py",
+      "confidence": "certain",
+      "line": 2
+    },
+    {
+      "kind": "imports",
+      "from": "file:services/search.py",
+      "to": "file:utils/vi.py",
+      "confidence": "certain",
+      "line": 3
+    },
+    {
+      "kind": "calls",
+      "from": "file:routes/orders.py",
+      "to": "method:services/order_service.py#OrderService.__init__",
+      "confidence": "certain",
+      "line": 6
+    },
+    {
+      "kind": "calls",
+      "from": "function:routes/orders.py#orders",
+      "to": "method:services/order_service.py#OrderService.create",
+      "confidence": "certain",
+      "line": 17
+    },
+    {
+      "kind": "calls",
+      "from": "function:routes/orders.py#orders",
+      "to": "method:services/order_service.py#OrderService.find_all",
+      "confidence": "certain",
+      "line": 18
+    },
+    {
+      "kind": "calls",
+      "from": "function:routes/orders.py#show_order",
+      "to": "method:services/order_service.py#OrderService.find_by_id",
+      "confidence": "certain",
+      "line": 23
+    },
+    {
+      "kind": "uses",
+      "from": "function:routes/orders.py#delete_order",
+      "to": "function:routes/orders.py#login_required",
+      "confidence": "certain",
+      "line": 27
+    },
+    {
+      "kind": "calls",
+      "from": "function:routes/orders.py#delete_order",
+      "to": "method:services/order_service.py#OrderService.remove",
+      "confidence": "certain",
+      "line": 29
+    },
+    {
+      "kind": "calls",
+      "from": "method:services/order_service.py#OrderService.create",
+      "to": "class:models.py#Order",
+      "confidence": "certain",
+      "line": 15
+    },
+    {
+      "kind": "calls",
+      "from": "method:services/order_service.py#OrderService.create",
+      "to": "method:models.py#Order.to_dict",
+      "confidence": "certain",
+      "line": 17
+    },
+    {
+      "kind": "calls",
+      "from": "method:services/order_service.py#OrderService.find_all",
+      "to": "method:models.py#Order.to_dict",
+      "confidence": "inferred",
+      "line": 20
+    },
+    {
+      "kind": "calls",
+      "from": "method:services/order_service.py#OrderService.find_by_id",
+      "to": "method:models.py#Order.to_dict",
+      "confidence": "inferred",
+      "line": 24
+    },
+    {
+      "kind": "tests",
+      "from": "function:tests/test_orders.py#test_calculate_total",
+      "to": "function:services/order_service.py#calculate_total",
+      "confidence": "certain",
+      "line": 23
+    },
+    {
+      "kind": "uses",
+      "from": "class:models.py#Order",
+      "to": "table:orders",
+      "confidence": "certain",
+      "line": 7
+    },
+    {
+      "kind": "uses",
+      "from": "class:catalog/models.py#Product",
+      "to": "table:products",
+      "confidence": "certain",
+      "line": 4
+    },
+    {
+      "kind": "uses",
+      "from": "class:catalog/models.py#Category",
+      "to": "table:catalog_category",
+      "confidence": "certain",
+      "line": 11
+    },
+    {
+      "kind": "reads",
+      "from": "function:repositories/order_repo.py#all_orders",
+      "to": "table:orders",
+      "confidence": "certain",
+      "line": 6
+    },
+    {
+      "kind": "reads",
+      "from": "function:repositories/order_repo.py#total_revenue",
+      "to": "table:orders",
+      "confidence": "certain",
+      "line": 15
+    },
+    {
+      "kind": "reads",
+      "from": "function:catalog/views.py#product_list",
+      "to": "table:products",
+      "confidence": "certain",
+      "line": 5
+    },
+    {
+      "kind": "writes",
+      "from": "function:catalog/views.py#add_category",
+      "to": "table:catalog_category",
+      "confidence": "certain",
+      "line": 9
+    },
+    {
+      "kind": "writes",
+      "from": "function:catalog/views.py#rename_products",
+      "to": "table:products",
+      "confidence": "certain",
+      "line": 16
+    },
+    {
+      "kind": "uses",
+      "from": "class:services/search.py#SearchService",
+      "to": "class:services/order_service.py#OrderService",
+      "confidence": "certain",
+      "line": 6
+    },
+    {
+      "kind": "calls",
+      "from": "method:services/search.py#SearchService.__init__",
+      "to": "method:services/order_service.py#OrderService.__init__",
+      "confidence": "certain",
+      "line": 8
+    },
+    {
+      "kind": "calls",
+      "from": "method:services/search.py#SearchService.search",
+      "to": "function:utils/vi.py#bo_dau",
+      "confidence": "certain",
+      "line": 11
+    },
+    {
+      "kind": "calls",
+      "from": "method:services/search.py#SearchService.search",
+      "to": "function:repositories/order_repo.py#all_orders",
+      "confidence": "certain",
+      "line": 12
+    },
+    {
+      "kind": "calls",
+      "from": "method:services/search.py#SearchService.search",
+      "to": "method:services/order_service.py#OrderService.find_all",
+      "confidence": "certain",
+      "line": 13
+    },
+    {
+      "kind": "calls",
+      "from": "method:services/search.py#SearchService.total",
+      "to": "function:services/order_service.py#calculate_total",
+      "confidence": "certain",
+      "line": 16
+    }
   ]
 }

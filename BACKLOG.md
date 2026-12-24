@@ -9,3 +9,11 @@
 - NestJS (`@Controller('x')` + `@Get()`), Django `urls.py`, class-based view của Flask: chưa nhận là route. (Giai đoạn 1)
 - `namespace`/`declare module` trong TS: hàm bên trong chưa được lấy. (Giai đoạn 1)
 - Route path là biến hoặc regex (`router.get(PATHS.x, h)`, `/^\/x/`): bỏ qua. (Giai đoạn 1)
+
+## Từ giai đoạn 2
+
+- ORM JS khác Prisma (TypeORM, Sequelize, Drizzle, Knex, Mongoose): chưa nhận truy cập bảng. (Giai đoạn 2)
+- `session.add(obj)` khi obj là biến (không phải `Model(...)` ngay tại chỗ): chưa biết bảng. (Giai đoạn 2)
+- Nối test với route qua đường dẫn (`request(app).post('/api/orders')`): cần gộp tiền tố mount router trước. (Giai đoạn 2)
+- Workspace package trong monorepo (`import x from '@acme/ui'` trỏ tới packages/ui): chưa phân giải. (Giai đoạn 2)
+- Kế thừa model Django/SQLAlchemy qua class cha trong repo (class X(BaseModel) với BaseModel là models.Model): chưa nhận là bảng. (Giai đoạn 2)

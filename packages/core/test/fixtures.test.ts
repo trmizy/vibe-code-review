@@ -19,7 +19,7 @@ interface Expected {
   skipped: { path: string; reason: string }[];
   parseErrors: string[];
   nodes: ExpectedNode[];
-  edges: { kind: string; from: string; to: string }[];
+  edges: { kind: string; from: string; to: string; confidence: string; line: number }[];
 }
 
 function toExpectedShape(n: CodeNode): ExpectedNode {
@@ -41,7 +41,7 @@ for (const fixture of ['ts-shop', 'py-shop']) {
     const root = join(FIXTURES, fixture);
     const expected = JSON.parse(readFileSync(join(root, 'expected.json'), 'utf8')) as Expected;
     const index = await indexer().indexRepo(root);
-    const symbols = index.nodes.filter((n) => !['file', 'folder', 'table'].includes(n.kind));
+    const symbols = index.nodes.filter((n) => !['file', 'folder'].includes(n.kind));
 
     it('quét đúng danh sách file', () => {
       expect([...index.files].sort()).toEqual([...expected.files].sort());
@@ -69,12 +69,19 @@ for (const fixture of ['ts-shop', 'py-shop']) {
       expect(extra).toEqual([]);
     });
 
-    it('khớp cạnh với đáp án', () => {
-      const actual = index.edges.map((e) => `${e.kind} ${e.from} -> ${e.to}`).sort();
-      const exp = expected.edges.map((e) => `${e.kind} ${e.from} -> ${e.to}`).sort();
+    it('khớp cạnh với đáp án (kể cả confidence và dòng bằng chứng)', () => {
+      const fmt = (e: { kind: string; from: string; to: string; confidence: string; line: number }) =>
+        `${e.kind} ${e.from} -> ${e.to} [${e.confidence} @${e.line}]`;
+      const actual = index.edges.map((e) => fmt({ ...e, line: e.evidence.line })).sort();
+      const exp = expected.edges.map(fmt).sort();
       expect(actual).toEqual(exp);
+    });
+
+    it('mọi cạnh trỏ tới node có thật và có bằng chứng trong file nguồn', () => {
+      const byId = new Map(index.nodes.map((n) => [n.id, n]));
       for (const e of index.edges) {
-        expect(e.confidence).toBe('certain');
+        expect(byId.has(e.from), e.from).toBe(true);
+        expect(byId.has(e.to), e.to).toBe(true);
         expect(e.evidence.line).toBeGreaterThan(0);
       }
     });

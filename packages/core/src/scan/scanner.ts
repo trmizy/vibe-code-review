@@ -34,6 +34,8 @@ export interface ScanOptions {
   extensions: ReadonlySet<string>;
   /** Mặc định 600 KB. */
   maxFileSize?: number;
+  /** Tên file cấu hình cần ghi nhận vị trí (tsconfig.json, pyproject.toml...). Không đọc nội dung. */
+  markerNames?: ReadonlySet<string>;
 }
 
 export interface ScanResult {
@@ -43,6 +45,8 @@ export interface ScanResult {
    * riêng .env* luôn ghi để người dùng biết chúng không bị đọc.
    */
   skipped: SkippedEntry[];
+  /** Đường dẫn các file khớp markerNames. */
+  markers: string[];
 }
 
 export const DEFAULT_MAX_FILE_SIZE = 600 * 1024;
@@ -102,6 +106,7 @@ export async function scanRepo(root: string, options: ScanOptions): Promise<Scan
   const maxSize = options.maxFileSize ?? DEFAULT_MAX_FILE_SIZE;
   const files: ScannedFile[] = [];
   const skipped: SkippedEntry[] = [];
+  const markers: string[] = [];
   const candidates: { rel: string; abs: string }[] = [];
 
   async function walk(relDir: string, layers: IgnoreLayer[]): Promise<void> {
@@ -146,6 +151,7 @@ export async function scanRepo(root: string, options: ScanOptions): Promise<Scan
         continue;
       }
       if (!entry.isFile()) continue;
+      if (options.markerNames?.has(entry.name) && !isIgnored(current, rel, false)) markers.push(rel);
       if (/^\.env(\..*)?$/i.test(entry.name)) {
         skipped.push({ path: rel, reason: 'env-file' });
         continue;
@@ -182,7 +188,7 @@ export async function scanRepo(root: string, options: ScanOptions): Promise<Scan
     if ('reason' in r) skipped.push(r);
     else files.push(r);
   }
-  return { files, skipped };
+  return { files, skipped, markers };
 }
 
 async function readCandidate(rel: string, abs: string, maxSize: number): Promise<ScannedFile | SkippedEntry> {

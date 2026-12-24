@@ -1,0 +1,28 @@
+// Bundle CLI thành một file Node + chép WASM cần thiết bên cạnh, để chạy được mà không cần node_modules.
+import { copyFileSync, mkdirSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import * as esbuild from 'esbuild';
+
+const here = dirname(fileURLToPath(import.meta.url));
+const pkg = join(here, '..');
+const out = join(pkg, 'dist');
+const require = createRequire(import.meta.url);
+const wasmSrc = dirname(require.resolve('@vscode/tree-sitter-wasm'));
+
+await esbuild.build({
+  entryPoints: [join(pkg, 'src/cli.ts')],
+  outfile: join(out, 'codemap.cjs'),
+  bundle: true,
+  platform: 'node',
+  format: 'cjs',
+  target: 'node18',
+  logLevel: 'warning',
+  define: { 'import.meta.url': 'undefined' },
+});
+
+mkdirSync(join(out, 'wasm'), { recursive: true });
+for (const f of ['tree-sitter.wasm', 'tree-sitter-typescript.wasm', 'tree-sitter-tsx.wasm', 'tree-sitter-javascript.wasm', 'tree-sitter-python.wasm']) {
+  copyFileSync(join(wasmSrc, f), join(out, 'wasm', f));
+}

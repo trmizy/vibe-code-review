@@ -1,13 +1,21 @@
-import { posix } from 'node:path';
+import { readFile } from 'node:fs/promises';
+import { join, posix } from 'node:path';
 import { fileId, folderId, type CodeEdge, type CodeNode } from './model.js';
 import { ExtractContext, type LanguageAdapter } from './parse/adapter.js';
+import type { FileFacts } from './parse/facts.js';
 import { pythonAdapter } from './parse/python.js';
+import { prismaAdapter, sqlAdapter } from './parse/sql.js';
 import { isTestFile, stripBom } from './parse/text.js';
-import { ParserPool } from './parse/treeSitter.js';
+import { ParserPool, type SyntaxNode } from './parse/treeSitter.js';
 import { typescriptAdapter } from './parse/typescript.js';
+import { parseJsonc, type TsPathConfig } from './resolve/modules.js';
+import { resolveRepo, type FileUnit } from './resolve/resolver.js';
 import { scanRepo, type ScanOptions, type SkippedEntry } from './scan/scanner.js';
 
-export const DEFAULT_ADAPTERS: readonly LanguageAdapter[] = [typescriptAdapter, pythonAdapter];
+export const DEFAULT_ADAPTERS: readonly LanguageAdapter[] = [typescriptAdapter, pythonAdapter, sqlAdapter, prismaAdapter];
+
+const TS_CONFIG_NAMES = ['tsconfig.json', 'jsconfig.json'];
+const PY_ROOT_MARKERS = ['pyproject.toml', 'setup.py', 'setup.cfg', 'manage.py', 'requirements.txt', 'Pipfile'];
 
 export interface ParseProblem {
   file: string;
@@ -18,7 +26,10 @@ export interface ParseProblem {
 
 export interface FileIndex {
   nodes: CodeNode[];
+  /** Cạnh trong nội bộ file (ví dụ route decorator -> hàm xử lý). */
   edges: CodeEdge[];
+  facts: FileFacts;
+  language: string;
   problem?: ParseProblem;
 }
 
@@ -36,6 +47,15 @@ export interface IndexerOptions {
   /** Thư mục chứa tree-sitter.wasm và grammar. Mặc định: trong node_modules. */
   wasmDir?: string;
   maxFileSize?: ScanOptions['maxFileSize'];
+}
+
+/** Trạng thái để cập nhật từng file sau lần quét đầu (giai đoạn 3: quét lại file vừa lưu). */
+export interface RepoState {
+  root: string;
+  files: Map<string, FileIndex>;
+  skipped: SkippedEntry[];
+  tsConfigs: Map<string, TsPathConfig>;
+  pyRootMarkers: string[];
 }
 
 function countLines(text: string): number {
@@ -67,7 +87,9 @@ export class Indexer {
   /** Parse một file. Không bao giờ ném lỗi: lỗi được trả về trong `problem`. */
   async indexFile(path: string, content: string): Promise<FileIndex> {
     const isTest = isTestFile(path);
-    const ctx = new ExtractContext(path, fileId(path), isTest);
+    const adapter = this.adapterFor(path);
+    const language = adapter?.id ?? 'unknown';
+    const ctx = new ExtractContext(path, fileId(path), isTest, language);
     const dir = posix.dirname(path);
     const source = stripBom(content);
     const fileNode: CodeNode = {
@@ -81,71 +103,59 @@ export class Indexer {
       isTest,
       ...(dir !== '.' ? { parentId: folderId(dir) } : {}),
     };
-    const adapter = this.adapterFor(path);
-    if (!adapter) return { nodes: [fileNode], edges: [] };
+    const done = (problem?: ParseProblem): FileIndex => ({
+      nodes: [fileNode, ...ctx.nodes],
+      edges: ctx.edges,
+      facts: ctx.facts,
+      language,
+      ...(problem ? { problem } : {}),
+    });
+    if (!adapter) return done();
+    if (adapter.extractText) {
+      try {
+        adapter.extractText(source, ctx);
+        return done();
+      } catch (err) {
+        return { nodes: [fileNode], edges: [], facts: ctx.facts, language, problem: crash(path, err) };
+      }
+    }
+    if (!adapter.grammarFor || !adapter.extract) return done();
     let tree;
     try {
       tree = await this.pool.parse(adapter.grammarFor(path), source);
       adapter.extract(tree.rootNode, ctx);
-      const result: FileIndex = { nodes: [fileNode, ...ctx.nodes], edges: ctx.edges };
-      if (tree.rootNode.hasError) {
-        result.problem = { file: path, kind: 'syntax', message: describeSyntaxError(tree.rootNode) };
-      }
-      return result;
+      return done(tree.rootNode.hasError ? { file: path, kind: 'syntax', message: describeSyntaxError(tree.rootNode) } : undefined);
     } catch (err) {
-      return {
-        nodes: [fileNode],
-        edges: [],
-        problem: { file: path, kind: 'crash', message: err instanceof Error ? err.message : String(err) },
-      };
+      const fresh = new ExtractContext(path, fileId(path), isTest, language);
+      return { nodes: [fileNode], edges: [], facts: fresh.facts, language, problem: crash(path, err) };
     } finally {
       tree?.delete();
     }
   }
 
-  async indexRepo(root: string, options: Pick<IndexerOptions, 'maxFileSize'> = {}): Promise<RepoIndex> {
-    const started = performance.now();
+  /** Quét cả repo và trả về trạng thái để cập nhật từng file về sau. */
+  async scan(root: string, options: Pick<IndexerOptions, 'maxFileSize'> = {}): Promise<RepoState> {
     const scan = await scanRepo(root, {
       extensions: this.extensions,
+      markerNames: new Set([...TS_CONFIG_NAMES, ...PY_ROOT_MARKERS]),
       ...(options.maxFileSize !== undefined ? { maxFileSize: options.maxFileSize } : {}),
     });
-    const nodes: CodeNode[] = [];
-    const edges: CodeEdge[] = [];
-    const problems: ParseProblem[] = [];
-    const folders = new Set<string>();
-    for (const file of scan.files) {
-      const result = await this.indexFile(file.path, file.content);
-      nodes.push(...result.nodes);
-      edges.push(...result.edges);
-      if (result.problem) problems.push(result.problem);
-      let dir = posix.dirname(file.path);
-      while (dir !== '.' && !folders.has(dir)) {
-        folders.add(dir);
-        dir = posix.dirname(dir);
-      }
-    }
-    const folderNodes: CodeNode[] = [...folders].sort().map((dir) => {
-      const parent = posix.dirname(dir);
-      return {
-        id: folderId(dir),
-        kind: 'folder',
-        name: posix.basename(dir),
-        qualifiedName: dir,
-        file: dir,
-        startLine: 0,
-        endLine: 0,
-        isTest: isTestFile(`${dir}/`),
-        ...(parent !== '.' ? { parentId: folderId(parent) } : {}),
-      };
-    });
+    const files = new Map<string, FileIndex>();
+    for (const file of scan.files) files.set(file.path, await this.indexFile(file.path, file.content));
+    const tsConfigs = await loadTsConfigs(root, scan.markers.filter((m) => TS_CONFIG_NAMES.includes(posix.basename(m))));
     return {
-      nodes: [...folderNodes, ...nodes],
-      edges,
-      files: scan.files.map((f) => f.path),
+      root,
+      files,
       skipped: scan.skipped,
-      problems,
-      durationMs: performance.now() - started,
+      tsConfigs,
+      pyRootMarkers: scan.markers.filter((m) => PY_ROOT_MARKERS.includes(posix.basename(m))),
     };
+  }
+
+  async indexRepo(root: string, options: Pick<IndexerOptions, 'maxFileSize'> = {}): Promise<RepoIndex> {
+    const started = performance.now();
+    const state = await this.scan(root, options);
+    return { ...buildIndex(state), durationMs: performance.now() - started };
   }
 
   dispose(): void {
@@ -153,14 +163,142 @@ export class Indexer {
   }
 }
 
-function describeSyntaxError(root: import('./parse/treeSitter.js').SyntaxNode): string {
+/** Gộp các file đã parse thành đồ thị: thêm folder, nối liên kết, tạo bảng DB. */
+export function buildIndex(state: RepoState): Omit<RepoIndex, 'durationMs'> {
+  const units: FileUnit[] = [];
+  const nodes: CodeNode[] = [];
+  const edges: CodeEdge[] = [];
+  const problems: ParseProblem[] = [];
+  const folders = new Set<string>();
+  const paths = [...state.files.keys()].sort();
+  for (const path of paths) {
+    const result = state.files.get(path);
+    if (!result) continue;
+    units.push({ path, language: result.language, nodes: result.nodes, facts: result.facts });
+    nodes.push(...result.nodes);
+    edges.push(...result.edges);
+    if (result.problem) problems.push(result.problem);
+    let dir = posix.dirname(path);
+    while (dir !== '.' && !folders.has(dir)) {
+      folders.add(dir);
+      dir = posix.dirname(dir);
+    }
+  }
+  const folderNodes: CodeNode[] = [...folders].sort().map((dir) => {
+    const parent = posix.dirname(dir);
+    return {
+      id: folderId(dir),
+      kind: 'folder',
+      name: posix.basename(dir),
+      qualifiedName: dir,
+      file: dir,
+      startLine: 0,
+      endLine: 0,
+      isTest: isTestFile(`${dir}/`),
+      ...(parent !== '.' ? { parentId: folderId(parent) } : {}),
+    };
+  });
+  const configCache = new Map<string, TsPathConfig | undefined>();
+  const tsConfigFor = (file: string): TsPathConfig | undefined => {
+    let dir = posix.dirname(file);
+    const visited: string[] = [];
+    for (;;) {
+      const key = dir === '.' ? '' : dir;
+      if (configCache.has(key)) {
+        const hit = configCache.get(key);
+        for (const v of visited) configCache.set(v, hit);
+        return hit;
+      }
+      visited.push(key);
+      const config = state.tsConfigs.get(key);
+      if (config) {
+        for (const v of visited) configCache.set(v, config);
+        return config;
+      }
+      if (key === '') break;
+      dir = posix.dirname(dir);
+    }
+    for (const v of visited) configCache.set(v, undefined);
+    return undefined;
+  };
+  const resolved = resolveRepo(units, { tsConfigFor, pyRootMarkers: state.pyRootMarkers });
+  return {
+    nodes: [...folderNodes, ...nodes, ...resolved.tables],
+    edges: [...edges, ...resolved.edges],
+    files: paths,
+    skipped: state.skipped,
+    problems,
+  };
+}
+
+async function loadTsConfigs(root: string, configPaths: string[]): Promise<Map<string, TsPathConfig>> {
+  const out = new Map<string, TsPathConfig>();
+  for (const path of configPaths) {
+    const dir = posix.dirname(path) === '.' ? '' : posix.dirname(path);
+    if (out.has(dir) && posix.basename(path) === 'jsconfig.json') continue;
+    const options = await readCompilerOptions(root, path, 0);
+    if (!options) continue;
+    const config: TsPathConfig = { dir, paths: [] };
+    const baseDir = options.baseUrl !== undefined ? posix.normalize(posix.join(options.configDir, options.baseUrl)) : undefined;
+    if (baseDir !== undefined) config.baseUrl = baseDir === '.' ? '' : baseDir;
+    const pathsBase = baseDir ?? options.pathsDir ?? options.configDir;
+    for (const [pattern, targets] of Object.entries(options.paths ?? {})) {
+      if (!Array.isArray(targets)) continue;
+      config.paths.push([pattern, targets.filter((t): t is string => typeof t === 'string').map((t) => posix.normalize(posix.join(pathsBase, t)))]);
+    }
+    out.set(dir, config);
+  }
+  return out;
+}
+
+interface CompilerOptions {
+  configDir: string;
+  baseUrl?: string;
+  paths?: Record<string, unknown>;
+  pathsDir?: string;
+}
+
+async function readCompilerOptions(root: string, path: string, depth: number): Promise<CompilerOptions | undefined> {
+  if (depth > 3) return undefined;
+  let json: { extends?: unknown; compilerOptions?: { baseUrl?: unknown; paths?: unknown } };
+  try {
+    json = parseJsonc(await readFile(join(root, path), 'utf8')) as typeof json;
+  } catch {
+    return undefined;
+  }
+  const configDir = posix.dirname(path);
+  let inherited: CompilerOptions | undefined;
+  if (typeof json.extends === 'string' && json.extends.startsWith('.')) {
+    let parent = posix.normalize(posix.join(configDir, json.extends));
+    if (!parent.endsWith('.json')) parent += '.json';
+    if (!parent.startsWith('..')) inherited = await readCompilerOptions(root, parent, depth + 1);
+  }
+  const co = json.compilerOptions ?? {};
+  const result: CompilerOptions = { configDir };
+  if (typeof co.baseUrl === 'string') result.baseUrl = co.baseUrl;
+  else if (inherited?.baseUrl !== undefined) {
+    result.baseUrl = posix.relative(configDir, posix.join(inherited.configDir, inherited.baseUrl)) || '.';
+  }
+  if (co.paths && typeof co.paths === 'object') {
+    result.paths = co.paths as Record<string, unknown>;
+  } else if (inherited?.paths) {
+    result.paths = inherited.paths;
+    // paths kế thừa tính theo baseUrl/thư mục của file cha
+    result.pathsDir = inherited.baseUrl !== undefined ? posix.join(inherited.configDir, inherited.baseUrl) : inherited.configDir;
+  }
+  return result;
+}
+
+function crash(file: string, err: unknown): ParseProblem {
+  return { file, kind: 'crash', message: err instanceof Error ? err.message : String(err) };
+}
+
+function describeSyntaxError(root: SyntaxNode): string {
   const stack = [root];
   while (stack.length > 0) {
     const n = stack.pop();
     if (!n) continue;
-    if (n.isError || n.isMissing) {
-      return `Lỗi cú pháp gần dòng ${n.startPosition.row + 1}`;
-    }
+    if (n.isError || n.isMissing) return `Lỗi cú pháp gần dòng ${n.startPosition.row + 1}`;
     for (let i = n.childCount - 1; i >= 0; i--) {
       const c = n.child(i);
       if (c?.hasError || c?.isMissing || c?.isError) stack.push(c);

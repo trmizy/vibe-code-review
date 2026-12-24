@@ -1,0 +1,111 @@
+/**
+ * Thông tin adapter thu được từ một file, dùng cho bước nối liên kết (resolve).
+ * Adapter không tự nối giữa các file; nó chỉ mô tả "ở dòng này có lời gọi tới X".
+ */
+
+/** Gốc của một tham chiếu như `a.b.c()`. */
+export type RefHead =
+  /** Tên chưa biết là gì trong phạm vi cục bộ: có thể là symbol cùng file, import, hoặc global chưa khai báo. */
+  | { type: 'name'; name: string }
+  /** Biến cục bộ/tham số không rõ kiểu. */
+  | { type: 'local'; name: string }
+  /** Giá trị có kiểu đã biết (tên kiểu, tra trong phạm vi file). */
+  | { type: 'typed'; typeName: string }
+  | { type: 'this' }
+  | { type: 'super' }
+  /** Global của runtime: console, Math, print, len... */
+  | { type: 'global'; name: string }
+  /** Kết quả lời gọi, literal... */
+  | { type: 'unknown' };
+
+export interface Ref {
+  head: RefHead;
+  /** Các thuộc tính sau gốc: `a.b.c` -> ['b', 'c']. */
+  path: string[];
+}
+
+export type RefRole =
+  | 'call'
+  | 'new'
+  | 'jsx'
+  /** Hàm/class được truyền làm tham số (không gọi trực tiếp). */
+  | 'callback'
+  | 'decorator'
+  /** Handler cuối của route. */
+  | 'handler'
+  /** Middleware của route. */
+  | 'middleware'
+  | 'extends';
+
+export interface RefFact {
+  /** Node chứa tham chiếu (hàm, method, route, class hoặc file). */
+  from: string;
+  ref: Ref;
+  role: RefRole;
+  line: number;
+}
+
+export interface ImportFact {
+  /** Tên cục bộ; `*` cho `from x import *`; rỗng cho import chỉ để chạy side effect. */
+  local: string;
+  /** Module như viết trong code: `./a`, `services.x`, `..pkg`. */
+  source: string;
+  /** `default`, `*` (namespace) hoặc tên được import. */
+  imported: string;
+  line: number;
+  /** Python `import a.b.c` (không alias): tên cục bộ `a` trỏ tới gói gốc. */
+  dottedRoot?: boolean;
+}
+
+export interface ExportFact {
+  exported: string;
+  /** Tên cục bộ trong file (symbol hoặc tên import). */
+  local: string;
+}
+
+export interface ReExportFact {
+  source: string;
+  /** `*` cho `export * from`. */
+  imported: string;
+  exported: string;
+  line: number;
+}
+
+export interface TableDefFact {
+  name: string;
+  startLine: number;
+  endLine: number;
+  doc?: string;
+  /** Class model ORM ánh xạ tới bảng. */
+  classId?: string;
+  /** Tên model Prisma (client dùng `prisma.<lowerCamel>`). */
+  prismaModel?: string;
+  /** Nguồn định nghĩa, dùng để chọn khi trùng. */
+  source: 'prisma' | 'orm' | 'sql';
+}
+
+export type DbTarget =
+  | { type: 'table'; name: string }
+  | { type: 'prisma'; accessor: string }
+  | { type: 'model'; ref: Ref };
+
+export interface DbAccessFact {
+  from: string;
+  line: number;
+  access: 'reads' | 'writes';
+  target: DbTarget;
+}
+
+export interface FileFacts {
+  language: string;
+  imports: ImportFact[];
+  exports: ExportFact[];
+  reExports: ReExportFact[];
+  refs: RefFact[];
+  tables: TableDefFact[];
+  db: DbAccessFact[];
+}
+
+export function emptyFacts(language: string): FileFacts {
+  return { language, imports: [], exports: [], reExports: [], refs: [], tables: [], db: [] };
+}
