@@ -16,7 +16,8 @@ function mountTargets(unit: FileUnit, mount: MountFact, lookup: ModuleLookup): s
   if (!mount.local) return [];
   const imp = (unit.facts.imports ?? []).find((i) => i.local === mount.local);
   if (!imp) return [];
-  if (imp.imported !== '*' && imp.imported !== 'default' && unit.language === 'python') {
+  // `from pkg import mod` (Python), `use crate::routes;` (Rust): tên được import là module con.
+  if (imp.imported !== '*' && imp.imported !== 'default') {
     const sub = lookup(unit, `${imp.source}${imp.source.endsWith('.') ? '' : '.'}${imp.imported}`);
     if (sub.length > 0) return sub;
   }

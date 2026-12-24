@@ -9,6 +9,7 @@ import { javaAdapter } from './parse/java.js';
 import { phpAdapter } from './parse/php.js';
 import { pythonAdapter } from './parse/python.js';
 import { rubyAdapter } from './parse/ruby.js';
+import { rustAdapter } from './parse/rust.js';
 import { serverlessAdapter } from './parse/serverless.js';
 import { prismaAdapter, sqlAdapter } from './parse/sql.js';
 import { isTestFile, stripBom } from './parse/text.js';
@@ -18,7 +19,7 @@ import { parseJsonc, type TsPathConfig } from './resolve/modules.js';
 import { resolveRepo, type FileUnit } from './resolve/resolver.js';
 import { scanRepo, type ScanOptions, type SkippedEntry } from './scan/scanner.js';
 
-export const DEFAULT_ADAPTERS: readonly LanguageAdapter[] = [typescriptAdapter, pythonAdapter, goAdapter, javaAdapter, csharpAdapter, phpAdapter, rubyAdapter, sqlAdapter, prismaAdapter, serverlessAdapter];
+export const DEFAULT_ADAPTERS: readonly LanguageAdapter[] = [typescriptAdapter, pythonAdapter, goAdapter, javaAdapter, csharpAdapter, phpAdapter, rubyAdapter, rustAdapter, sqlAdapter, prismaAdapter, serverlessAdapter];
 
 const TS_CONFIG_NAMES = ['tsconfig.json', 'jsconfig.json'];
 const PY_ROOT_MARKERS = ['pyproject.toml', 'setup.py', 'setup.cfg', 'manage.py', 'requirements.txt', 'Pipfile'];

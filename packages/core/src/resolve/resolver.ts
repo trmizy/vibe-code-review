@@ -227,6 +227,11 @@ class Resolver {
     const node = nodes.length === 1 ? nodes[0] : nodes.find((n) => n.kind === 'class' && nodes.every((m) => m === n || m.parentId === n.id));
     if (node) return { kind: 'symbol', node };
     if (nodes.length === 0 && prefix) return { kind: 'package', language, pkgs, qn: next };
+    // Module/package con: `crate::orders` -> package crate.orders.
+    if (nodes.length === 0 && qn === '') {
+      const sub = this.pkg.subPackages(language, pkgs, p);
+      if (sub.length > 0) return { kind: 'package', language, pkgs: sub, qn: '' };
+    }
     return undefined;
   }
 
@@ -377,7 +382,10 @@ class Resolver {
     // Go method, Rust impl, C# partial, class Ruby mở lại: method nằm ở file khác cùng package.
     const unit = this.units.get(cls.file);
     if (unit && PACKAGE_LANGUAGES.has(unit.language)) {
-      const found = this.pkg.lookup(unit.language, [unit.facts.package ?? ''], `${cls.qualifiedName}.${name}`).nodes.filter((n) => n.kind === 'method' || n.kind === 'function');
+      const own = unit.facts.package ?? '';
+      // Rust: `impl X` có thể nằm ở bất kỳ module nào của crate.
+      const scope = unit.language === 'rust' ? this.pkg.packagesUnder('rust', /^(.*?)crate(?=\.|$)/.exec(own)?.[0] ?? own) : [own];
+      const found = this.pkg.lookup(unit.language, scope, `${cls.qualifiedName}.${name}`).nodes.filter((n) => n.kind === 'method' || n.kind === 'function');
       if (found.length === 1) return found[0];
     }
     for (const base of this.basesOf(cls)) {

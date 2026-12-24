@@ -113,6 +113,17 @@ export class PackageIndex {
     return { nodes, prefix };
   }
 
+  /** Package con trực tiếp `pkg.name` có tồn tại không (Rust `crate::orders`, Java package con). */
+  subPackages(language: string, pkgs: readonly string[], name: string): string[] {
+    if (language === 'go') return [];
+    return pkgs.map((p) => (p ? `${p}.${name}` : name)).filter((p) => this.files.has(`${language}${SEP}${p}`));
+  }
+
+  /** Package `root` và mọi package con của nó (Rust: mọi module của một crate). */
+  packagesUnder(language: string, root: string): string[] {
+    return (this.packagesByLang.get(language) ?? []).filter((p) => p === root || p.startsWith(`${root}.`));
+  }
+
   filesOf(language: string, pkgs: readonly string[]): string[] {
     return pkgs.flatMap((p) => this.files.get(`${language}${SEP}${p}`) ?? []);
   }

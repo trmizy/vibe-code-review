@@ -629,3 +629,93 @@ describe('Ruby', () => {
     expect(index.nodes.find((n) => n.qualifiedName === 'OrdersController')?.doc).toBe('Đơn hàng.');
   });
 });
+
+describe('Rust', () => {
+  it('module theo file, use crate::/super::, impl ở file khác, field của struct; Axum nest; SQLx + Diesel', async () => {
+    const index = await repo({
+      'Cargo.toml': '[package]\nname = "shop"\n',
+      'src/main.rs': [
+        'mod routes;',
+        'mod orders;',
+        'mod schema;',
+        'use axum::{Router, routing::get};',
+        '',
+        'fn app() -> Router {',
+        '    Router::new().route("/health", get(health)).nest("/api", routes::api())',
+        '}',
+        '',
+        'async fn health() -> &\'static str { "ok" }',
+      ].join('\n'),
+      'src/routes.rs': [
+        'use axum::{Router, routing::{get, post}};',
+        'use crate::orders::handlers::{get_order, create_order};',
+        '',
+        'pub fn api() -> Router {',
+        '    Router::new().route("/orders/:id", get(get_order).post(create_order))',
+        '}',
+      ].join('\n'),
+      'src/orders/mod.rs': ['pub mod handlers;', 'pub mod service;'].join('\n'),
+      'src/orders/handlers.rs': [
+        'use super::service::OrderService;',
+        '',
+        '/// Lấy đơn hàng.',
+        'pub async fn get_order() { let s = OrderService::new(); s.find(1); }',
+        'pub async fn create_order() { super::service::validate(); }',
+      ].join('\n'),
+      'src/orders/service.rs': [
+        'use sqlx::PgPool;',
+        '',
+        'pub struct OrderService { pool: PgPool, repo: Repo }',
+        'pub struct Repo;',
+        'impl Repo { pub fn save(&self) {} }',
+        'pub fn validate() {}',
+      ].join('\n'),
+      'src/orders/service_impl.rs': [
+        'use super::service::OrderService;',
+        '',
+        'impl OrderService {',
+        '    pub fn new() -> Self { todo!() }',
+        '    pub async fn find(&self, id: i64) {',
+        '        sqlx::query!("SELECT * FROM orders WHERE id = $1", id).fetch_one(&self.pool).await;',
+        '    }',
+        '}',
+      ].join('\n'),
+      'src/schema.rs': ['diesel::table! {', '    orders (id) {', '        id -> Int8,', '    }', '}'].join('\n'),
+    });
+    expect(symbols(index, 'route')).toEqual([
+      'route src/main.rs#GET /health',
+      'route src/routes.rs#GET /api/orders/:id',
+      'route src/routes.rs#POST /api/orders/:id',
+    ]);
+    expect(edges(index, 'handles')).toEqual([
+      'handles src/main.rs#GET /health -> src/main.rs#health',
+      'handles src/routes.rs#GET /api/orders/:id -> src/orders/handlers.rs#get_order',
+      'handles src/routes.rs#POST /api/orders/:id -> src/orders/handlers.rs#create_order',
+    ]);
+    expect(edges(index, 'calls')).toEqual([
+      'calls src/main.rs#app -> src/routes.rs#api',
+      'calls src/orders/handlers.rs#create_order -> src/orders/service.rs#validate',
+      'calls src/orders/handlers.rs#get_order -> src/orders/service_impl.rs#OrderService.find',
+      'calls src/orders/handlers.rs#get_order -> src/orders/service_impl.rs#OrderService.new',
+    ]);
+    expect(edges(index, 'reads')).toEqual(['reads src/orders/service_impl.rs#OrderService.find -> orders']);
+    expect(index.nodes.find((n) => n.qualifiedName === 'get_order')?.doc).toBe('Lấy đơn hàng.');
+  });
+
+  it('Actix: #[get] + web::scope("/api").service(f)', async () => {
+    const index = await repo({
+      'src/main.rs': [
+        'use actix_web::{web, App, get, HttpResponse};',
+        '',
+        '#[get("/users/{id}")]',
+        'async fn get_user() -> HttpResponse { HttpResponse::Ok().finish() }',
+        '',
+        'fn config(cfg: &mut web::ServiceConfig) {',
+        '    cfg.service(web::scope("/api").service(get_user));',
+        '}',
+      ].join('\n'),
+    });
+    expect(symbols(index, 'route')).toEqual(['route src/main.rs#GET /api/users/{id}']);
+    expect(edges(index, 'handles')).toEqual(['handles src/main.rs#GET /api/users/{id} -> src/main.rs#get_user']);
+  });
+});
