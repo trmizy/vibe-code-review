@@ -96,9 +96,22 @@ export interface TableDefFact {
 export type DbTarget =
   | { type: 'table'; name: string }
   | { type: 'prisma'; accessor: string }
-  | { type: 'model'; ref: Ref }
+  /** `member`: thuộc tính của class đó trỏ tới model (EF Core `db.Orders` với `DbSet<Order> Orders`). */
+  | { type: 'model'; ref: Ref; member?: string }
   /** Collection/bảng nhận theo nơi dùng (MongoDB, Firestore, DynamoDB, Knex, Supabase): tạo node nếu chưa có định nghĩa. */
   | { type: 'collection'; name: string; store: string };
+
+/**
+ * Class đứng thay cho một model: repository Spring Data (`interface OrderRepository extends JpaRepository<Order, Long>`),
+ * hoặc thuộc tính `member` của DbContext EF Core (`DbSet<Order> Orders`). Truy cập qua nó được tính là truy cập bảng của model.
+ */
+export interface ModelAliasFact {
+  /** Id node class/interface đứng thay. */
+  owner: string;
+  member?: string;
+  /** Model thật (tra trong file khai báo alias). */
+  entity: Ref;
+}
 
 export interface DbAccessFact {
   from: string;
@@ -155,6 +168,7 @@ export interface FileFacts {
   db: DbAccessFact[];
   mounts: MountFact[];
   outbound: OutboundFact[];
+  modelAliases?: ModelAliasFact[];
 }
 
 export function emptyFacts(language: string): FileFacts {

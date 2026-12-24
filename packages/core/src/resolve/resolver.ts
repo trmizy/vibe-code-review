@@ -601,6 +601,19 @@ class Resolver {
       }
     }
 
+    const aliases = new Map<string, { file: string; owner: string; entity: Ref }>();
+    for (const u of this.units.values()) {
+      for (const a of u.facts.modelAliases ?? []) aliases.set(`${a.owner}#${a.member ?? ''}`, { file: u.path, owner: a.owner, entity: a.entity });
+    }
+    const tableOfClass = (cls: CodeNode, member: string | undefined): CodeNode | undefined => {
+      const direct = member === undefined ? byClass.get(cls.id) : undefined;
+      if (direct) return direct;
+      const alias = aliases.get(`${cls.id}#${member ?? ''}`);
+      if (!alias) return undefined;
+      const entity = this.resolveRefTarget(alias.file, alias.owner, alias.entity);
+      return entity?.kind === 'symbol' && entity.node.kind === 'class' ? byClass.get(entity.node.id) : undefined;
+    };
+
     for (const u of this.units.values()) {
       for (const access of u.facts.db) {
         let table: CodeNode | undefined;
@@ -628,7 +641,7 @@ class Resolver {
           }
         } else {
           const target = this.resolveRefTarget(u.path, access.from, t.ref);
-          if (target?.kind === 'symbol' && target.node.kind === 'class') table = byClass.get(target.node.id);
+          if (target?.kind === 'symbol' && target.node.kind === 'class') table = tableOfClass(target.node, t.member);
           else if (t.ref.head.type === 'name' && t.ref.path.length === 0) {
             const binding = this.bindingOf(u.path, t.ref.head.name, 0);
             if (binding) table = byBinding.get(`${binding.file}#${binding.name}`);

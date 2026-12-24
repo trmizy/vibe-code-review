@@ -212,3 +212,136 @@ describe('Go', () => {
     ]);
   });
 });
+
+describe('Java', () => {
+  it('Spring: controller + service + repository (Spring Data) + entity; import, field inject, overload', async () => {
+    const index = await repo({
+      'src/main/java/com/shop/orders/OrderController.java': [
+        'package com.shop.orders;',
+        '',
+        'import com.shop.orders.service.OrderService;',
+        'import org.springframework.web.bind.annotation.*;',
+        '',
+        '/** API đơn hàng. */',
+        '@RestController',
+        '@RequestMapping("/api/orders")',
+        'public class OrderController {',
+        '    private final OrderService service;',
+        '    public OrderController(OrderService service) { this.service = service; }',
+        '',
+        '    @GetMapping("/{id}")',
+        '    public Order get(@PathVariable Long id) { return service.find(id); }',
+        '',
+        '    @PostMapping',
+        '    public Order create(@RequestBody Order o) { return service.save(o); }',
+        '',
+        '    @RequestMapping(value = {"/a", "/b"}, method = RequestMethod.DELETE)',
+        '    public void remove() { helper(); }',
+        '',
+        '    private void helper() {}',
+        '}',
+      ].join('\n'),
+      'src/main/java/com/shop/orders/Order.java': [
+        'package com.shop.orders;',
+        '',
+        'import jakarta.persistence.*;',
+        '',
+        '@Entity',
+        '@Table(name = "orders")',
+        'public class Order { }',
+      ].join('\n'),
+      'src/main/java/com/shop/orders/AuditEntry.java': ['package com.shop.orders;', '', '@Entity', 'public class AuditEntry { }'].join('\n'),
+      'src/main/java/com/shop/orders/OrderRepository.java': [
+        'package com.shop.orders;',
+        '',
+        'import org.springframework.data.jpa.repository.JpaRepository;',
+        '',
+        'public interface OrderRepository extends JpaRepository<Order, Long> {}',
+      ].join('\n'),
+      'src/main/java/com/shop/orders/service/OrderService.java': [
+        'package com.shop.orders.service;',
+        '',
+        'import com.shop.orders.*;',
+        'import org.springframework.jdbc.core.JdbcTemplate;',
+        '',
+        'public class OrderService {',
+        '    private final OrderRepository repo;',
+        '    private JdbcTemplate jdbc;',
+        '    public Order find(Long id) { return repo.findById(id).orElseThrow(); }',
+        '    public Order save(Order o) {',
+        '        jdbc.update("INSERT INTO audit_entry (x) VALUES (1)");',
+        '        return repo.save(o);',
+        '    }',
+        '    public Order save(Order o, boolean flush) { return save(o); }',
+        '}',
+      ].join('\n'),
+      'src/test/java/com/shop/orders/OrderControllerTest.java': [
+        'package com.shop.orders;',
+        '',
+        'class OrderControllerTest {',
+        '    private MockMvc mockMvc;',
+        '    void getsOrder() throws Exception { mockMvc.perform(get("/api/orders/1")); }',
+        '}',
+      ].join('\n'),
+    });
+    expect(symbols(index, 'route')).toEqual([
+      'route src/main/java/com/shop/orders/OrderController.java#DELETE /api/orders/a',
+      'route src/main/java/com/shop/orders/OrderController.java#DELETE /api/orders/b',
+      'route src/main/java/com/shop/orders/OrderController.java#GET /api/orders/{id}',
+      'route src/main/java/com/shop/orders/OrderController.java#POST /api/orders',
+    ]);
+    const base = 'src/main/java/com/shop/orders/';
+    expect(edges(index, 'calls', 'tests').map((e) => e.replaceAll(base, ''))).toEqual([
+      'calls OrderController.java#OrderController.create -> service/OrderService.java#OrderService.save',
+      'calls OrderController.java#OrderController.get -> service/OrderService.java#OrderService.find',
+      'calls OrderController.java#OrderController.remove -> OrderController.java#OrderController.helper',
+      'calls service/OrderService.java#OrderService.save~2 -> service/OrderService.java#OrderService.save',
+      'tests src/test/java/com/shop/orders/OrderControllerTest.java#OrderControllerTest.getsOrder -> OrderController.java#GET /api/orders/{id} ?',
+    ]);
+    expect(edges(index, 'reads', 'writes').map((e) => e.replaceAll(base, ''))).toEqual([
+      'reads service/OrderService.java#OrderService.find -> orders',
+      'writes service/OrderService.java#OrderService.save -> audit_entry',
+      'writes service/OrderService.java#OrderService.save -> orders',
+    ]);
+    expect(index.nodes.find((n) => n.qualifiedName === 'OrderController')?.doc).toBe('API đơn hàng.');
+  });
+
+  it('JAX-RS, Kafka listener + KafkaTemplate, Feign client', async () => {
+    const index = await repo({
+      'a/UserResource.java': [
+        'package a;',
+        'import jakarta.ws.rs.*;',
+        '@Path("/users")',
+        'public class UserResource {',
+        '    @GET @Path("/{id}") public String get() { return ""; }',
+        '    @POST public void create() {}',
+        '}',
+      ].join('\n'),
+      'a/Events.java': [
+        'package a;',
+        'public class Events {',
+        '    private KafkaTemplate<String, String> kafkaTemplate;',
+        '    @KafkaListener(topics = "orders.created")',
+        '    public void onCreated(String msg) {}',
+        '    public void publish() { kafkaTemplate.send("orders.created", "x"); }',
+        '}',
+      ].join('\n'),
+      'b/UsersClient.java': [
+        'package b;',
+        '@FeignClient(name = "users")',
+        'public interface UsersClient {',
+        '    @GetMapping("/users/{id}") String byId(@PathVariable String id);',
+        '}',
+      ].join('\n'),
+    });
+    expect(symbols(index, 'route')).toEqual([
+      'route a/Events.java#KAFKA orders.created',
+      'route a/UserResource.java#GET /users/{id}',
+      'route a/UserResource.java#POST /users',
+    ]);
+    expect(edges(index, 'calls').filter((e) => e.includes('#KAFKA') || e.includes('#GET'))).toEqual([
+      'calls a/Events.java#Events.publish -> a/Events.java#KAFKA orders.created ?',
+      'calls b/UsersClient.java#UsersClient.byId -> a/UserResource.java#GET /users/{id} ?',
+    ]);
+  });
+});

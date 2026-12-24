@@ -4,6 +4,7 @@ import { fileId, folderId, type CodeEdge, type CodeNode } from './model.js';
 import { ExtractContext, type LanguageAdapter } from './parse/adapter.js';
 import type { FileFacts } from './parse/facts.js';
 import { goAdapter } from './parse/go.js';
+import { javaAdapter } from './parse/java.js';
 import { pythonAdapter } from './parse/python.js';
 import { serverlessAdapter } from './parse/serverless.js';
 import { prismaAdapter, sqlAdapter } from './parse/sql.js';
@@ -14,7 +15,7 @@ import { parseJsonc, type TsPathConfig } from './resolve/modules.js';
 import { resolveRepo, type FileUnit } from './resolve/resolver.js';
 import { scanRepo, type ScanOptions, type SkippedEntry } from './scan/scanner.js';
 
-export const DEFAULT_ADAPTERS: readonly LanguageAdapter[] = [typescriptAdapter, pythonAdapter, goAdapter, sqlAdapter, prismaAdapter, serverlessAdapter];
+export const DEFAULT_ADAPTERS: readonly LanguageAdapter[] = [typescriptAdapter, pythonAdapter, goAdapter, javaAdapter, sqlAdapter, prismaAdapter, serverlessAdapter];
 
 const TS_CONFIG_NAMES = ['tsconfig.json', 'jsconfig.json'];
 const PY_ROOT_MARKERS = ['pyproject.toml', 'setup.py', 'setup.cfg', 'manage.py', 'requirements.txt', 'Pipfile'];
