@@ -39,3 +39,10 @@
 - Ước lượng token theo tokenizer thật của từng model (hiện là số ký tự / 4, đã ghi rõ là ước lượng).
 - Tuỳ chọn che (redact) chuỗi giống khóa bí mật thay vì chỉ cảnh báo.
 - Kèm type/interface mà đoạn code dùng (hiện chỉ theo cạnh calls/handles/uses).
+
+## Từ giai đoạn 6
+
+- "Thử nghiệm bug cũ" (mục 3 của plan) cần lịch sử bug thật của dự án: người dùng tự làm, ghi số bắt được / bỏ sót.
+- So với nhánh khác ngoài HEAD (ví dụ `main`), để xem cả một PR.
+- Theo dõi lời gọi qua event/queue/DI theo quy ước của từng framework (NestJS providers, Celery task...).
+- MCP server cho agent AI (gọi trực tiếp search/extract/impact/changes thay vì qua CLI) — cần thêm dependency SDK MCP.

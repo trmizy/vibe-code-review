@@ -38,6 +38,9 @@ export function activate(context: vscode.ExtensionContext): void {
     vscode.commands.registerCommand('codemap.search', () => {
       MapPanel.show(context.extensionUri, index).focusSearch();
     }),
+    vscode.commands.registerCommand('codemap.changes', () => {
+      MapPanel.show(context.extensionUri, index).showChanges();
+    }),
     vscode.commands.registerCommand('codemap.revealInMap', async (uri?: vscode.Uri) => {
       const panel = MapPanel.show(context.extensionUri, index);
       const hit = await nodeAtCursor(uri);

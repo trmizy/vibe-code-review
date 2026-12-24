@@ -2,11 +2,13 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { CodeGraph } from './graph.js';
-import { Indexer, type RepoIndex } from './indexer.js';
+import { buildIndex, Indexer, type RepoIndex } from './indexer.js';
 import type { CodeEdge, CodeNode } from './model.js';
 import { SearchIndex, type SearchFilter } from './search/search.js';
 import { extract, type ExtractOptions } from './extract.js';
 import { gitInfo } from './git.js';
+import { impactReport, STATIC_LIMITS_NOTE, type ImpactEntry } from './analysis.js';
+import { analyzeChanges } from './changes.js';
 
 declare const __dirname: string | undefined;
 
@@ -24,7 +26,11 @@ function usage(): never {
       Tìm hàm/API/bảng như ô tìm kiếm trên bản đồ (tiếng Việt có dấu hoặc không)
   codemap extract <repo> <id hoặc từ khóa...> [--scope self|direct|all] [--preset default|ai|boss]
                   [--no-callers] [--no-schema] [--out file.md]
-      Trích xuất Markdown (code nguyên văn + nơi gọi + API + bảng DB). Từ khóa thì lấy kết quả tìm đầu tiên`);
+      Trích xuất Markdown (code nguyên văn + nơi gọi + API + bảng DB). Từ khóa thì lấy kết quả tìm đầu tiên
+  codemap impact <repo> <id hoặc từ khóa...> [--json]
+      Sửa mục này thì ảnh hưởng tới API, code, test nào (tách phần dựa trên liên kết suy đoán)
+  codemap changes <repo> [--json]
+      So với git HEAD: hàm bị sửa/thêm/xoá, hàm bị xoá còn bị gọi, API nên thử lại, test nên chạy`);
   process.exit(1);
 }
 
@@ -175,6 +181,103 @@ async function search(args: string[]): Promise<void> {
   });
 }
 
+function resolveTarget(index: RepoIndex, graph: CodeGraph, query: string): string {
+  if (graph.node(query)) return query;
+  const [first] = new SearchIndex(index.nodes, index.edges, { terms: index.terms }).search(query, { limit: 1 });
+  if (!first) {
+    console.error(`Không tìm thấy "${query}".`);
+    process.exit(2);
+  }
+  console.error(`Lấy "${first.node.qualifiedName}" (${first.node.file}:${first.node.startLine}).`);
+  return first.id;
+}
+
+function entryLine(graph: CodeGraph, e: ImpactEntry): string {
+  const n = e.node;
+  const chain = e.chain.slice(1).map((id) => graph.node(id)?.qualifiedName ?? id);
+  return `  - [${n.kind}] ${n.qualifiedName}  ${n.file}:${n.startLine}  (cách ${e.depth} bước, qua ${chain.join(' -> ')})`;
+}
+
+function printImpact(graph: CodeGraph, report: ReturnType<typeof impactReport>): void {
+  const groups: [string, ImpactEntry[]][] = [
+    ['API nên thử lại', report.certain.filter((e) => e.category === 'api')],
+    ['Test nên chạy', report.certain.filter((e) => e.category === 'test')],
+    ['Code khác bị ảnh hưởng', report.certain.filter((e) => e.category === 'code')],
+    ['Chỉ qua liên kết suy đoán', report.inferred],
+  ];
+  for (const [title, entries] of groups) {
+    console.log(`\n${title} (${entries.length}):`);
+    for (const e of entries.slice(0, 100)) console.log(entryLine(graph, e));
+    if (entries.length > 100) console.log(`  ... và ${entries.length - 100} mục khác`);
+  }
+  console.log(`\nGiới hạn: ${STATIC_LIMITS_NOTE}`);
+}
+
+function impactJson(report: ReturnType<typeof impactReport>) {
+  const item = (e: ImpactEntry) => ({ id: e.node.id, kind: e.node.kind, name: e.node.qualifiedName, file: e.node.file, line: e.node.startLine, depth: e.depth, category: e.category, chain: e.chain });
+  return { counts: report.counts, certain: report.certain.map(item), inferred: report.inferred.map(item), limits: STATIC_LIMITS_NOTE };
+}
+
+async function impactCommand(args: string[]): Promise<void> {
+  const [target, ...words] = positional(args);
+  if (!target || words.length === 0) usage();
+  const index = await load(resolve(target));
+  const graph = new CodeGraph(index.nodes, index.edges);
+  const id = resolveTarget(index, graph, words.join(' '));
+  const report = impactReport(graph, [id]);
+  if (args.includes('--json')) {
+    console.log(JSON.stringify({ target: id, ...impactJson(report) }, null, 2));
+    return;
+  }
+  const c = report.counts;
+  console.log(`Sửa ${graph.node(id)?.qualifiedName ?? id}: ${c.api} API, ${c.code} nơi trong code, ${c.test} test (liên kết chắc chắn); +${c.inferred} qua liên kết suy đoán.`);
+  printImpact(graph, report);
+}
+
+async function changesCommand(args: string[]): Promise<void> {
+  const [target] = positional(args);
+  if (!target) usage();
+  const root = resolve(target);
+  const dir = wasmDir();
+  const indexer = new Indexer(dir ? { wasmDir: dir } : {});
+  try {
+    const state = await indexer.scan(root);
+    const index = buildIndex(state);
+    const graph = new CodeGraph(index.nodes, index.edges);
+    const changes = await analyzeChanges(indexer, state, root);
+    const report = impactReport(graph, changes.changed.map((c) => c.id));
+    if (args.includes('--json')) {
+      console.log(JSON.stringify({ ...changes, impact: impactJson(report) }, null, 2));
+      return;
+    }
+    if (changes.status !== 'ok') {
+      console.log(changes.message ?? changes.status);
+      process.exit(3);
+    }
+    if (changes.noCommits) console.log('Repo chưa có commit nào: mọi file coi là mới.');
+    console.log(`${changes.files.length} file đổi, ${changes.changed.length} mục bị sửa/thêm, ${changes.deleted.length} hàm bị xoá.`);
+    if (changes.changed.length) {
+      console.log('\nĐã đụng:');
+      for (const c of changes.changed) {
+        const n = graph.node(c.id);
+        console.log(`  - ${c.change === 'added' ? 'MỚI ' : 'SỬA '} [${n?.kind}] ${n?.qualifiedName ?? c.id}  ${n?.file}:${n?.startLine}`);
+      }
+    }
+    const broken = changes.deleted.filter((d) => d.stillCalledBy.length);
+    if (changes.deleted.length) {
+      console.log('\nHàm bị xoá:');
+      for (const d of changes.deleted) {
+        console.log(`  - ${d.qualifiedName} (${d.file}:${d.line} ở HEAD)${d.stillCalledBy.length ? ' — VẪN CÒN NƠI GỌI:' : ''}`);
+        for (const c of d.stillCalledBy) console.log(`      ${c.file}:${c.line}`);
+      }
+    }
+    if (broken.length) console.log(`\nCẢNH BÁO: ${broken.length} hàm bị xoá/đổi tên nhưng vẫn còn nơi gọi.`);
+    printImpact(graph, report);
+  } finally {
+    indexer.dispose();
+  }
+}
+
 async function extractCommand(args: string[]): Promise<void> {
   const [target, ...words] = positional(args);
   if (!target || words.length === 0) usage();
@@ -237,6 +340,12 @@ async function main(): Promise<void> {
       break;
     case 'extract':
       await extractCommand(rest);
+      break;
+    case 'impact':
+      await impactCommand(rest);
+      break;
+    case 'changes':
+      await changesCommand(rest);
       break;
     default:
       usage();

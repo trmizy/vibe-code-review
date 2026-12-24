@@ -1,8 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { readFile, stat } from 'node:fs/promises';
 import * as vscode from 'vscode';
-import { prefixGraph, prefixId, type CodeEdge, type CodeNode, type GraphStats } from '@codemap/core';
-import { buildIndex, deserializeState, Indexer, serializeState, type RepoState } from '@codemap/core/node';
+import { prefixGraph, prefixId, type ChangesPayload, type CodeEdge, type CodeNode, type GraphStats } from '@codemap/core';
+import { analyzeChanges, buildIndex, deserializeState, Indexer, serializeState, type RepoState } from '@codemap/core/node';
 
 /**
  * Giữ đồ thị của cả workspace và cập nhật nó khi file thay đổi.
@@ -132,6 +132,42 @@ export class WorkspaceIndex implements vscode.Disposable {
       if (mapFile.startsWith(`${root.prefix}/`)) return vscode.Uri.joinPath(root.folder.uri, mapFile.slice(root.prefix.length + 1));
     }
     return undefined;
+  }
+
+  /** "Vừa sửa": so với HEAD cho mọi thư mục gốc; id và đường dẫn đã có tiền tố như trên bản đồ. */
+  changes(): Promise<ChangesPayload> {
+    let result: ChangesPayload = { status: 'ok', noCommits: false, files: [], changed: [], deleted: [] };
+    return this.enqueue(async () => {
+      const messages: string[] = [];
+      let okRoots = 0;
+      for (const root of this.roots) {
+        if (!root.state) continue;
+        const report = await analyzeChanges(this.indexer, root.state, root.folder.uri.fsPath);
+        if (report.status !== 'ok') {
+          messages.push(root.prefix ? `${root.prefix}: ${report.message ?? report.status}` : (report.message ?? report.status));
+          if (this.roots.length === 1) result.status = report.status;
+          continue;
+        }
+        okRoots++;
+        const id = (x: string) => (root.prefix ? prefixId(root.prefix, x) : x);
+        const file = (x: string) => (root.prefix ? `${root.prefix}/${x}` : x);
+        result.noCommits ||= report.noCommits;
+        result.files.push(...report.files.map((f) => ({ path: file(f.path), status: f.status, ...(f.oldPath ? { oldPath: file(f.oldPath) } : {}) })));
+        result.changed.push(...report.changed.map((c) => ({ id: id(c.id), change: c.change })));
+        result.deleted.push(
+          ...report.deleted.map((d) => ({
+            id: id(d.id),
+            kind: d.kind,
+            qualifiedName: d.qualifiedName,
+            file: file(d.file),
+            line: d.line,
+            stillCalledBy: d.stillCalledBy.map((c) => ({ id: id(c.id), file: file(c.file), line: c.line })),
+          })),
+        );
+      }
+      if (okRoots > 0 && result.status !== 'ok') result.status = 'ok';
+      if (messages.length) result = { ...result, message: messages.join('; ') };
+    }).then(() => result);
   }
 
   /** Đường dẫn trên bản đồ -> thư mục gốc và đường dẫn trong thư mục đó. */

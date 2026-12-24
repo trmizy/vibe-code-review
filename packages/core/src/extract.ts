@@ -91,11 +91,36 @@ const KIND_LABEL: Record<string, string> = {
 };
 
 export function extract(graph: CodeGraph, id: string, options: ExtractOptions, ctx: ExtractContext): ExtractResult | undefined {
-  const target = graph.node(id);
+  return extractNodes(graph, [id], options, ctx);
+}
+
+/** Trích cả một đường đi (từ "Chỉ đường"): code của mọi node trên đường, kèm từng chặng. */
+export function extractRoute(graph: CodeGraph, steps: readonly CodeEdge[], options: ExtractOptions, ctx: ExtractContext): ExtractResult | undefined {
+  if (steps.length === 0) return undefined;
+  const ids = [steps[0]?.from ?? '', ...steps.map((e) => e.to)];
+  const label = (nodeId: string) => {
+    const n = graph.node(nodeId);
+    return n ? (n.kind === 'file' ? n.file : n.qualifiedName) : nodeId;
+  };
+  const lines = steps.map(
+    (e, i) =>
+      `${i + 1}. \`${label(e.from)}\` --${e.kind}--> \`${label(e.to)}\` (tại \`${e.evidence.file}:${e.evidence.line}\`${e.confidence === 'inferred' ? ', suy đoán' : ''})`,
+  );
+  return extractNodes(graph, ids, options, ctx, { title: `${label(ids[0] ?? '')} → ${label(ids[ids.length - 1] ?? '')}`, steps: lines });
+}
+
+interface RouteExtra {
+  title: string;
+  steps: string[];
+}
+
+function extractNodes(graph: CodeGraph, ids: readonly string[], options: ExtractOptions, ctx: ExtractContext, route?: RouteExtra): ExtractResult | undefined {
+  const targets = ids.map((i) => graph.node(i)).filter((n): n is CodeNode => n !== undefined);
+  const target = targets[0];
   if (!target) return undefined;
 
   // 1. Các node có code cần lấy.
-  const own = ownNodes(graph, target);
+  const own = [...new Map(targets.flatMap((t) => ownNodes(graph, t)).map((n) => [n.id, n])).values()];
   const deps = new Map<string, CodeNode>();
   let truncated = false;
   if (options.scope !== 'self') {
@@ -134,7 +159,7 @@ export function extract(graph: CodeGraph, id: string, options: ExtractOptions, c
       tables.set(t.id, entry);
     }
   }
-  if (target.kind === 'table') tables.set(target.id, { node: target, ops: new Set() });
+  for (const t of targets) if (t.kind === 'table' && !tables.has(t.id)) tables.set(t.id, { node: t, ops: new Set() });
 
   // 3. Khoảng dòng theo file, gộp chỗ chồng nhau.
   const ranges = new Map<string, [number, number][]>();
@@ -191,7 +216,7 @@ export function extract(graph: CodeGraph, id: string, options: ExtractOptions, c
   const secrets = allSections.flatMap(findSecrets);
 
   const markdownWithoutStats = (stats: string) =>
-    render({ target, options, ctx, apis, callers, callees, tables: [...tables.values()], sections, schemaSections, missing, truncated, stats });
+    render({ target, options, ctx, apis, callers, callees, tables: [...tables.values()], sections, schemaSections, missing, truncated, stats, ...(route ? { route } : {}) });
   // Ước lượng token sau khi đã có toàn bộ nội dung (vòng hai để con số nằm trong chính văn bản).
   const draft = markdownWithoutStats(statsLine(lines, 0));
   const estimatedTokens = estimateTokens(draft);
@@ -369,6 +394,7 @@ interface RenderInput {
   missing: string[];
   truncated: boolean;
   stats: string;
+  route?: RouteExtra;
 }
 
 function where(n: CodeNode): string {
@@ -387,9 +413,10 @@ function codeBlocks(sections: readonly ExtractSection[], level: string): string[
 }
 
 function render(input: RenderInput): string {
-  const { target, options, ctx, apis, callers, callees, tables, sections, schemaSections, missing, truncated, stats } = input;
+  const { target, options, ctx, apis, callers, callees, tables, sections, schemaSections, missing, truncated, stats, route } = input;
   const out: string[] = [];
-  const title = target.kind === 'file' ? target.file : target.qualifiedName;
+  const title = route ? route.title : target.kind === 'file' ? target.file : target.qualifiedName;
+  const routeSection = route ? [`## Đường đi (${route.steps.length} chặng)`, '', ...route.steps, ''] : [];
   const meta = [
     `- Vị trí: \`${where(target)}\``,
     `- Loại: ${KIND_LABEL[target.kind] ?? target.kind}`,
@@ -413,7 +440,7 @@ function render(input: RenderInput): string {
   const section = (heading: string, lines: string[]) => (lines.length ? [`## ${heading}`, '', ...lines, ''] : []);
 
   if (options.preset === 'boss') {
-    out.push(`# Tóm tắt: ${title}`, '', ...meta, '');
+    out.push(`# Tóm tắt: ${title}`, '', ...meta, '', ...routeSection);
     out.push(...section(`API liên quan (${apis.length})`, apiLines.length ? apiLines : ['- Không có API nào dẫn tới đây.']));
     if (options.includeCallers) out.push(...section(`Được gọi bởi (${callers.length})`, callerLines.length ? callerLines : ['- Không thấy nơi gọi trong repo.']));
     if (calleeLines.length) out.push(...section(`Gọi tới (${callees.length})`, calleeLines));
@@ -428,7 +455,7 @@ function render(input: RenderInput): string {
     out.push('## Yêu cầu', '', '', '', '---', '');
     out.push(`Dưới đây là code liên quan tới \`${title}\` trong repo, kèm nơi gọi và bảng DB. Code giữ nguyên, có số dòng ở tiêu đề mỗi đoạn.`, '');
   }
-  out.push(`# Trích xuất: ${title}`, '', ...meta, '');
+  out.push(`# ${route ? 'Đường đi' : 'Trích xuất'}: ${title}`, '', ...meta, '', ...routeSection);
   out.push(...section(`API liên quan (${apis.length})`, apiLines));
   if (options.includeCallers) out.push(...section(`Nơi gọi (${callers.length})`, callerLines.length ? callerLines : ['- Không thấy nơi gọi trong repo.']));
   if (tableLines.length) out.push(...section('Bảng DB liên quan', tableLines));

@@ -1,6 +1,6 @@
 import { dirname } from 'node:path';
 import * as vscode from 'vscode';
-import { CodeGraph, extract, type ExtractAction, type ExtractOptions, type ExtractPreview, type ExtractResult } from '@codemap/core';
+import { CodeGraph, extract, extractRoute, findRoute, type ExtractAction, type ExtractOptions, type ExtractPreview, type ExtractResult } from '@codemap/core';
 import { gitInfo } from '@codemap/core/node';
 import type { WorkspaceIndex } from './workspaceIndex';
 
@@ -15,12 +15,14 @@ export interface ExtractReply {
 export class Extractor {
   constructor(private readonly index: WorkspaceIndex) {}
 
-  async run(id: string, options: ExtractOptions, action: ExtractAction): Promise<ExtractReply> {
-    let result = await this.build(id, options);
-    if (!result) return { done: { ok: false, text: 'Không tìm thấy mục này trên bản đồ (có thể vừa bị xoá).' } };
+  async run(id: string, options: ExtractOptions, action: ExtractAction, routeTo?: string): Promise<ExtractReply> {
+    let result = await this.build(id, options, routeTo);
+    if (!result) {
+      return { done: { ok: false, text: routeTo ? 'Không có đường đi giữa hai điểm này.' : 'Không tìm thấy mục này trên bản đồ (có thể vừa bị xoá).' } };
+    }
     // Index cũ hơn nội dung hiện tại thì quét lại các file liên quan rồi làm lại.
     if (await this.index.ensureFresh([...result.files, this.index.graph?.nodes.find((n) => n.id === id)?.file ?? ''])) {
-      result = (await this.build(id, options)) ?? result;
+      result = (await this.build(id, options, routeTo)) ?? result;
     }
     const node = this.index.graph?.nodes.find((n) => n.id === id);
     const name = node ? (node.kind === 'file' ? node.file.split('/').pop() ?? 'trich-xuat' : node.qualifiedName) : 'trich-xuat';
@@ -51,18 +53,24 @@ export class Extractor {
     return { done: { ok: true, text: `Đã lưu ${vscode.workspace.asRelativePath(target)}.` } };
   }
 
-  private async build(id: string, options: ExtractOptions): Promise<ExtractResult | undefined> {
+  private async build(id: string, options: ExtractOptions, routeTo?: string): Promise<ExtractResult | undefined> {
     const graph = this.index.graph;
     if (!graph) return undefined;
     const node = graph.nodes.find((n) => n.id === id);
     if (!node) return undefined;
     const uri = this.index.uriFor(node.file);
     const git = uri ? await gitInfo(dirname(uri.fsPath)) : {};
-    return extract(new CodeGraph(graph.nodes, graph.edges), id, options, {
-      readFile: (file) => this.index.readCurrent(file),
+    const codeGraph = new CodeGraph(graph.nodes, graph.edges);
+    const ctx = {
+      readFile: (file: string) => this.index.readCurrent(file),
       ...(git.branch ? { branch: git.branch } : {}),
       ...(git.commit ? { commit: git.commit } : {}),
-    });
+    };
+    if (routeTo) {
+      const route = findRoute(codeGraph, id, routeTo);
+      return route.direction === 'none' ? undefined : extractRoute(codeGraph, route.steps, options, ctx);
+    }
+    return extract(codeGraph, id, options, ctx);
   }
 }
 

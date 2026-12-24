@@ -28,7 +28,21 @@ export type ToWebviewMessage =
   /** Kết quả xem trước của hộp trích xuất. */
   | ({ type: 'extractPreview'; requestId: number } & ExtractPreview)
   /** Kết quả của Sao chép / Lưu / Mở. */
-  | { type: 'extractDone'; requestId: number; ok: boolean; text: string };
+  | { type: 'extractDone'; requestId: number; ok: boolean; text: string }
+  /** Kết quả "Vừa sửa" (so với HEAD). */
+  | { type: 'changes'; report: ChangesPayload }
+  /** Mở màn hình "Vừa sửa" (lệnh "CodeMap: Vừa sửa"). */
+  | { type: 'showChanges' };
+
+/** Bản rút gọn của báo cáo thay đổi gửi cho webview (id đã có tiền tố thư mục gốc nếu cần). */
+export interface ChangesPayload {
+  status: 'ok' | 'not-git' | 'git-missing' | 'error';
+  message?: string;
+  noCommits: boolean;
+  files: { path: string; status: 'modified' | 'added' | 'deleted' | 'renamed' | 'untracked'; oldPath?: string }[];
+  changed: { id: string; change: 'modified' | 'added' }[];
+  deleted: { id: string; kind: string; qualifiedName: string; file: string; line: number; stillCalledBy: { id: string; file: string; line: number }[] }[];
+}
 
 export interface ExtractPreview {
   id: string;
@@ -51,7 +65,13 @@ export type ToExtensionMessage =
   /** Mở code của node trong editor bên cạnh. */
   | { type: 'open'; id: string }
   | { type: 'refresh' }
-  | { type: 'extract'; requestId: number; id: string; options: ExtractOptions; action: ExtractAction };
+  | { type: 'extract'; requestId: number; id: string; options: ExtractOptions; action: ExtractAction }
+  /** Trích xuất cả đường đi từ `from` tới `to` (extension tự tìm lại đường). */
+  | { type: 'extractRoute'; requestId: number; from: string; to: string; options: ExtractOptions; action: ExtractAction }
+  /** Yêu cầu tính "Vừa sửa". */
+  | { type: 'changes' }
+  /** Mở file (đường dẫn như trên bản đồ) tại một dòng, ví dụ dòng chứng minh liên kết. */
+  | { type: 'openAt'; file: string; line: number };
 
 function isObject(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null;
@@ -63,7 +83,18 @@ export function isToExtensionMessage(value: unknown): value is ToExtensionMessag
   switch (value['type']) {
     case 'ready':
     case 'refresh':
+    case 'changes':
       return true;
+    case 'openAt':
+      return typeof value['file'] === 'string' && Number.isInteger(value['line']) && (value['line'] as number) >= 1;
+    case 'extractRoute':
+      return (
+        typeof value['requestId'] === 'number' &&
+        typeof value['from'] === 'string' &&
+        typeof value['to'] === 'string' &&
+        ['preview', 'copy', 'save', 'open'].includes(value['action'] as string) &&
+        isExtractOptions(value['options'])
+      );
     case 'open':
       return typeof value['id'] === 'string';
     case 'extract':
@@ -116,6 +147,12 @@ export function isToWebviewMessage(value: unknown): value is ToWebviewMessage {
       return typeof value['requestId'] === 'number' && typeof value['preview'] === 'string' && Array.isArray(value['secrets']) && Array.isArray(value['files']);
     case 'extractDone':
       return typeof value['requestId'] === 'number' && typeof value['ok'] === 'boolean' && typeof value['text'] === 'string';
+    case 'changes': {
+      const r = value['report'];
+      return isObject(r) && typeof r['status'] === 'string' && Array.isArray(r['files']) && Array.isArray(r['changed']) && Array.isArray(r['deleted']);
+    }
+    case 'showChanges':
+      return true;
     default:
       return false;
   }

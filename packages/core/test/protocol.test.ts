@@ -8,6 +8,12 @@ describe('isToExtensionMessage', () => {
     expect(isToExtensionMessage({ type: 'open', id: 'function:a.ts#f' })).toBe(true);
     const options = { scope: 'direct', includeCallers: true, includeSchema: false, preset: 'ai' };
     expect(isToExtensionMessage({ type: 'extract', requestId: 1, id: 'x', options, action: 'copy' })).toBe(true);
+    expect(isToExtensionMessage({ type: 'extractRoute', requestId: 2, from: 'a', to: 'b', options, action: 'preview' })).toBe(true);
+    expect(isToExtensionMessage({ type: 'changes' })).toBe(true);
+    expect(isToExtensionMessage({ type: 'openAt', file: 'src/a.ts', line: 3 })).toBe(true);
+    expect(isToExtensionMessage({ type: 'openAt', file: 'src/a.ts', line: 0 })).toBe(false);
+    expect(isToExtensionMessage({ type: 'openAt', file: 'src/a.ts', line: 1.5 })).toBe(false);
+    expect(isToExtensionMessage({ type: 'extractRoute', requestId: 2, from: 'a', options, action: 'preview' })).toBe(false);
   });
 
   it('từ chối extract sai kiểu', () => {
@@ -37,6 +43,8 @@ describe('isToWebviewMessage', () => {
     expect(isToWebviewMessage({ type: 'status', state: 'scanning', text: 'Đang quét' })).toBe(true);
     expect(isToWebviewMessage({ type: 'reveal', id: 'x' })).toBe(true);
     expect(isToWebviewMessage({ type: 'focusSearch' })).toBe(true);
+    expect(isToWebviewMessage({ type: 'changes', report: { status: 'ok', noCommits: false, files: [], changed: [], deleted: [] } })).toBe(true);
+    expect(isToWebviewMessage({ type: 'changes', report: { status: 'ok' } })).toBe(false);
     expect(isToWebviewMessage({ type: 'graph', nodes: [], edges: [], stats: { files: 0, skipped: 0, problems: 0, durationMs: 1 }, terms: { a: 'x y' } })).toBe(true);
     expect(isToWebviewMessage({ type: 'init', workspaceName: 'a', dictionary: { 'giỏ hàng': ['cart'] } })).toBe(true);
   });

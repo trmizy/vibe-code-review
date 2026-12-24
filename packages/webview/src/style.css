@@ -209,3 +209,46 @@ button.link:hover { background: var(--vscode-list-hoverBackground); }
 .extract-actions { display: flex; gap: 6px; align-items: center; }
 .extract-actions .spacer { flex: 1; }
 .extract-actions button.primary { margin: 0; }
+
+/* Phân tích: ảnh hưởng, chỉ đường, vừa sửa */
+.analysis[hidden], .details[hidden] { display: none; }
+.analysis { width: 340px; }
+.analysis h2 { font-size: 1.05em; margin: 6px 0 8px; word-break: break-word; }
+.analysis h3.warn { color: var(--vscode-editorWarning-foreground, #cca700); }
+button.back { margin: 0 0 4px; padding: 2px 6px; background: transparent; border: none; color: var(--vscode-textLink-foreground); }
+.analysis-summary { margin: 4px 0 8px; font-weight: 600; }
+.analysis-summary .muted, .analysis-summary div { font-weight: normal; }
+.analysis-note {
+  padding: 6px 10px;
+  border-left: 3px solid var(--vscode-focusBorder);
+  background: var(--vscode-textBlockQuote-background, rgba(127, 127, 127, 0.1));
+}
+.via { font-size: 0.82em; color: var(--vscode-descriptionForeground); padding: 0 4px 4px 22px; word-break: break-word; }
+.limits {
+  margin-top: 16px;
+  padding-top: 8px;
+  border-top: 1px solid var(--vscode-panel-border, rgba(127, 127, 127, 0.3));
+  font-size: 0.82em;
+  color: var(--vscode-descriptionForeground);
+}
+.route-steps { padding-left: 20px; margin: 4px 0 10px; }
+.route-steps li { margin-bottom: 6px; }
+.route-steps button.link { display: inline-flex; width: auto; padding: 1px 2px; }
+.route-verb { color: var(--vscode-descriptionForeground); font-size: 0.85em; }
+.route-evidence { font-size: 0.82em; }
+.route-banner {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  padding: 6px 8px;
+  margin-bottom: 8px;
+  border-radius: 4px;
+  background: var(--vscode-inputValidation-infoBackground, rgba(55, 148, 255, 0.15));
+}
+.file-group { margin-bottom: 6px; }
+.file-group-name { font-size: 0.82em; color: var(--vscode-descriptionForeground); font-family: var(--vscode-editor-font-family); padding: 2px 4px; }
+.deleted-item { margin-bottom: 6px; }
+.deleted-item .link-name { padding: 2px 4px; font-weight: 600; }
+.file-list { margin-top: 12px; }
+.file-list summary { cursor: pointer; color: var(--vscode-descriptionForeground); }
+.file-list li { font-size: 0.85em; padding: 1px 4px; word-break: break-all; }

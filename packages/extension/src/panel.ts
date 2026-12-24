@@ -13,6 +13,7 @@ export class MapPanel {
   private pendingReveal: string | undefined;
   private pendingFocusSearch = false;
   private pendingExtract: string | undefined;
+  private pendingChanges = false;
   private readonly extractor: Extractor;
 
   static show(extensionUri: vscode.Uri, index: WorkspaceIndex): MapPanel {
@@ -58,6 +59,21 @@ export class MapPanel {
     else this.pendingFocusSearch = true;
   }
 
+  /** Mở màn hình "Vừa sửa" và tính lại. */
+  showChanges(): void {
+    if (this.ready) {
+      this.post({ type: 'showChanges' });
+      void this.sendChanges();
+    } else this.pendingChanges = true;
+  }
+
+  private async sendChanges(): Promise<void> {
+    // Chờ lần quét đầu nếu cần.
+    if (!this.index.graph) await new Promise<void>((done) => { const sub = this.index.onDidChange(() => { sub.dispose(); done(); }); });
+    const report = await this.index.changes();
+    this.post({ type: 'changes', report });
+  }
+
   /** Mở hộp trích xuất cho một node (lệnh "CodeMap: Trích xuất"). */
   openExtract(id: string): void {
     if (this.ready) this.post({ type: 'openExtract', id });
@@ -86,6 +102,11 @@ export class MapPanel {
           this.post({ type: 'focusSearch' });
           this.pendingFocusSearch = false;
         }
+        if (this.pendingChanges) {
+          this.pendingChanges = false;
+          this.post({ type: 'showChanges' });
+          void this.sendChanges();
+        }
         if (this.pendingExtract) {
           this.post({ type: 'openExtract', id: this.pendingExtract });
           this.pendingExtract = undefined;
@@ -97,6 +118,23 @@ export class MapPanel {
       case 'refresh':
         void this.index.rescanAll(true);
         break;
+      case 'changes':
+        void this.sendChanges();
+        break;
+      case 'openAt':
+        void this.openAt(message.file, message.line);
+        break;
+      case 'extractRoute': {
+        const { requestId } = message;
+        this.extractor.run(message.from, message.options, message.action, message.to).then(
+          (reply) => {
+            if (reply.preview) this.post({ type: 'extractPreview', requestId, ...reply.preview });
+            if (reply.done) this.post({ type: 'extractDone', requestId, ...reply.done });
+          },
+          (err: unknown) => this.post({ type: 'extractDone', requestId, ok: false, text: `Lỗi: ${err instanceof Error ? err.message : String(err)}` }),
+        );
+        break;
+      }
       case 'extract': {
         const { requestId } = message;
         this.extractor.run(message.id, message.options, message.action).then(
@@ -122,6 +160,18 @@ export class MapPanel {
       await vscode.window.showTextDocument(uri, { viewColumn: vscode.ViewColumn.Beside, selection: range, preserveFocus: false });
     } catch (err) {
       void vscode.window.showWarningMessage(`CodeMap: không mở được ${node.file}: ${err instanceof Error ? err.message : String(err)}`);
+    }
+  }
+
+  private async openAt(file: string, line: number): Promise<void> {
+    const uri = this.index.uriFor(file);
+    // Chỉ mở file nằm trong workspace (đường dẫn do webview gửi, không tin tuyệt đối).
+    if (!uri || file.split('/').includes('..')) return;
+    const range = new vscode.Range(line - 1, 0, line - 1, 0);
+    try {
+      await vscode.window.showTextDocument(uri, { viewColumn: vscode.ViewColumn.Beside, selection: range });
+    } catch (err) {
+      void vscode.window.showWarningMessage(`CodeMap: không mở được ${file}: ${err instanceof Error ? err.message : String(err)}`);
     }
   }
 

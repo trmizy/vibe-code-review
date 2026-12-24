@@ -10,6 +10,10 @@ export interface DetailsCallbacks {
   onSelect(id: string): void;
   onOpen(id: string): void;
   onExtract(id: string): void;
+  onImpact(id: string): void;
+  onRouteFrom(id: string): void;
+  onRouteTo(id: string): void;
+  onCancelRoute(): void;
   onClear(): void;
 }
 
@@ -35,6 +39,8 @@ const EDGE_LABEL: Record<string, string> = {
 
 export class DetailsPanel {
   readonly root: HTMLElement;
+  /** Điểm đầu khi đang chỉ đường. */
+  routeStart: CodeNode | undefined;
 
   constructor(private readonly callbacks: DetailsCallbacks) {
     this.root = el('aside', { className: 'details', attrs: { 'aria-label': 'Chi tiết', tabindex: '-1' } });
@@ -44,6 +50,16 @@ export class DetailsPanel {
 
   show(node: CodeNode | undefined, graph: CodeGraph | undefined): void {
     clear(this.root);
+    if (this.routeStart) {
+      const cancel = el('button', { text: 'Huỷ' });
+      cancel.addEventListener('click', () => this.callbacks.onCancelRoute());
+      this.root.appendChild(
+        el('div', { className: 'route-banner' }, [
+          el('span', { text: `Chỉ đường từ ${this.routeStart.qualifiedName}: chọn điểm cuối trên bản đồ rồi bấm "Chỉ đường tới đây".` }),
+          cancel,
+        ]),
+      );
+    }
     if (!node || !graph) {
       this.root.appendChild(el('p', { className: 'muted', text: 'Bấm vào một ô trên bản đồ để xem chi tiết. Bấm đúp để mở code.' }));
       this.root.appendChild(this.legend());
@@ -63,6 +79,14 @@ export class DetailsPanel {
       extract.addEventListener('click', () => this.callbacks.onExtract(node.id));
       this.root.appendChild(el('div', { className: 'details-actions' }, [open, extract]));
     }
+    const impact = el('button', { text: 'Sửa thì ảnh hưởng gì', title: 'Mọi nơi phụ thuộc vào mục này (phím I)' });
+    impact.addEventListener('click', () => this.callbacks.onImpact(node.id));
+    const route =
+      this.routeStart && this.routeStart.id !== node.id
+        ? el('button', { className: 'primary', text: 'Chỉ đường tới đây' })
+        : el('button', { text: 'Chỉ đường từ đây', title: 'Chọn điểm đầu, sau đó chọn điểm cuối' });
+    route.addEventListener('click', () => (this.routeStart && this.routeStart.id !== node.id ? this.callbacks.onRouteTo(node.id) : this.callbacks.onRouteFrom(node.id)));
+    this.root.appendChild(el('div', { className: 'details-actions' }, [impact, route]));
     if (node.doc) this.root.appendChild(el('pre', { className: 'doc', text: node.doc }));
     if (node.isTest) this.root.appendChild(el('p', { className: 'muted', text: 'Code test' }));
 

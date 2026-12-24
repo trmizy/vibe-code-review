@@ -18,3 +18,5 @@ export { TsModuleResolver, PyModuleResolver, parseJsonc } from './resolve/module
 export type { TsPathConfig } from './resolve/modules.js';
 export { gitInfo } from './git.js';
 export type { GitInfo } from './git.js';
+export { analyzeChanges, parseDiffHunks, parseStatusZ, nodesTouched, defaultGitRunner } from './changes.js';
+export type { ChangeReport, ChangedFile, ChangedSymbol, DeletedSymbol, FileChangeStatus, GitRunner } from './changes.js';

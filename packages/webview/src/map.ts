@@ -39,6 +39,8 @@ export class MapView {
   private selected: string | undefined;
   private hovered: string | undefined;
   private highlight = new Set<string>();
+  /** Lớp phủ cho ảnh hưởng / vừa sửa / chỉ đường: màu theo id và các chặng đường đi. */
+  private overlay: { tint: Map<string, string>; path: readonly CodeEdge[] } | undefined;
   private dirty = true;
   private width = 0;
   private height = 0;
@@ -175,6 +177,12 @@ export class MapView {
     this.invalidate();
   }
 
+  /** Đặt lớp phủ (undefined để bỏ). Ô không có màu sẽ mờ đi để nổi phần liên quan. */
+  setOverlay(overlay: { tint: Map<string, string>; path?: readonly CodeEdge[] } | undefined): void {
+    this.overlay = overlay ? { tint: overlay.tint, path: overlay.path ?? [] } : undefined;
+    this.invalidate();
+  }
+
   get selection(): string | undefined {
     return this.selected;
   }
@@ -305,6 +313,7 @@ export class MapView {
       };
       draw(this.layout.root);
       if (this.layout.tables) draw(this.layout.tables);
+      this.drawPath();
       this.drawSelection();
     }
     this.lastFrame = { drawn, ms: performance.now() - start };
@@ -351,16 +360,28 @@ export class MapView {
     const ctx = this.ctx;
     const t = this.theme;
     const container = r.children.length > 0;
-    const dim = this.selected !== undefined && !container && node.id !== this.selected && !this.highlight.has(node.id);
+    const tint = this.overlay?.tint.get(node.id);
+    const dim = this.overlay
+      ? !container && tint === undefined && node.id !== this.selected
+      : this.selected !== undefined && !container && node.id !== this.selected && !this.highlight.has(node.id);
     ctx.globalAlpha = dim ? 0.45 : node.isTest ? 0.75 : 1;
     ctx.fillStyle = this.fillFor(node);
     ctx.fillRect(s.x, s.y, s.w, s.h);
+    if (tint && !container) {
+      ctx.fillStyle = tint;
+      ctx.fillRect(s.x, s.y, s.w, s.h);
+    }
     if (s.w > 3 && s.h > 3) {
       ctx.strokeStyle = node.id === this.hovered ? t.focus : t.border;
       ctx.lineWidth = 1;
       ctx.strokeRect(s.x + 0.5, s.y + 0.5, s.w - 1, s.h - 1);
     }
     ctx.globalAlpha = 1;
+    if (tint && (container || s.w > 3)) {
+      ctx.strokeStyle = withAlpha(tint, 1);
+      ctx.lineWidth = container ? 2 : 1.5;
+      ctx.strokeRect(s.x + 1, s.y + 1, s.w - 2, s.h - 2);
+    }
     const name = node.kind === 'file' || node.kind === 'folder' ? node.name : node.kind === 'method' ? node.name : node.qualifiedName;
     if (container) {
       // Nhãn trong dải đầu; con nằm dưới dải này nên chữ không đè.
@@ -406,6 +427,47 @@ export class MapView {
     if (!r) return undefined;
     const s = this.toScreen(r);
     return { x: s.x + s.w / 2, y: s.y + s.h / 2 };
+  }
+
+  /** Các chặng của đường đi (chỉ đường), đánh số. */
+  private drawPath(): void {
+    const path = this.overlay?.path;
+    if (!path || path.length === 0) return;
+    const ctx = this.ctx;
+    path.forEach((e, i) => {
+      const from = this.center(e.from);
+      const to = this.center(e.to);
+      if (!from || !to) return;
+      ctx.strokeStyle = this.theme.focus;
+      ctx.fillStyle = this.theme.focus;
+      ctx.lineWidth = 3;
+      ctx.setLineDash(e.confidence === 'inferred' ? [8, 5] : []);
+      ctx.beginPath();
+      ctx.moveTo(from.x, from.y);
+      ctx.lineTo(to.x, to.y);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      const angle = Math.atan2(to.y - from.y, to.x - from.x);
+      ctx.beginPath();
+      ctx.moveTo(to.x, to.y);
+      ctx.lineTo(to.x - 12 * Math.cos(angle - 0.4), to.y - 12 * Math.sin(angle - 0.4));
+      ctx.lineTo(to.x - 12 * Math.cos(angle + 0.4), to.y - 12 * Math.sin(angle + 0.4));
+      ctx.closePath();
+      ctx.fill();
+      // Số thứ tự chặng ở giữa đoạn.
+      const mx = (from.x + to.x) / 2;
+      const my = (from.y + to.y) / 2;
+      ctx.beginPath();
+      ctx.arc(mx, my, 9, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#ffffff';
+      ctx.font = `bold 11px ${this.theme.font}`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(String(i + 1), mx, my + 0.5);
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'alphabetic';
+    });
   }
 
   /** Đường nối từ node đang chọn: nét liền = chắc chắn, nét đứt = suy đoán. */

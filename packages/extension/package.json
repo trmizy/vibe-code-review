@@ -27,6 +27,11 @@
         "category": "CodeMap"
       },
       {
+        "command": "codemap.changes",
+        "title": "Vừa sửa (so với HEAD)",
+        "category": "CodeMap"
+      },
+      {
         "command": "codemap.revealInMap",
         "title": "Hiện trên bản đồ",
         "category": "CodeMap"

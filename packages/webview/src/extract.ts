@@ -7,7 +7,7 @@ import { clear, el } from './dom.js';
  */
 
 export interface ExtractDialogCallbacks {
-  request(requestId: number, id: string, options: ExtractOptions, action: ExtractAction): void;
+  request(requestId: number, id: string, options: ExtractOptions, action: ExtractAction, routeTo?: string): void;
   onClose(): void;
 }
 
@@ -37,6 +37,7 @@ export class ExtractDialog {
   private readonly scopeInputs = new Map<string, HTMLInputElement>();
   private options: ExtractOptions = { ...DEFAULT_EXTRACT_OPTIONS };
   private id: string | undefined;
+  private routeTo: string | undefined;
   private nextRequest = 1;
   private latestPreview = 0;
   private timer: ReturnType<typeof setTimeout> | undefined;
@@ -96,11 +97,15 @@ export class ExtractDialog {
     return !this.root.hidden;
   }
 
-  open(id: string, graph: CodeGraph | undefined): void {
-    const node = graph?.node(id);
+  open(id: string, graph: CodeGraph | undefined, routeTo?: string): void {
+    const name = (x: string) => {
+      const n = graph?.node(x);
+      return n ? (n.kind === 'file' ? n.file : n.qualifiedName) : x;
+    };
     this.id = id;
+    this.routeTo = routeTo;
     this.returnFocus = document.activeElement as HTMLElement | null;
-    this.heading.textContent = `Trích xuất: ${node ? (node.kind === 'file' ? node.file : node.qualifiedName) : id}`;
+    this.heading.textContent = routeTo ? `Trích xuất đường đi: ${name(id)} → ${name(routeTo)}` : `Trích xuất: ${name(id)}`;
     this.sync();
     clear(this.warning);
     this.preview.textContent = 'Đang tạo…';
@@ -158,7 +163,7 @@ export class ExtractDialog {
     this.timer = setTimeout(() => {
       if (!this.id) return;
       this.latestPreview = this.nextRequest++;
-      this.callbacks.request(this.latestPreview, this.id, this.options, 'preview');
+      this.callbacks.request(this.latestPreview, this.id, this.options, 'preview', this.routeTo);
     }, delay);
   }
 
@@ -166,7 +171,7 @@ export class ExtractDialog {
     if (!this.id) return;
     this.status.textContent = 'Đang xử lý…';
     this.status.classList.remove('error');
-    this.callbacks.request(this.nextRequest++, this.id, this.options, action);
+    this.callbacks.request(this.nextRequest++, this.id, this.options, action, this.routeTo);
   }
 
   private onKey(ev: KeyboardEvent): void {

@@ -6,8 +6,10 @@ import {
   type CodeNode,
   type GraphStats,
   type ToExtensionMessage,
+  type ChangesPayload,
   type ToWebviewMessage,
 } from '@codemap/core';
+import { AnalysisView } from './analysis.js';
 import { DetailsPanel } from './details.js';
 import { ExtractDialog } from './extract.js';
 import { el } from './dom.js';
@@ -29,7 +31,8 @@ const title = el('span', { className: 'title', text: 'CodeMap' });
 const status = el('span', { className: 'status', attrs: { role: 'status', 'aria-live': 'polite' } });
 const fitButton = el('button', { text: 'Xem toàn bộ', title: 'Xem toàn bộ bản đồ (phím 0)' });
 const refreshButton = el('button', { text: 'Quét lại', title: 'Quét lại toàn bộ workspace' });
-const toolbar = el('header', { className: 'toolbar' }, [title, status, el('span', { className: 'spacer' }), fitButton, refreshButton]);
+const changesButton = el('button', { text: 'Vừa sửa', title: 'So code hiện tại với commit HEAD: AI đã đụng hàm nào, API và test nào cần thử lại' });
+const toolbar = el('header', { className: 'toolbar' }, [title, status, el('span', { className: 'spacer' }), changesButton, fitButton, refreshButton]);
 const mapHost = el('div', { className: 'map-host' });
 let graph: CodeGraph | undefined;
 
@@ -37,13 +40,31 @@ const details = new DetailsPanel({
   onSelect: (id) => map.flyTo(id),
   onOpen: (id) => post({ type: 'open', id }),
   onExtract: (id) => extractDialog.open(id, graph),
+  onImpact: (id) => showImpact(id),
+  onRouteFrom: (id) => {
+    details.routeStart = graph?.node(id);
+    details.show(graph?.node(id), graph);
+  },
+  onRouteTo: (id) => {
+    const start = details.routeStart;
+    details.routeStart = undefined;
+    if (start && graph) applyOverlay(analysis.showRoute(graph, start.id, id), 'route');
+  },
+  onCancelRoute: () => {
+    details.routeStart = undefined;
+    details.show(map.selection ? graph?.node(map.selection) : undefined, graph);
+  },
   onClear: () => {
     map.select(undefined);
     map.canvas.focus();
   },
 });
 const map = new MapView(mapHost, {
-  onSelect: (id) => details.show(id ? graph?.node(id) : undefined, graph),
+  onSelect: (id) => {
+    details.show(id ? graph?.node(id) : undefined, graph);
+    // Đang xem phân tích: chọn ô khác thì quay về bảng chi tiết, trừ khi đang chỉ đường.
+    if (analysis.isOpen && analysisMode === 'impact' && id) closeAnalysis();
+  },
   onOpen: (id) => post({ type: 'open', id }),
 });
 const search = new SearchBox({
@@ -53,11 +74,44 @@ const search = new SearchBox({
 });
 mapHost.appendChild(search.root);
 const extractDialog = new ExtractDialog({
-  request: (requestId, id, options, action) => post({ type: 'extract', requestId, id, options, action }),
+  request: (requestId, id, options, action, routeTo) =>
+    post(routeTo ? { type: 'extractRoute', requestId, from: id, to: routeTo, options, action } : { type: 'extract', requestId, id, options, action }),
   onClose: () => undefined,
 });
 document.body.appendChild(extractDialog.root);
-app.appendChild(el('div', { className: 'layout' }, [toolbar, el('main', { className: 'body' }, [mapHost, details.root])]));
+
+// ---------- phân tích: ảnh hưởng, chỉ đường, vừa sửa ----------
+let analysisMode: 'impact' | 'route' | 'changes' | undefined;
+let lastChanges: ChangesPayload | undefined;
+const analysis = new AnalysisView({
+  onFly: (id) => map.flyTo(id),
+  onOpenAt: (file, line) => post({ type: 'openAt', file, line }),
+  onExtractRoute: (from, to) => extractDialog.open(from, graph, to),
+  onRefreshChanges: () => requestChanges(),
+  onClose: () => closeAnalysis(),
+});
+function applyOverlay(overlay: ReturnType<AnalysisView['showImpact']>, mode: typeof analysisMode): void {
+  analysisMode = mode;
+  details.root.hidden = true;
+  map.setOverlay(overlay);
+}
+function closeAnalysis(): void {
+  analysis.close();
+  analysisMode = undefined;
+  map.setOverlay(undefined);
+  details.root.hidden = false;
+  details.show(map.selection ? graph?.node(map.selection) : undefined, graph);
+}
+function showImpact(id: string): void {
+  if (graph) applyOverlay(analysis.showImpact(graph, id), 'impact');
+}
+function requestChanges(): void {
+  applyOverlay(analysis.showChangesLoading(), 'changes');
+  post({ type: 'changes' });
+}
+changesButton.addEventListener('click', () => requestChanges());
+
+app.appendChild(el('div', { className: 'layout' }, [toolbar, el('main', { className: 'body' }, [mapHost, details.root, analysis.root])]));
 
 // "/" hoặc Ctrl+F (Cmd+F) ở bất kỳ đâu trong bản đồ: vào ô tìm.
 window.addEventListener('keydown', (ev) => {
@@ -66,6 +120,17 @@ window.addEventListener('keydown', (ev) => {
   // E: trích xuất mục đang chọn trên bản đồ.
   if (!typing && (ev.key === 'e' || ev.key === 'E') && !ev.ctrlKey && !ev.metaKey && !ev.altKey && map.selection) {
     extractDialog.open(map.selection, graph);
+    ev.preventDefault();
+    return;
+  }
+  // I: sửa thì ảnh hưởng gì.
+  if (!typing && (ev.key === 'i' || ev.key === 'I') && !ev.ctrlKey && !ev.metaKey && !ev.altKey && map.selection) {
+    showImpact(map.selection);
+    ev.preventDefault();
+    return;
+  }
+  if (ev.key === 'Escape' && analysis.isOpen && !typing) {
+    closeAnalysis();
     ev.preventDefault();
     return;
   }
@@ -120,6 +185,13 @@ function handle(message: ToWebviewMessage): void {
     case 'extractDone':
       extractDialog.showDone(message.ok, message.text);
       break;
+    case 'showChanges':
+      applyOverlay(analysis.showChangesLoading(), 'changes');
+      break;
+    case 'changes':
+      lastChanges = message.report;
+      if (graph && analysisMode === 'changes') applyOverlay(analysis.showChanges(graph, message.report), 'changes');
+      break;
     case 'status':
       setStatus(message.text);
       break;
@@ -135,6 +207,10 @@ function handle(message: ToWebviewMessage): void {
       setStatus(describe(message.stats, message.nodes));
       const selected = map.selection;
       details.show(selected ? graph.node(selected) : undefined, graph);
+      // Đồ thị đổi (vừa lưu file...): tính lại màn hình phân tích đang mở.
+      if (analysisMode === 'changes') post({ type: 'changes' });
+      else if (analysisMode === 'impact' && selected && graph.node(selected)) showImpact(selected);
+      void lastChanges;
       if (pendingReveal) {
         map.flyTo(pendingReveal);
         pendingReveal = undefined;
