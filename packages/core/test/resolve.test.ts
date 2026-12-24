@@ -247,7 +247,7 @@ describe('truy vấn đồ thị', () => {
     const index = await indexer().indexRepo(join(FIXTURES, 'ts-shop'));
     const g = new CodeGraph(index.nodes, index.edges);
     const create = 'method:src/services/orderService.ts#OrderService.create';
-    expect(g.callersOf(create).map((c) => c.node.id)).toEqual(['route:src/routes/orders.ts#POST /orders']);
+    expect(g.callersOf(create).map((c) => c.node.id)).toEqual(['route:src/routes/orders.ts#POST /api/orders']);
     expect(g.calleesOf(create).map((c) => c.node.id)).toEqual(['method:src/services/orderService.ts#OrderService.nextId']);
 
     const impact = g.impactOf('table:payments');
@@ -259,7 +259,7 @@ describe('truy vấn đồ thị', () => {
     const ping = g.impactOf('function:src/services/reportService.ts#ping');
     expect(ping.map((i) => i.node.id)).toEqual(['function:src/services/reportService.ts#pong']);
 
-    const path = g.findPath('route:src/routes/orders.ts#GET /orders', 'method:src/services/orderService.ts#OrderService.findAll');
+    const path = g.findPath('route:src/routes/orders.ts#GET /api/orders', 'method:src/services/orderService.ts#OrderService.findAll');
     expect(path?.map((x) => x.kind)).toEqual(['handles', 'calls']);
   });
 });

@@ -1,6 +1,7 @@
 import { fileId, type CodeEdge, type CodeNode, type Confidence, type EdgeKind } from '../model.js';
 import type { FileFacts, ImportFact, Ref, RefFact, TableDefFact } from '../parse/facts.js';
 import { PyModuleResolver, TsModuleResolver, type TsPathConfig } from './modules.js';
+import { applyRouteMounts } from './mounts.js';
 
 /**
  * Nối liên kết giữa các node theo thứ tự trong plan:
@@ -29,6 +30,10 @@ export interface ResolveResult {
   /** Node bảng DB mới tạo. */
   tables: CodeNode[];
   edges: CodeEdge[];
+  /** Unit sau khi ghép tiền tố route (mount); dùng node của chúng thay cho node gốc. */
+  units: FileUnit[];
+  /** Id route cũ -> id mới sau khi ghép tiền tố, để đổi theo cạnh adapter đã tạo. */
+  renamed: Map<string, string>;
 }
 
 /** Tên quá phổ biến để đoán: thà bỏ sót còn hơn nối sai. */
@@ -68,8 +73,20 @@ interface Resolved {
 
 const MAX_DEPTH = 12;
 
+/** Tên method xử lý request trong class view (Django, DRF, Rails/Laravel-like controller một action). */
+const REQUEST_METHODS = new Set([
+  'get', 'post', 'put', 'patch', 'delete', 'head', 'options', 'dispatch',
+  'list', 'create', 'retrieve', 'update', 'partial_update', 'destroy',
+  'get_queryset', 'get_object', 'perform_create', 'perform_update', 'perform_destroy',
+  'handle', '__call__', '__invoke',
+]);
+
 export function resolveRepo(units: readonly FileUnit[], options: ResolveOptions = {}): ResolveResult {
-  return new Resolver(units, options).run();
+  const ts = new TsModuleResolver(new Set(units.map((u) => u.path)), options.tsConfigFor ?? (() => undefined));
+  const py = new PyModuleResolver(units.filter((u) => u.language === 'python').map((u) => u.path), options.pyRootMarkers ?? []);
+  const mounted = applyRouteMounts(units, (u, source) => (u.language === 'python' ? py.resolve(u.path, source) : ts.resolve(u.path, source)));
+  const result = new Resolver(mounted.units, options).run();
+  return { ...result, units: mounted.units, renamed: mounted.renamed };
 }
 
 class Resolver {
@@ -134,7 +151,7 @@ class Resolver {
     this.py = new PyModuleResolver(pyFiles, options.pyRootMarkers ?? []);
   }
 
-  run(): ResolveResult {
+  run(): Pick<ResolveResult, 'tables' | 'edges'> {
     // 1. Phụ thuộc file -> file.
     for (const u of this.units.values()) {
       for (const imp of u.facts.imports) {
@@ -310,6 +327,11 @@ class Resolver {
         return undefined;
       case 'unknown':
         return undefined;
+      case 'file': {
+        const target = head.candidates.find((c) => this.units.has(c));
+        if (!target) return { kind: 'opaque' };
+        return this.applyPath({ kind: 'module', file: target }, path) ?? { kind: 'opaque' };
+      }
       case 'name': {
         // Python `import a.b.c`: nuốt dần đường dẫn để tìm module dài nhất.
         const imp = this.importsByLocal.get(file)?.get(head.name);
@@ -397,6 +419,16 @@ class Resolver {
     return guess ? { node: guess, confidence: 'inferred' } : undefined;
   }
 
+  /** Method nhận request của class view: get/post/... (Django View), list/create/... (DRF ViewSet), handle/__call__. */
+  private requestMethodsOf(cls: CodeNode): CodeNode[] {
+    const out: CodeNode[] = [];
+    for (const n of this.symbols.get(cls.file)?.values() ?? []) {
+      if (n.kind !== 'method' || n.parentId !== cls.id) continue;
+      if (REQUEST_METHODS.has(n.name)) out.push(n);
+    }
+    return out;
+  }
+
   private linkRef(unit: FileUnit, fact: RefFact): void {
     const resolved = this.resolveRef(unit, fact);
     if (!resolved) return;
@@ -406,6 +438,11 @@ class Resolver {
     let kind: EdgeKind;
     switch (fact.role) {
       case 'handler':
+        if (node.kind === 'class') {
+          // Class-based view / ViewSet / controller: route được xử lý bởi các method nhận request của class.
+          for (const m of this.requestMethodsOf(node)) this.addEdge(fact.from, m.id, 'handles', confidence, unit.path, fact.line);
+          return;
+        }
         if (node.kind !== 'function' && node.kind !== 'method') return;
         kind = 'handles';
         break;

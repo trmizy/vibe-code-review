@@ -190,8 +190,11 @@ function resolveTarget(index: RepoIndex, graph: CodeGraph, query: string): strin
     console.error(`Không tìm thấy "${query}".`);
     process.exit(2);
   }
-  console.error(`Lấy "${first.node.qualifiedName}" (${first.node.file}:${first.node.startLine}).`);
-  return first.id;
+  // Route được gộp với hàm xử lý của nó trong kết quả tìm; gõ đúng tên hàm thì lấy chính hàm đó.
+  const handler = first.handlerId ? graph.node(first.handlerId) : undefined;
+  const picked = handler && (handler.name === query || handler.qualifiedName === query) ? handler : first.node;
+  console.error(`Lấy "${picked.qualifiedName}" (${picked.file}:${picked.startLine}).`);
+  return picked.id;
 }
 
 function entryLine(graph: CodeGraph, e: ImpactEntry): string {

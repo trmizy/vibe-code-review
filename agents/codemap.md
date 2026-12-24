@@ -85,6 +85,6 @@ Số file, nút, cạnh, lỗi parse. Dùng khi muốn biết bản đồ có đ
 ## Giới hạn, cần nói rõ khi báo lại
 
 - Đây là phân tích tĩnh. Lời gọi qua tên chuỗi, event, queue, dependency injection, reflection hay code sinh lúc chạy có thể bị bỏ sót. Không thấy ảnh hưởng không có nghĩa là an toàn.
-- Route nhận ra được: kiểu Express (`app.get`, `router.post`, Fastify, Koa Router, Hono) và Flask/FastAPI. Chưa nhận ra NestJS `@Get()` và Django `urlpatterns`.
+- "Route" là điểm vào: API HTTP (Express/Fastify/Koa/Hono, NestJS, Next.js, SvelteKit, Nuxt, Vercel, Netlify, Flask, FastAPI, Django/DRF), message/event NestJS, GraphQL, và trigger serverless (`SQS ...`, `SCHEDULE ...`, `FIRESTORE ...` từ serverless.yml, SAM, Firebase Functions). Đường dẫn đã ghép tiền tố gắn ở file khác (`app.use('/api', r)`, `include(...)`).
 - Cạnh `inferred` là đoán theo tên, có thể sai. Khi kết luận dựa vào nó, hãy đọc code để xác nhận.
 - Luôn mở file tại `file:line` để kiểm tra trước khi sửa. CodeMap giúp tìm đúng chỗ nhanh hơn, không thay cho việc đọc code.

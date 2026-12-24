@@ -6,7 +6,7 @@
 
 - Express chuỗi `app.route('/x').get(h).post(h)`: chưa nhận là route. (Giai đoạn 1)
 - Gộp tiền tố khi mount router ở file khác (`app.use('/api', ordersRouter)`, `register_blueprint(url_prefix=...)`): cần biết liên kết giữa file, để giai đoạn 2. (Giai đoạn 1)
-- NestJS (`@Controller('x')` + `@Get()`), Django `urls.py`, class-based view của Flask: chưa nhận là route. (Giai đoạn 1)
+- Class-based view của Flask (`MethodView`, `add_url_rule`): chưa nhận là route. (Giai đoạn 1; NestJS và Django đã làm ở đợt 8)
 - `namespace`/`declare module` trong TS: hàm bên trong chưa được lấy. (Giai đoạn 1)
 - Route path là biến hoặc regex (`router.get(PATHS.x, h)`, `/^\/x/`): bỏ qua. (Giai đoạn 1)
 
@@ -49,7 +49,6 @@
 
 ## Từ giai đoạn 7
 
-- Route NestJS (`@Controller` + `@Get/@Post`) và Django `urlpatterns`.
 - Chọn giấy phép cho chính dự án (hiện `UNLICENSED`, đóng gói với `--skip-license`).
 - Icon cho extension.
 - Repo lớn: thử trên django (2988 file, 44.733 nút, 75.758 cạnh) mất 11,2 s quét, RSS 436 MB, và message graph gửi sang webview khoảng 44 MB. Nên gửi graph nén/rút gọn (bỏ trường thừa, chỉ gửi nút ở mức zoom hiện tại) hoặc chia nhỏ theo thư mục.

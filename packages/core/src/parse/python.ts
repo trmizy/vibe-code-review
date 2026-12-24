@@ -1,3 +1,4 @@
+import { extractDjangoRoutes } from './django.js';
 import { namedChildren, startLineOf, stringLiteralValue, type ExtractContext, type LanguageAdapter } from './adapter.js';
 import type { Ref, RefHead, RefRole, TableDefFact } from './facts.js';
 import { sqlTablesInString } from './sql.js';
@@ -389,6 +390,7 @@ class PyWalker {
   private visitCall(call: SyntaxNode, fromId: string, scope: Scope): void {
     const fn = call.childForFieldName('function');
     const args = call.childForFieldName('arguments');
+    this.mount(fn, args, call);
     const r = this.makeRef(fn, scope);
     if (r) {
       this.ctx.addRef(fromId, r.ref, 'call', r.at);
@@ -409,6 +411,29 @@ class PyWalker {
         this.visit(value, fromId, scope);
       }
     }
+  }
+
+  /**
+   * Gắn router của module khác dưới tiền tố: FastAPI `app.include_router(orders.router, prefix='/orders')`,
+   * Flask `app.register_blueprint(bp, url_prefix='/x')`, Starlette `app.mount('/x', sub_app)`.
+   */
+  private mount(fn: SyntaxNode | null, args: SyntaxNode | null, call: SyntaxNode): void {
+    if (fn?.type !== 'attribute' || !args) return;
+    const method = fn.childForFieldName('attribute')?.text;
+    if (method !== 'include_router' && method !== 'register_blueprint' && method !== 'mount') return;
+    const positional = positionalArgs(args);
+    let prefix: string | undefined;
+    let target: SyntaxNode | undefined;
+    if (method === 'mount') {
+      prefix = stringLiteralValue(positional[0]);
+      target = positional[1] ?? keywordArg(args, 'app');
+    } else {
+      prefix = stringLiteralValue(keywordArg(args, method === 'include_router' ? 'prefix' : 'url_prefix') ?? null) ?? '';
+      target = positional[0];
+    }
+    if (prefix === undefined || !target || (target.type !== 'identifier' && target.type !== 'attribute')) return;
+    const local = target.text.split('.')[0]?.trim();
+    if (local) this.ctx.facts.mounts.push({ prefix, local, line: startLineOf(call) });
   }
 
   /** Truy cập ORM: Django `X.objects.op()`, SQLAlchemy `session.query(X)`, `X.query.op()`, `session.add(X(...))`. */
@@ -714,5 +739,6 @@ export const pythonAdapter: LanguageAdapter = {
   grammarFor: () => 'tree-sitter-python.wasm',
   extract(root, ctx) {
     new PyWalker(ctx, root).block(root, { parentId: ctx.fileNodeId, prefix: '', inClass: false });
+    extractDjangoRoutes(root, ctx);
   },
 };

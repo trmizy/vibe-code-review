@@ -74,6 +74,11 @@ function extOf(name: string): string {
   return dot <= 0 ? '' : lower.slice(dot);
 }
 
+/** File được nhận: theo đuôi (`.ts`) hoặc theo đúng tên (`serverless.yml`). */
+function accepts(extensions: ReadonlySet<string>, name: string): boolean {
+  return extensions.has(extOf(name)) || extensions.has(name.toLowerCase());
+}
+
 /** Heuristic cho code đã minify: vài dòng rất dài. */
 export function looksMinified(content: string): boolean {
   if (content.length < 2000) return false;
@@ -143,7 +148,7 @@ export async function scanRepo(root: string, options: ScanOptions): Promise<Scan
     for (const entry of entries) {
       const rel = relDir === '' ? entry.name : posix.join(relDir, entry.name);
       if (entry.isSymbolicLink()) {
-        if (options.extensions.has(extOf(entry.name))) skipped.push({ path: rel, reason: 'symlink' });
+        if (accepts(options.extensions, entry.name)) skipped.push({ path: rel, reason: 'symlink' });
         continue;
       }
       if (entry.isDirectory()) {
@@ -162,7 +167,7 @@ export async function scanRepo(root: string, options: ScanOptions): Promise<Scan
         skipped.push({ path: rel, reason: 'env-file' });
         continue;
       }
-      if (!options.extensions.has(extOf(entry.name))) continue;
+      if (!accepts(options.extensions, entry.name)) continue;
       if (isIgnored(current, rel, false)) {
         skipped.push({ path: rel, reason: 'gitignore' });
         continue;

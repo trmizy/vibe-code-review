@@ -60,8 +60,9 @@ Bấm **Vừa sửa** trên thanh công cụ hoặc chạy **CodeMap: Vừa sử
 
 | Ngôn ngữ | Đọc được |
 |---|---|
-| TypeScript, TSX, JavaScript, JSX | hàm, class, method, import/export, `require`, route kiểu Express (`app.get`, `router.post`... với Express, Fastify, Koa Router, Hono, Polka), middleware, decorator, JSX component, Prisma client |
-| Python | hàm, class, import, route Flask/FastAPI (`@app.route`, `@router.get`...), decorator, ORM SQLAlchemy/SQLModel/Django/Flask-SQLAlchemy |
+| TypeScript, TSX, JavaScript, JSX | hàm, class, method, import/export, `require`, `import()`, route kiểu Express (Express, Fastify, Koa Router, Hono, Polka, kể cả `app.use('/api', router)` ở file khác), NestJS (`@Controller` + `@Get`..., `@MessagePattern`, GraphQL `@Query`/`@Mutation`), route theo thư mục (Next.js pages/api và app router, SvelteKit, Nuxt, Vercel, Netlify), Firebase Functions, middleware, decorator, JSX component, Prisma client |
+| Python | hàm, class, import, route Flask/FastAPI (kể cả `register_blueprint`, `include_router` ở file khác), Django `urlpatterns` (`include` nhiều tầng, class-based view, router Django REST Framework), decorator, ORM SQLAlchemy/SQLModel/Django/Flask-SQLAlchemy |
+| Cấu hình serverless | `serverless.yml` (Serverless Framework) và `template.yaml` (AWS SAM): mỗi sự kiện HTTP, SQS, SNS, S3, lịch chạy... là một điểm vào nối tới hàm handler |
 | SQL | `CREATE TABLE`, câu SQL trong chuỗi (chỉ nối tới bảng đã biết) |
 | Prisma | `model`, `@@map` |
 
@@ -70,7 +71,8 @@ CodeMap tự bỏ qua thư mục và file theo `.gitignore`, `node_modules`, mô
 ## Giới hạn
 
 - CodeMap **đọc code tĩnh**. Nó có thể bỏ sót lời gọi qua tên chuỗi, event, queue, dependency injection, reflection, hay code sinh ra lúc chạy. Không thấy ảnh hưởng **không** có nghĩa là sửa sẽ không làm hỏng gì.
-- Chưa nhận route khai báo bằng decorator của NestJS (`@Get()` trong controller) và route Django trong `urlpatterns`: các hàm này vẫn có trên bản đồ, nhưng không hiện thành API.
+- Một router được gắn ở nhiều tiền tố khác nhau: chỉ lấy tiền tố đầu tiên. Tiền tố toàn cục kiểu NestJS `app.setGlobalPrefix('api')` chưa được ghép.
+- AWS CDK và Terraform chưa được đọc: handler khai báo ở đó không hiện thành điểm vào.
 - Liên kết **suy đoán** (nét đứt) chỉ được tạo khi chỉ có đúng một hàm trùng tên trong cùng ngôn ngữ. Hãy kiểm tra lại các liên kết này trước khi tin.
 - Số token chỉ là ước lượng (số ký tự chia 4), không phải số thật của model nào.
 - Cảnh báo khóa bí mật dựa trên mẫu chuỗi thường gặp. Nó không bắt được mọi loại khóa.

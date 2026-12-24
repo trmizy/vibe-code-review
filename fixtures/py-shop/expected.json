@@ -88,14 +88,14 @@
     {
       "kind": "route",
       "file": "routes/orders.py",
-      "qualifiedName": "GET /orders",
+      "qualifiedName": "GET /api/orders",
       "startLine": 9,
       "endLine": 9
     },
     {
       "kind": "route",
       "file": "routes/orders.py",
-      "qualifiedName": "POST /orders",
+      "qualifiedName": "POST /api/orders",
       "startLine": 9,
       "endLine": 9
     },
@@ -110,7 +110,7 @@
     {
       "kind": "route",
       "file": "routes/orders.py",
-      "qualifiedName": "GET /orders/<int:order_id>",
+      "qualifiedName": "GET /api/orders/<int:order_id>",
       "startLine": 21,
       "endLine": 21
     },
@@ -124,7 +124,7 @@
     {
       "kind": "route",
       "file": "routes/orders.py",
-      "qualifiedName": "DELETE /orders/<int:order_id>",
+      "qualifiedName": "DELETE /api/orders/<int:order_id>",
       "startLine": 26,
       "endLine": 26
     },
@@ -442,28 +442,28 @@
     },
     {
       "kind": "handles",
-      "from": "route:routes/orders.py#GET /orders",
+      "from": "route:routes/orders.py#GET /api/orders",
       "to": "function:routes/orders.py#orders",
       "confidence": "certain",
       "line": 9
     },
     {
       "kind": "handles",
-      "from": "route:routes/orders.py#POST /orders",
+      "from": "route:routes/orders.py#POST /api/orders",
       "to": "function:routes/orders.py#orders",
       "confidence": "certain",
       "line": 9
     },
     {
       "kind": "handles",
-      "from": "route:routes/orders.py#GET /orders/<int:order_id>",
+      "from": "route:routes/orders.py#GET /api/orders/<int:order_id>",
       "to": "function:routes/orders.py#show_order",
       "confidence": "certain",
       "line": 21
     },
     {
       "kind": "handles",
-      "from": "route:routes/orders.py#DELETE /orders/<int:order_id>",
+      "from": "route:routes/orders.py#DELETE /api/orders/<int:order_id>",
       "to": "function:routes/orders.py#delete_order",
       "confidence": "certain",
       "line": 26

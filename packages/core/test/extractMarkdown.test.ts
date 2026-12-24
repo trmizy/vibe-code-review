@@ -103,7 +103,7 @@ describe('phạm vi và gộp', () => {
   });
 
   it('route kèm hàm xử lý; toàn bộ phụ thuộc đi sâu hơn trực tiếp', () => {
-    const route = index.nodes.find((n) => n.kind === 'route' && n.qualifiedName === 'POST /orders');
+    const route = index.nodes.find((n) => n.kind === 'route' && n.qualifiedName === 'POST /api/orders');
     expect(route).toBeDefined();
     const direct = extract(graph, route?.id ?? '', opts({ scope: 'direct' }), { readFile });
     const all = extract(graph, route?.id ?? '', opts({ scope: 'all' }), { readFile });

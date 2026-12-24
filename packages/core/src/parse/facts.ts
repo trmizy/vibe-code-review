@@ -16,7 +16,12 @@ export type RefHead =
   /** Global của runtime: console, Math, print, len... */
   | { type: 'global'; name: string }
   /** Kết quả lời gọi, literal... */
-  | { type: 'unknown' };
+  | { type: 'unknown' }
+  /**
+   * Export của một file chỉ biết qua đường dẫn (handler trong serverless.yml, template.yaml):
+   * thử lần lượt các file ứng viên, file đầu tiên có trong repo được dùng. `path` là tên export.
+   */
+  | { type: 'file'; candidates: string[] };
 
 export interface Ref {
   head: RefHead;
@@ -96,6 +101,20 @@ export interface DbAccessFact {
   target: DbTarget;
 }
 
+/**
+ * Gắn route của module khác dưới một tiền tố: Express `app.use('/api', router)`, Django `path('api/', include('x.urls'))`,
+ * FastAPI `include_router(r, prefix=...)`, Flask `register_blueprint(bp, url_prefix=...)`.
+ * Bước nối ghép tiền tố vào mọi route HTTP của module đích (kể cả nhiều tầng).
+ */
+export interface MountFact {
+  prefix: string;
+  /** Module như viết trong code (`./routes/orders`, `shop.api.urls`). */
+  source?: string;
+  /** Hoặc: tên cục bộ (import) trỏ tới router của module đích. */
+  local?: string;
+  line: number;
+}
+
 export interface FileFacts {
   language: string;
   imports: ImportFact[];
@@ -104,8 +123,9 @@ export interface FileFacts {
   refs: RefFact[];
   tables: TableDefFact[];
   db: DbAccessFact[];
+  mounts: MountFact[];
 }
 
 export function emptyFacts(language: string): FileFacts {
-  return { language, imports: [], exports: [], reExports: [], refs: [], tables: [], db: [] };
+  return { language, imports: [], exports: [], reExports: [], refs: [], tables: [], db: [], mounts: [] };
 }

@@ -9,6 +9,8 @@ import type { Ref, RefHead, RefRole } from './facts.js';
 import { sqlTablesInString } from './sql.js';
 import { cleanJsComment } from './text.js';
 import { prepareTypeScriptSource } from './tsWorkarounds.js';
+import { fileRouteOf, HTTP_EXPORTS } from './fileRoutes.js';
+import { joinRoutePath } from './routePath.js';
 import type { SyntaxNode } from './treeSitter.js';
 
 /**
@@ -224,6 +226,103 @@ function routeOf(call: SyntaxNode, facts: FileFacts): [string, string, SyntaxNod
   if (rest.slice(0, -1).some((a) => !HANDLER_ARG.has(a.type) && a.type !== 'object')) return undefined;
   const verb = method === 'del' ? 'DELETE' : method.toUpperCase();
   return [verb, path, rest];
+}
+
+// ---------- NestJS: điểm vào khai báo bằng decorator ----------
+
+/** Decorator trên method của controller NestJS -> động từ HTTP. */
+const NEST_HTTP: Record<string, string> = {
+  Get: 'GET', Post: 'POST', Put: 'PUT', Patch: 'PATCH', Delete: 'DELETE', Options: 'OPTIONS', Head: 'HEAD', All: 'ALL',
+};
+/** Điểm vào không phải HTTP: microservice (message/event) và GraphQL. */
+const NEST_OTHER: Record<string, string> = {
+  MessagePattern: 'MESSAGE', EventPattern: 'EVENT', Query: 'QUERY', Mutation: 'MUTATION', Subscription: 'SUBSCRIPTION',
+};
+
+interface DecoratorCall {
+  name: string;
+  args: SyntaxNode[];
+  node: SyntaxNode;
+}
+
+/** `@X(...)` hay `@X`: tên (bỏ namespace) và các tham số. */
+function decoratorCall(d: SyntaxNode): DecoratorCall | undefined {
+  const expr = d.namedChild(0);
+  if (!expr) return undefined;
+  const callee = expr.type === 'call_expression' ? expr.childForFieldName('function') : expr;
+  const name = callee?.type === 'member_expression' ? callee.childForFieldName('property')?.text : callee?.text;
+  if (!name) return undefined;
+  const argsNode = expr.type === 'call_expression' ? expr.childForFieldName('arguments') : null;
+  return { name, args: argsNode ? namedChildren(argsNode).filter((a) => a.type !== 'comment') : [], node: d };
+}
+
+/** Đường dẫn trong decorator: chuỗi, mảng chuỗi (lấy phần tử đầu) hoặc object `{ path: '...' }`. */
+function decoratorPath(arg: SyntaxNode | undefined): string | undefined {
+  const a = unwrap(arg ?? null);
+  if (!a) return undefined;
+  const s = stringLiteralValue(a);
+  if (s !== undefined) return s;
+  if (a.type === 'array') return decoratorPath(namedChildren(a)[0]);
+  if (a.type === 'object') {
+    for (const pair of namedChildren(a)) {
+      if (pair.type === 'pair' && memberName(pair.childForFieldName('key')) === 'path') return decoratorPath(pair.childForFieldName('value') ?? undefined);
+    }
+  }
+  return undefined;
+}
+
+// ---------- Firebase Functions ----------
+
+const FIREBASE_V2: Record<string, string> = {
+  onRequest: 'HTTPS', onCall: 'CALLABLE', onSchedule: 'SCHEDULE', onMessagePublished: 'PUBSUB', onTaskDispatched: 'TASK',
+  onDocumentCreated: 'FIRESTORE', onDocumentUpdated: 'FIRESTORE', onDocumentDeleted: 'FIRESTORE', onDocumentWritten: 'FIRESTORE',
+  onValueCreated: 'RTDB', onValueUpdated: 'RTDB', onValueDeleted: 'RTDB', onValueWritten: 'RTDB',
+  onObjectFinalized: 'STORAGE', onObjectDeleted: 'STORAGE', onObjectArchived: 'STORAGE', onObjectMetadataUpdated: 'STORAGE',
+};
+const FIREBASE_V1_SERVICES: Record<string, string> = { https: 'HTTPS', firestore: 'FIRESTORE', pubsub: 'PUBSUB', storage: 'STORAGE', auth: 'AUTH', database: 'RTDB', tasks: 'TASK' };
+
+/** Chuỗi gọi `functions.region('x').firestore.document('users/{id}').onCreate` -> các tên và chuỗi đi kèm. */
+function callChain(call: SyntaxNode): { names: string[]; strings: string[] } {
+  const names: string[] = [];
+  const strings: string[] = [];
+  let cur: SyntaxNode | null = call;
+  while (cur) {
+    if (cur.type === 'call_expression') {
+      const first = namedChildren(cur.childForFieldName('arguments') ?? cur).find((a) => a.type !== 'comment');
+      const s = stringLiteralValue(first);
+      if (s !== undefined) strings.unshift(s);
+      cur = cur.childForFieldName('function');
+    } else if (cur.type === 'member_expression') {
+      const prop = cur.childForFieldName('property')?.text;
+      if (prop) names.unshift(prop);
+      cur = cur.childForFieldName('object');
+    } else {
+      if (cur.type === 'identifier') names.unshift(cur.text);
+      cur = null;
+    }
+  }
+  return { names, strings };
+}
+
+/** Tên điểm vào Firebase Functions cho `export const <name> = <call>`; undefined nếu không phải trigger. */
+function firebaseEntryName(call: SyntaxNode, exportName: string): string | undefined {
+  const { names, strings } = callChain(call);
+  const last = names[names.length - 1];
+  if (!last) return undefined;
+  let kind = FIREBASE_V2[last];
+  if (!kind) {
+    const service = names.find((n) => FIREBASE_V1_SERVICES[n]);
+    if (!service || !/^on[A-Z]/.test(last)) return undefined;
+    kind = FIREBASE_V1_SERVICES[service];
+    if (service === 'pubsub' && last === 'onRun') kind = 'SCHEDULE';
+  }
+  if (kind === 'HTTPS') return `HTTPS /${exportName}`;
+  if (kind === 'CALLABLE' || kind === 'TASK') return `${kind} ${exportName}`;
+  const rawOp = last.replace(/^on(Document|Value|Object)?/, '').toLowerCase();
+  // v2 dùng quá khứ (Created, Written), v1 dùng hiện tại (onCreate, onWrite): đưa về một dạng.
+  const op = ({ created: 'create', updated: 'update', deleted: 'delete', written: 'write', finalized: 'finalize', archived: 'archive', metadataupdated: 'metadataupdate' } as Record<string, string>)[rawOp] ?? rawOp;
+  const detail = strings[strings.length - 1];
+  return [kind, detail, (kind === 'FIRESTORE' || kind === 'RTDB' || kind === 'STORAGE' || kind === 'AUTH') ? op : undefined].filter(Boolean).join(' ');
 }
 
 /** Tên kiểu từ type_annotation: `: OrderService`, `: Repo<T>`, `: ns.Service`. Kiểu hợp/mảng: undefined. */
@@ -504,6 +603,27 @@ class TsWalker {
     const callee = call.childForFieldName('function');
     const args = call.childForFieldName('arguments');
 
+    // Express/Koa/Hono: router.use('/api/orders', ordersRouter | require('./orders')) -> gắn route của module đó dưới tiền tố.
+    if (callee?.type === 'member_expression' && callee.childForFieldName('property')?.text === 'use' && args) {
+      const obj = callee.childForFieldName('object');
+      const list = namedChildren(args).filter((a) => a.type !== 'comment');
+      const prefix = stringLiteralValue(list[0]);
+      if (obj && prefix?.startsWith('/') && isRouterReceiver(obj, this.facts)) {
+        const line = startLineOf(call);
+        for (const a of list.slice(1)) {
+          const v = unwrap(a);
+          if (v?.type === 'identifier') this.ctx.facts.mounts.push({ prefix, local: v.text, line });
+          else if (v?.type === 'member_expression') {
+            // routes.orders hay ordersModule.router: gốc là tên import
+            const head = v.text.split('.')[0];
+            if (head) this.ctx.facts.mounts.push({ prefix, local: head, line });
+          } else if (v?.type === 'call_expression' && v.childForFieldName('function')?.text === 'require') {
+            const source = stringLiteralValue(v.childForFieldName('arguments')?.namedChild(0));
+            if (source !== undefined) this.ctx.facts.mounts.push({ prefix, source, line });
+          }
+        }
+      }
+    }
     // require('./x') và import('./x') không gắn tên: chỉ là phụ thuộc file.
     if (callee?.type === 'identifier' && callee.text === 'require' && !this.handledRequires.has(call.id)) {
       const src = stringLiteralValue(args?.namedChild(0));
@@ -772,6 +892,7 @@ class TsWalker {
       return;
     }
     const name = nameNode.text;
+    if (value.type === 'call_expression' && this.firebaseEntry(name, value, span, scope)) return;
     if (value.type === 'class') {
       this.addClass(name, scope, span, value);
       return;
@@ -829,6 +950,7 @@ class TsWalker {
       const obj = left.childForFieldName('object')?.text.replace(/\s+/g, '') ?? '';
       const prop = memberName(left.childForFieldName('property'));
       const isExports = obj === 'exports' || obj === 'module.exports';
+      if (prop && isExports && right.type === 'call_expression' && this.firebaseEntry(prop, right, anchor, scope)) return;
       if (prop && isExports && right.type === 'identifier') {
         this.ctx.facts.exports.push({ exported: prop, local: right.text });
         return;
@@ -890,8 +1012,13 @@ class TsWalker {
       const value = ext ? (ext.childForFieldName('value') ?? ext.namedChild(0)) : heritage.namedChild(0);
       if (value) this.ref(id, value, 'extends', this.fileScope);
     }
-    const decoratorsBefore = namedChildren(cls).filter((c) => c.type === 'decorator');
+    // `@X() export class` hay `export @X() class`: decorator có thể nằm ở export_statement bao ngoài.
+    const decoratorsBefore = [...(anchor !== cls ? namedChildren(anchor) : []), ...namedChildren(cls)].filter((c) => c.type === 'decorator');
     for (const d of decoratorsBefore) this.decorator(d, id, this.fileScope);
+    const classDecorators = decoratorsBefore.map(decoratorCall).filter((c): c is DecoratorCall => c !== undefined);
+    const controller = classDecorators.find((c) => c.name === 'Controller');
+    const isResolver = classDecorators.some((c) => c.name === 'Resolver');
+    const controllerPrefix = controller ? (decoratorPath(controller.args[0]) ?? '') : undefined;
 
     const body = cls.childForFieldName('body');
     if (!body) return;
@@ -922,6 +1049,117 @@ class TsWalker {
         this.visit(member, id, classScope);
       }
       for (const d of memberDecorators) this.decorator(d, memberId ?? id, classScope);
+      if (memberId && member.type === 'method_definition' && !this.ctx.isTest && (controller || isResolver)) {
+        const methodName = memberName(member.childForFieldName('name'));
+        if (methodName) this.nestEntryPoints(memberDecorators, { className: qualifiedName, methodName, classId: id, prefix: controllerPrefix, isResolver });
+      }
+    }
+  }
+
+  /**
+   * Firebase Functions: `export const api = onRequest(app)`, `exports.x = functions.firestore.document('a/{id}').onCreate(fn)`.
+   * Chỉ khi file import `firebase-functions`. Handler là tham số cuối: tên hàm thì nối `handles`, hàm viết tại chỗ
+   * thì lời gọi bên trong thuộc về điểm vào.
+   */
+  private firebaseEntry(exportName: string, call: SyntaxNode, anchor: SyntaxNode, scope: NodeScope): boolean {
+    if (this.ctx.isTest || !this.ctx.facts.imports.some((i) => i.source.startsWith('firebase-functions'))) return false;
+    const qualifiedName = firebaseEntryName(call, exportName);
+    if (!qualifiedName) return false;
+    const routeId = this.ctx.addSymbol({ kind: 'route', name: qualifiedName, qualifiedName, from: anchor, parentId: scope.parentId, doc: docFor(anchor) });
+    const args = namedChildren(call.childForFieldName('arguments') ?? call).filter((a) => a.type !== 'comment');
+    const handler = unwrap(args[args.length - 1] ?? null);
+    if (handler?.type === 'identifier' || handler?.type === 'member_expression') this.ref(routeId, handler, 'handler', this.fileScope);
+    else if (handler) this.visit(handler, routeId, this.fileScope);
+    return true;
+  }
+
+  /** Route theo đường dẫn file (Next.js, SvelteKit, Nuxt, Vercel, Netlify): handler là export của file. */
+  fileRoutes(root: SyntaxNode): void {
+    if (this.ctx.isTest) return;
+    const rule = fileRouteOf(this.ctx.file);
+    if (!rule) return;
+    // tên export -> câu lệnh export và tên cục bộ của hàm xử lý
+    const exported = new Map<string, { stmt: SyntaxNode; local: string }>();
+    const localOf = (name: string) => this.ctx.facts.exports.find((e) => e.exported === name)?.local ?? name;
+    for (const stmt of namedChildren(root)) {
+      if (stmt.type === 'export_statement') {
+        if (stmt.children.some((c) => c?.type === 'default')) {
+          exported.set('default', { stmt, local: localOf('default') });
+          continue;
+        }
+        const decl = stmt.childForFieldName('declaration');
+        const names: string[] = [];
+        if (decl?.type === 'function_declaration' || decl?.type === 'generator_function_declaration') {
+          const n = decl.childForFieldName('name')?.text;
+          if (n) names.push(n);
+        } else if (decl?.type === 'lexical_declaration' || decl?.type === 'variable_declaration') {
+          for (const d of namedChildren(decl)) {
+            const n = d.type === 'variable_declarator' ? d.childForFieldName('name') : null;
+            if (n?.type === 'identifier') names.push(n.text);
+          }
+        } else {
+          for (const spec of stmt.descendantsOfType('export_specifier')) {
+            const alias = spec?.childForFieldName('alias')?.text ?? spec?.childForFieldName('name')?.text;
+            if (alias) names.push(alias);
+          }
+        }
+        for (const n of names) exported.set(n, { stmt, local: localOf(n) });
+      } else if (stmt.type === 'expression_statement') {
+        // CommonJS: module.exports = fn | exports.handler = fn | module.exports.handler = fn
+        const expr = unwrap(stmt.namedChild(0));
+        if (expr?.type !== 'assignment_expression') continue;
+        const left = expr.childForFieldName('left')?.text.replace(/\s+/g, '');
+        const right = unwrap(expr.childForFieldName('right'));
+        if (left === 'module.exports') {
+          exported.set('default', { stmt, local: right?.type === 'identifier' ? right.text : localOf('default') });
+        } else {
+          const named = /^(?:module\.)?exports\.([A-Za-z_$][\w$]*)$/.exec(left ?? '');
+          if (named?.[1]) exported.set(named[1], { stmt, local: right?.type === 'identifier' ? right.text : localOf(named[1]) });
+        }
+      }
+    }
+    const add = (verb: string, name: string) => {
+      const hit = exported.get(name);
+      if (!hit) return;
+      const qualifiedName = `${verb} ${rule.path}`;
+      const routeId = this.ctx.addSymbol({ kind: 'route', name: qualifiedName, qualifiedName, from: hit.stmt, parentId: this.ctx.fileNodeId, doc: docFor(hit.stmt) });
+      this.ctx.addRef(routeId, { head: { type: 'name', name: hit.local }, path: [] }, 'handler', hit.stmt);
+    };
+    if (rule.style === 'named') {
+      for (const verb of HTTP_EXPORTS) add(verb, verb);
+    } else {
+      add(rule.verb, exported.has('default') || !rule.alsoNamed ? 'default' : rule.alsoNamed);
+    }
+  }
+
+  /** Route NestJS: `@Controller('orders')` + `@Get(':id')` -> `GET /orders/:id`, xử lý bởi method đó. */
+  private nestEntryPoints(
+    decorators: SyntaxNode[],
+    owner: { className: string; methodName: string; classId: string; prefix: string | undefined; isResolver: boolean },
+  ): void {
+    for (const d of decorators) {
+      const call = decoratorCall(d);
+      if (!call) continue;
+      let qualifiedName: string | undefined;
+      const http = NEST_HTTP[call.name];
+      const other = NEST_OTHER[call.name];
+      if (http && owner.prefix !== undefined) {
+        qualifiedName = `${http} ${joinRoutePath(owner.prefix, decoratorPath(call.args[0]))}`;
+      } else if (other && (other === 'MESSAGE' || other === 'EVENT') && owner.prefix !== undefined) {
+        const pattern = stringLiteralValue(unwrap(call.args[0] ?? null)) ?? unwrap(call.args[0] ?? null)?.text;
+        if (pattern) qualifiedName = `${other} ${pattern}`;
+      } else if (other && owner.isResolver && other !== 'MESSAGE' && other !== 'EVENT') {
+        // GraphQL: tên field là tên method, trừ khi có `{ name: '...' }`.
+        const opts = unwrap(call.args.find((a) => unwrap(a)?.type === 'object') ?? null);
+        let name = owner.methodName;
+        for (const pair of opts ? namedChildren(opts) : []) {
+          if (pair.type === 'pair' && memberName(pair.childForFieldName('key')) === 'name') name = stringLiteralValue(pair.childForFieldName('value')) ?? name;
+        }
+        qualifiedName = `${other} ${name}`;
+      }
+      if (!qualifiedName) continue;
+      const routeId = this.ctx.addSymbol({ kind: 'route', name: qualifiedName, qualifiedName, from: d, parentId: owner.classId, doc: undefined });
+      this.ctx.addRef(routeId, { head: { type: 'typed', typeName: owner.className }, path: [owner.methodName] }, 'handler', d);
     }
   }
 
@@ -1008,6 +1246,8 @@ export const typescriptAdapter: LanguageAdapter = {
     return /\.(ts|tsx|mts|cts)$/i.test(path) ? prepareTypeScriptSource(source) : source;
   },
   extract(root, ctx) {
-    new TsWalker(ctx, root).statements(root, { parentId: ctx.fileNodeId, prefix: '' });
+    const walker = new TsWalker(ctx, root);
+    walker.statements(root, { parentId: ctx.fileNodeId, prefix: '' });
+    walker.fileRoutes(root);
   },
 };

@@ -4,6 +4,7 @@ import { fileId, folderId, type CodeEdge, type CodeNode } from './model.js';
 import { ExtractContext, type LanguageAdapter } from './parse/adapter.js';
 import type { FileFacts } from './parse/facts.js';
 import { pythonAdapter } from './parse/python.js';
+import { serverlessAdapter } from './parse/serverless.js';
 import { prismaAdapter, sqlAdapter } from './parse/sql.js';
 import { isTestFile, stripBom } from './parse/text.js';
 import { ParserPool, type SyntaxNode } from './parse/treeSitter.js';
@@ -12,7 +13,7 @@ import { parseJsonc, type TsPathConfig } from './resolve/modules.js';
 import { resolveRepo, type FileUnit } from './resolve/resolver.js';
 import { scanRepo, type ScanOptions, type SkippedEntry } from './scan/scanner.js';
 
-export const DEFAULT_ADAPTERS: readonly LanguageAdapter[] = [typescriptAdapter, pythonAdapter, sqlAdapter, prismaAdapter];
+export const DEFAULT_ADAPTERS: readonly LanguageAdapter[] = [typescriptAdapter, pythonAdapter, sqlAdapter, prismaAdapter, serverlessAdapter];
 
 const TS_CONFIG_NAMES = ['tsconfig.json', 'jsconfig.json'];
 const PY_ROOT_MARKERS = ['pyproject.toml', 'setup.py', 'setup.cfg', 'manage.py', 'requirements.txt', 'Pipfile'];
@@ -73,21 +74,29 @@ function countLines(text: string): number {
 export class Indexer {
   private readonly adapters: readonly LanguageAdapter[];
   private readonly byExt = new Map<string, LanguageAdapter>();
+  private readonly byName = new Map<string, LanguageAdapter>();
   private readonly pool: ParserPool;
 
   constructor(options: IndexerOptions = {}) {
     this.adapters = options.adapters ?? DEFAULT_ADAPTERS;
-    for (const a of this.adapters) for (const ext of a.extensions) this.byExt.set(ext, a);
+    for (const a of this.adapters) {
+      for (const ext of a.extensions) this.byExt.set(ext, a);
+      for (const name of a.fileNames ?? []) this.byName.set(name, a);
+    }
     this.pool = new ParserPool(options.wasmDir);
   }
 
+  /** Đuôi file (`.ts`) và tên file cụ thể (`serverless.yml`) mà một adapter nhận. */
   get extensions(): ReadonlySet<string> {
-    return new Set(this.byExt.keys());
+    return new Set([...this.byExt.keys(), ...this.byName.keys()]);
   }
 
   adapterFor(path: string): LanguageAdapter | undefined {
-    const dot = path.lastIndexOf('.');
-    return dot < 0 ? undefined : this.byExt.get(path.slice(dot).toLowerCase());
+    const base = path.slice(path.lastIndexOf('/') + 1).toLowerCase();
+    const named = this.byName.get(base);
+    if (named) return named;
+    const dot = base.lastIndexOf('.');
+    return dot < 0 ? undefined : this.byExt.get(base.slice(dot));
   }
 
   /** Parse một file. Không bao giờ ném lỗi: lỗi được trả về trong `problem`. */
@@ -203,7 +212,6 @@ export function buildIndex(state: RepoState): Omit<RepoIndex, 'durationMs'> {
     const result = state.files.get(path);
     if (!result) continue;
     units.push({ path, language: result.language, nodes: result.nodes, facts: result.facts });
-    nodes.push(...result.nodes);
     edges.push(...result.edges);
     if (result.problem) problems.push(result.problem);
     if (result.terms) Object.assign(terms, result.terms);
@@ -251,13 +259,18 @@ export function buildIndex(state: RepoState): Omit<RepoIndex, 'durationMs'> {
     return undefined;
   };
   const resolved = resolveRepo(units, { tsConfigFor, pyRootMarkers: state.pyRootMarkers });
+  for (const u of resolved.units) nodes.push(...u.nodes);
+  // Cạnh adapter tạo sẵn (ví dụ handles của route Python) đổi theo id route đã ghép tiền tố.
+  const renamed = resolved.renamed;
+  const localEdges = renamed.size === 0 ? edges : edges.map((e) => ({ ...e, from: renamed.get(e.from) ?? e.from, to: renamed.get(e.to) ?? e.to }));
+  const outTerms = renamed.size === 0 ? terms : Object.fromEntries(Object.entries(terms).map(([id, t]) => [renamed.get(id) ?? id, t]));
   return {
     nodes: [...folderNodes, ...nodes, ...resolved.tables],
-    edges: [...edges, ...resolved.edges],
+    edges: [...localEdges, ...resolved.edges],
     files: paths,
     skipped: state.skipped,
     problems,
-    terms,
+    terms: outTerms,
   };
 }
 

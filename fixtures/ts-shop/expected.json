@@ -122,14 +122,14 @@
     {
       "kind": "route",
       "file": "src/routes/orders.ts",
-      "qualifiedName": "GET /orders",
+      "qualifiedName": "GET /api/orders",
       "startLine": 9,
       "endLine": 9
     },
     {
       "kind": "route",
       "file": "src/routes/orders.ts",
-      "qualifiedName": "POST /orders",
+      "qualifiedName": "POST /api/orders",
       "startLine": 12,
       "endLine": 21,
       "doc": "Tạo đơn hàng mới."
@@ -137,14 +137,14 @@
     {
       "kind": "route",
       "file": "src/routes/orders.ts",
-      "qualifiedName": "DELETE /orders/:id",
+      "qualifiedName": "DELETE /api/orders/:id",
       "startLine": 23,
       "endLine": 23
     },
     {
       "kind": "route",
       "file": "src/routes/orders.ts",
-      "qualifiedName": "PATCH /orders/:id",
+      "qualifiedName": "PATCH /api/orders/:id",
       "startLine": 25,
       "endLine": 29
     },
@@ -488,49 +488,49 @@
     },
     {
       "kind": "handles",
-      "from": "route:src/routes/orders.ts#GET /orders",
+      "from": "route:src/routes/orders.ts#GET /api/orders",
       "to": "function:src/controllers/orderController.ts#list",
       "confidence": "certain",
       "line": 9
     },
     {
       "kind": "uses",
-      "from": "route:src/routes/orders.ts#POST /orders",
+      "from": "route:src/routes/orders.ts#POST /api/orders",
       "to": "function:src/middleware/auth.js#auth",
       "confidence": "certain",
       "line": 12
     },
     {
       "kind": "calls",
-      "from": "route:src/routes/orders.ts#POST /orders",
+      "from": "route:src/routes/orders.ts#POST /api/orders",
       "to": "method:src/services/orderService.ts#OrderService.create",
       "confidence": "certain",
       "line": 19
     },
     {
       "kind": "uses",
-      "from": "route:src/routes/orders.ts#DELETE /orders/:id",
+      "from": "route:src/routes/orders.ts#DELETE /api/orders/:id",
       "to": "function:src/middleware/auth.js#auth",
       "confidence": "certain",
       "line": 23
     },
     {
       "kind": "handles",
-      "from": "route:src/routes/orders.ts#DELETE /orders/:id",
+      "from": "route:src/routes/orders.ts#DELETE /api/orders/:id",
       "to": "function:src/controllers/orderController.ts#remove",
       "confidence": "certain",
       "line": 23
     },
     {
       "kind": "uses",
-      "from": "route:src/routes/orders.ts#PATCH /orders/:id",
+      "from": "route:src/routes/orders.ts#PATCH /api/orders/:id",
       "to": "function:src/middleware/auth.js#auth",
       "confidence": "certain",
       "line": 27
     },
     {
       "kind": "handles",
-      "from": "route:src/routes/orders.ts#PATCH /orders/:id",
+      "from": "route:src/routes/orders.ts#PATCH /api/orders/:id",
       "to": "method:src/controllers/orderController.ts#orderController.update",
       "confidence": "certain",
       "line": 28

@@ -194,7 +194,7 @@ describe('ảnh hưởng và chỉ đường trên fixture', () => {
   });
 
   it('chỉ đường xuôi, và thử chiều ngược khi không có đường', () => {
-    const route = graph.nodes.find((n) => n.kind === 'route' && n.qualifiedName === 'POST /orders');
+    const route = graph.nodes.find((n) => n.kind === 'route' && n.qualifiedName === 'POST /api/orders');
     const forward = findRoute(graph, route?.id ?? '', 'method:models.py#Order.to_dict');
     expect(forward.direction).toBe('forward');
     expect(routeNodes(forward.steps)[0]).toBe(route?.id);

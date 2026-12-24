@@ -7,6 +7,8 @@ export interface LanguageAdapter {
   readonly id: string;
   /** Đuôi file, viết thường, có dấu chấm: `.ts`. */
   readonly extensions: readonly string[];
+  /** Tên file cụ thể (viết thường) thay cho đuôi, ví dụ `serverless.yml`: không lập chỉ mục mọi file YAML. */
+  readonly fileNames?: readonly string[];
   /** Tên file grammar WASM cho file này (adapter dùng tree-sitter). */
   grammarFor?(path: string): string;
   /**
@@ -98,6 +100,14 @@ export class ExtractContext {
       evidence: { file: this.file, line: startLineOf(evidenceNode) },
     });
   }
+}
+
+/**
+ * Vị trí giả cho adapter đọc văn bản (YAML, schema): chỉ có số dòng, đủ cho addSymbol/addRef.
+ * Không dùng để duyệt cây.
+ */
+export function lineSpan(startLine: number, endLine = startLine): SyntaxNode {
+  return { startPosition: { row: startLine - 1, column: 0 }, endPosition: { row: endLine - 1, column: 1 } } as unknown as SyntaxNode;
 }
 
 /** Duyệt các con có tên (bỏ null). */
