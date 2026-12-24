@@ -30,6 +30,11 @@
         "command": "codemap.revealInMap",
         "title": "Hiện trên bản đồ",
         "category": "CodeMap"
+      },
+      {
+        "command": "codemap.extract",
+        "title": "Trích xuất",
+        "category": "CodeMap"
       }
     ],
     "menus": {
@@ -38,12 +43,22 @@
           "command": "codemap.revealInMap",
           "group": "navigation@90",
           "when": "resourceScheme == file"
+        },
+        {
+          "command": "codemap.extract",
+          "group": "navigation@91",
+          "when": "resourceScheme == file"
         }
       ],
       "explorer/context": [
         {
           "command": "codemap.revealInMap",
           "group": "navigation@90",
+          "when": "resourceScheme == file && !explorerResourceIsFolder"
+        },
+        {
+          "command": "codemap.extract",
+          "group": "navigation@91",
           "when": "resourceScheme == file && !explorerResourceIsFolder"
         }
       ]

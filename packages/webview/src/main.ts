@@ -9,6 +9,7 @@ import {
   type ToWebviewMessage,
 } from '@codemap/core';
 import { DetailsPanel } from './details.js';
+import { ExtractDialog } from './extract.js';
 import { el } from './dom.js';
 import { MapView } from './map.js';
 import { SearchBox } from './search.js';
@@ -35,6 +36,7 @@ let graph: CodeGraph | undefined;
 const details = new DetailsPanel({
   onSelect: (id) => map.flyTo(id),
   onOpen: (id) => post({ type: 'open', id }),
+  onExtract: (id) => extractDialog.open(id, graph),
   onClear: () => {
     map.select(undefined);
     map.canvas.focus();
@@ -46,14 +48,27 @@ const map = new MapView(mapHost, {
 });
 const search = new SearchBox({
   onPick: (id) => map.flyTo(id),
+  onExtract: (id) => extractDialog.open(id, graph),
   onEscape: () => map.canvas.focus(),
 });
 mapHost.appendChild(search.root);
+const extractDialog = new ExtractDialog({
+  request: (requestId, id, options, action) => post({ type: 'extract', requestId, id, options, action }),
+  onClose: () => undefined,
+});
+document.body.appendChild(extractDialog.root);
 app.appendChild(el('div', { className: 'layout' }, [toolbar, el('main', { className: 'body' }, [mapHost, details.root])]));
 
 // "/" hoặc Ctrl+F (Cmd+F) ở bất kỳ đâu trong bản đồ: vào ô tìm.
 window.addEventListener('keydown', (ev) => {
+  if (extractDialog.isOpen) return;
   const typing = ev.target instanceof HTMLInputElement || ev.target instanceof HTMLTextAreaElement;
+  // E: trích xuất mục đang chọn trên bản đồ.
+  if (!typing && (ev.key === 'e' || ev.key === 'E') && !ev.ctrlKey && !ev.metaKey && !ev.altKey && map.selection) {
+    extractDialog.open(map.selection, graph);
+    ev.preventDefault();
+    return;
+  }
   if ((ev.key === '/' && !typing) || ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === 'f')) {
     search.focus();
     ev.preventDefault();
@@ -95,6 +110,15 @@ function handle(message: ToWebviewMessage): void {
       break;
     case 'focusSearch':
       search.focus();
+      break;
+    case 'openExtract':
+      extractDialog.open(message.id, graph);
+      break;
+    case 'extractPreview':
+      extractDialog.showPreview(message.requestId, message);
+      break;
+    case 'extractDone':
+      extractDialog.showDone(message.ok, message.text);
       break;
     case 'status':
       setStatus(message.text);

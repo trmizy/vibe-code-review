@@ -1,6 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import * as vscode from 'vscode';
 import { isDictionary, isToExtensionMessage, type ToWebviewMessage } from '@codemap/core';
+import { Extractor } from './extractor';
 import type { WorkspaceIndex } from './workspaceIndex';
 
 /** Một panel bản đồ duy nhất; gọi lại lệnh thì đưa panel cũ lên trước. */
@@ -11,6 +12,8 @@ export class MapPanel {
   private ready = false;
   private pendingReveal: string | undefined;
   private pendingFocusSearch = false;
+  private pendingExtract: string | undefined;
+  private readonly extractor: Extractor;
 
   static show(extensionUri: vscode.Uri, index: WorkspaceIndex): MapPanel {
     index.ensureStarted();
@@ -33,6 +36,7 @@ export class MapPanel {
     private readonly index: WorkspaceIndex,
   ) {
     panel.webview.html = buildHtml(panel.webview, extensionUri);
+    this.extractor = new Extractor(index);
 
     panel.webview.onDidReceiveMessage((message: unknown) => this.onMessage(message), undefined, this.disposables);
     index.onDidChange(() => this.sendGraph(), undefined, this.disposables);
@@ -52,6 +56,12 @@ export class MapPanel {
   focusSearch(): void {
     if (this.ready) this.post({ type: 'focusSearch' });
     else this.pendingFocusSearch = true;
+  }
+
+  /** Mở hộp trích xuất cho một node (lệnh "CodeMap: Trích xuất"). */
+  openExtract(id: string): void {
+    if (this.ready) this.post({ type: 'openExtract', id });
+    else this.pendingExtract = id;
   }
 
   /** Bay tới một node; nếu webview chưa sẵn sàng thì để dành. */
@@ -76,6 +86,10 @@ export class MapPanel {
           this.post({ type: 'focusSearch' });
           this.pendingFocusSearch = false;
         }
+        if (this.pendingExtract) {
+          this.post({ type: 'openExtract', id: this.pendingExtract });
+          this.pendingExtract = undefined;
+        }
         break;
       case 'open':
         void this.open(message.id);
@@ -83,6 +97,17 @@ export class MapPanel {
       case 'refresh':
         void this.index.rescanAll(true);
         break;
+      case 'extract': {
+        const { requestId } = message;
+        this.extractor.run(message.id, message.options, message.action).then(
+          (reply) => {
+            if (reply.preview) this.post({ type: 'extractPreview', requestId, ...reply.preview });
+            if (reply.done) this.post({ type: 'extractDone', requestId, ...reply.done });
+          },
+          (err: unknown) => this.post({ type: 'extractDone', requestId, ok: false, text: `Lỗi: ${err instanceof Error ? err.message : String(err)}` }),
+        );
+        break;
+      }
     }
   }
 

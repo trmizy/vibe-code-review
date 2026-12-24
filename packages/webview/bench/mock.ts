@@ -10,7 +10,28 @@ const params = new URLSearchParams(location.search);
 const count = Number(params.get('n') ?? 5000);
 const { nodes, edges } = syntheticGraph(count, 7);
 (window as unknown as { acquireVsCodeApi: () => unknown }).acquireVsCodeApi = () => ({
-  postMessage: (m: { type: string }) => {
+  postMessage: (m: { type: string; requestId?: number; id?: string; action?: string }) => {
+    if (m.type === 'extract') {
+      // Trả lời giả để xem giao diện hộp trích xuất (dữ liệu thật do extension tạo).
+      const reply =
+        m.action === 'preview'
+          ? {
+              type: 'extractPreview',
+              requestId: m.requestId,
+              id: m.id,
+              lines: 42,
+              estimatedTokens: 1530,
+              files: ['src/a.ts', 'src/b.ts'],
+              secrets: [{ file: 'src/a.ts', line: 12, kind: 'API key (sk-...)' }],
+              missing: [],
+              truncated: false,
+              preview: '# Trích xuất: ' + String(m.id) + '\n\n- Vị trí: `src/a.ts:10-20`\n\n## Code\n\n### src/a.ts (dòng 10-20)\n\n```ts\nexport function demo() {\n  return 1;\n}\n```\n',
+              previewTruncated: false,
+            }
+          : { type: 'extractDone', requestId: m.requestId, ok: true, text: 'Đã sao chép (giả lập).' };
+      setTimeout(() => window.postMessage(reply, '*'), 20);
+      return;
+    }
     if (m.type === 'ready') {
       const t0 = performance.now();
       window.postMessage({ type: 'graph', nodes, edges, stats: { files: 0, skipped: 0, problems: 0, durationMs: 0 } }, '*');

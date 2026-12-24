@@ -9,6 +9,7 @@ import { clear, el } from './dom.js';
 export interface DetailsCallbacks {
   onSelect(id: string): void;
   onOpen(id: string): void;
+  onExtract(id: string): void;
   onClear(): void;
 }
 
@@ -58,7 +59,9 @@ export class DetailsPanel {
     if (node.kind !== 'folder') {
       const open = el('button', { className: 'primary', text: 'Mở code' });
       open.addEventListener('click', () => this.callbacks.onOpen(node.id));
-      this.root.appendChild(open);
+      const extract = el('button', { text: 'Trích xuất', title: 'Tạo Markdown gồm code và liên kết (phím E)' });
+      extract.addEventListener('click', () => this.callbacks.onExtract(node.id));
+      this.root.appendChild(el('div', { className: 'details-actions' }, [open, extract]));
     }
     if (node.doc) this.root.appendChild(el('pre', { className: 'doc', text: node.doc }));
     if (node.isTest) this.root.appendChild(el('p', { className: 'muted', text: 'Code test' }));

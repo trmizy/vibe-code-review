@@ -1,4 +1,5 @@
-import { stat } from 'node:fs/promises';
+import { readFileSync } from 'node:fs';
+import { readFile, stat } from 'node:fs/promises';
 import * as vscode from 'vscode';
 import { prefixGraph, prefixId, type CodeEdge, type CodeNode, type GraphStats } from '@codemap/core';
 import { buildIndex, deserializeState, Indexer, serializeState, type RepoState } from '@codemap/core/node';
@@ -39,6 +40,8 @@ export class WorkspaceIndex implements vscode.Disposable {
   private saveTimer: ReturnType<typeof setTimeout> | undefined;
   private rescanTimer: ReturnType<typeof setTimeout> | undefined;
   private started = false;
+  /** Thời gian lần quét toàn bộ gần nhất, hiện trên thanh trạng thái. */
+  private lastScanMs = 0;
 
   readonly onDidChange = this.changed.event;
   readonly onDidChangeStatus = this.statusChanged.event;
@@ -76,7 +79,7 @@ export class WorkspaceIndex implements vscode.Disposable {
     return this.enqueue(async () => {
       this.syncRoots(force);
       if (this.roots.length === 0) {
-        this.publish(0, { state: 'ready', text: 'Chưa mở thư mục nào.' });
+        this.publish({ state: 'ready', text: 'Chưa mở thư mục nào.' });
         return;
       }
       const started = performance.now();
@@ -86,7 +89,8 @@ export class WorkspaceIndex implements vscode.Disposable {
         root.state = await this.indexer.scan(root.folder.uri.fsPath, previous ? { previous } : {});
         void this.saveCache(root);
       }
-      this.publish(performance.now() - started);
+      this.lastScanMs = performance.now() - started;
+      this.publish();
     });
   }
 
@@ -130,6 +134,62 @@ export class WorkspaceIndex implements vscode.Disposable {
     return undefined;
   }
 
+  /** Đường dẫn trên bản đồ -> thư mục gốc và đường dẫn trong thư mục đó. */
+  private fromMapFile(mapFile: string): { root: RootEntry; path: string } | undefined {
+    for (const root of this.roots) {
+      if (!root.prefix) return { root, path: mapFile };
+      if (mapFile.startsWith(`${root.prefix}/`)) return { root, path: mapFile.slice(root.prefix.length + 1) };
+    }
+    return undefined;
+  }
+
+  private openDocument(uri: vscode.Uri): vscode.TextDocument | undefined {
+    const key = process.platform === 'win32' ? uri.fsPath.toLowerCase() : uri.fsPath;
+    return vscode.workspace.textDocuments.find((d) => (process.platform === 'win32' ? d.uri.fsPath.toLowerCase() : d.uri.fsPath) === key);
+  }
+
+  /** Nội dung hiện tại của file: lấy từ editor nếu đang mở (kể cả phần chưa lưu), không thì đọc đĩa. */
+  readCurrent(mapFile: string): string | undefined {
+    const uri = this.uriFor(mapFile);
+    if (!uri) return undefined;
+    const doc = this.openDocument(uri);
+    if (doc) return doc.getText();
+    try {
+      return readFileSync(uri.fsPath, 'utf8');
+    } catch {
+      return undefined;
+    }
+  }
+
+  /**
+   * Quét lại các file đã cũ so với index: đang sửa dở trong editor, hoặc đổi trên đĩa từ lần quét trước.
+   * Trả về true nếu đồ thị thay đổi.
+   */
+  ensureFresh(mapFiles: Iterable<string>): Promise<boolean> {
+    const files = [...new Set(mapFiles)];
+    let touched = false;
+    return this.enqueue(async () => {
+      for (const mapFile of files) {
+        const hit = this.fromMapFile(mapFile);
+        const state = hit?.root.state;
+        if (!hit || !state || !state.files.has(hit.path)) continue;
+        const uri = vscode.Uri.joinPath(hit.root.folder.uri, hit.path);
+        const doc = this.openDocument(uri);
+        const info = await stat(uri.fsPath).catch(() => undefined);
+        const meta = state.meta.get(hit.path);
+        const changedOnDisk = !info || !meta || meta.size !== info.size || meta.mtimeMs !== info.mtimeMs;
+        if (!doc?.isDirty && !changedOnDisk) continue;
+        const text = doc ? doc.getText() : await readFile(uri.fsPath, 'utf8').catch(() => undefined);
+        if (text === undefined) continue;
+        state.files.set(hit.path, await this.indexer.indexFile(hit.path, text));
+        // Bản chưa lưu: giữ meta cũ để lần sau vẫn coi là cũ và quét lại.
+        if (info && !doc?.isDirty) state.meta.set(hit.path, { size: info.size, mtimeMs: info.mtimeMs });
+        touched = true;
+      }
+      if (touched) this.publish();
+    }).then(() => touched);
+  }
+
   private onSaved(doc: vscode.TextDocument): void {
     if (doc.uri.scheme !== 'file') return;
     this.pendingSaves.set(doc.uri.toString(), doc);
@@ -141,7 +201,6 @@ export class WorkspaceIndex implements vscode.Disposable {
     const docs = [...this.pendingSaves.values()];
     this.pendingSaves.clear();
     return this.enqueue(async () => {
-      const started = performance.now();
       let touched = false;
       for (const doc of docs) {
         const hit = this.locate(doc.uri);
@@ -162,7 +221,7 @@ export class WorkspaceIndex implements vscode.Disposable {
         touched = true;
       }
       if (touched) {
-        this.publish(performance.now() - started);
+        this.publish();
         for (const root of this.roots) void this.saveCache(root);
       }
     });
@@ -181,7 +240,8 @@ export class WorkspaceIndex implements vscode.Disposable {
     this.rescanTimer = setTimeout(() => void this.rescanAll(), RESCAN_DEBOUNCE_MS);
   }
 
-  private publish(durationMs: number, status?: { state: 'ready' | 'error'; text: string }): void {
+  private publish(status?: { state: 'ready' | 'error'; text: string }): void {
+    const durationMs = this.lastScanMs;
     const nodes: CodeNode[] = [];
     const edges: CodeEdge[] = [];
     const terms: Record<string, string> = {};

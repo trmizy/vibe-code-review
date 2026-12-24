@@ -6,6 +6,16 @@ describe('isToExtensionMessage', () => {
     expect(isToExtensionMessage({ type: 'ready' })).toBe(true);
     expect(isToExtensionMessage({ type: 'refresh' })).toBe(true);
     expect(isToExtensionMessage({ type: 'open', id: 'function:a.ts#f' })).toBe(true);
+    const options = { scope: 'direct', includeCallers: true, includeSchema: false, preset: 'ai' };
+    expect(isToExtensionMessage({ type: 'extract', requestId: 1, id: 'x', options, action: 'copy' })).toBe(true);
+  });
+
+  it('từ chối extract sai kiểu', () => {
+    const options = { scope: 'direct', includeCallers: true, includeSchema: false, preset: 'ai' };
+    expect(isToExtensionMessage({ type: 'extract', requestId: 1, id: 'x', options, action: 'delete' })).toBe(false);
+    expect(isToExtensionMessage({ type: 'extract', requestId: 1, id: 'x', options: { ...options, scope: 'everything' }, action: 'copy' })).toBe(false);
+    expect(isToExtensionMessage({ type: 'extract', requestId: 1, id: 'x', options: { ...options, includeCallers: 'yes' }, action: 'copy' })).toBe(false);
+    expect(isToExtensionMessage({ type: 'extract', id: 'x', options, action: 'copy' })).toBe(false);
   });
 
   it('từ chối giá trị không phải message', () => {

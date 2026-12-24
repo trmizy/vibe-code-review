@@ -32,3 +32,10 @@
 - Tô sáng tất cả kết quả trên bản đồ khi đang gõ (hiện chỉ bay tới kết quả được chọn).
 - Học từ lựa chọn của người dùng: kết quả hay được chọn xếp lên trên.
 - Từ chỉ HTTP method ("post", "get") trong bản dịch có thể khớp nhầm route; đã bỏ "post" khỏi "bài viết", cần theo dõi thêm trên dự án thật.
+
+## Từ giai đoạn 5
+
+- Trích xuất nhiều mục cùng lúc (chọn nhiều ô trên bản đồ rồi trích một lần).
+- Ước lượng token theo tokenizer thật của từng model (hiện là số ký tự / 4, đã ghi rõ là ước lượng).
+- Tuỳ chọn che (redact) chuỗi giống khóa bí mật thay vì chỉ cảnh báo.
+- Kèm type/interface mà đoạn code dùng (hiện chỉ theo cạnh calls/handles/uses).

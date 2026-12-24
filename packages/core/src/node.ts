@@ -16,3 +16,5 @@ export { resolveRepo, COMMON_NAMES } from './resolve/resolver.js';
 export type { FileUnit, ResolveOptions, ResolveResult } from './resolve/resolver.js';
 export { TsModuleResolver, PyModuleResolver, parseJsonc } from './resolve/modules.js';
 export type { TsPathConfig } from './resolve/modules.js';
+export { gitInfo } from './git.js';
+export type { GitInfo } from './git.js';

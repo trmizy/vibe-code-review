@@ -1,10 +1,12 @@
 /* CLI của CodeMap. Chỉ đọc repo, không chạy code trong đó, không gửi dữ liệu ra ngoài. */
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { CodeGraph } from './graph.js';
 import { Indexer, type RepoIndex } from './indexer.js';
 import type { CodeEdge, CodeNode } from './model.js';
 import { SearchIndex, type SearchFilter } from './search/search.js';
+import { extract, type ExtractOptions } from './extract.js';
+import { gitInfo } from './git.js';
 
 declare const __dirname: string | undefined;
 
@@ -19,7 +21,10 @@ function usage(): never {
   codemap inspect <repo> [--sample 20] [--certain 0] [--seed N]
       Thống kê node/cạnh, in mẫu cạnh suy đoán (và tùy chọn mẫu cạnh chắc chắn) để soát
   codemap search <repo> <từ khóa...> [--filter all|api|table|function|popular] [--limit 10] [--json]
-      Tìm hàm/API/bảng như ô tìm kiếm trên bản đồ (tiếng Việt có dấu hoặc không)`);
+      Tìm hàm/API/bảng như ô tìm kiếm trên bản đồ (tiếng Việt có dấu hoặc không)
+  codemap extract <repo> <id hoặc từ khóa...> [--scope self|direct|all] [--preset default|ai|boss]
+                  [--no-callers] [--no-schema] [--out file.md]
+      Trích xuất Markdown (code nguyên văn + nơi gọi + API + bảng DB). Từ khóa thì lấy kết quả tìm đầu tiên`);
   process.exit(1);
 }
 
@@ -170,6 +175,57 @@ async function search(args: string[]): Promise<void> {
   });
 }
 
+async function extractCommand(args: string[]): Promise<void> {
+  const [target, ...words] = positional(args);
+  if (!target || words.length === 0) usage();
+  const root = resolve(target);
+  const index = await load(root);
+  const graph = new CodeGraph(index.nodes, index.edges);
+  const query = words.join(' ');
+  let id = graph.node(query) ? query : undefined;
+  if (!id) {
+    const [first, ...rest] = new SearchIndex(index.nodes, index.edges, { terms: index.terms }).search(query, { limit: 5 });
+    if (!first) {
+      console.error(`Không tìm thấy "${query}".`);
+      process.exit(2);
+    }
+    id = first.id;
+    if (rest.length > 0) console.error(`Lấy "${first.node.qualifiedName}" (${first.node.file}). Khác: ${rest.map((r) => r.id).join(', ')}`);
+  }
+  const scope = (arg(args, '--scope') ?? 'direct') as ExtractOptions['scope'];
+  const preset = (arg(args, '--preset') ?? 'default') as ExtractOptions['preset'];
+  if (!['self', 'direct', 'all'].includes(scope) || !['default', 'ai', 'boss'].includes(preset)) usage();
+  const git = await gitInfo(root);
+  const result = extract(
+    graph,
+    id,
+    { scope, preset, includeCallers: !args.includes('--no-callers'), includeSchema: !args.includes('--no-schema') },
+    {
+      readFile: (file) => {
+        try {
+          return readFileSync(join(root, file), 'utf8');
+        } catch {
+          return undefined;
+        }
+      },
+      ...(git.branch ? { branch: git.branch } : {}),
+      ...(git.commit ? { commit: git.commit } : {}),
+    },
+  );
+  if (!result) usage();
+  if (result.secrets.length > 0) {
+    console.error(`CẢNH BÁO: ${result.secrets.length} chỗ trông giống khóa bí mật:`);
+    for (const sec of result.secrets) console.error(`  ${sec.file}:${sec.line} ${sec.kind}`);
+  }
+  const out = arg(args, '--out');
+  if (out) {
+    writeFileSync(resolve(out), result.markdown, 'utf8');
+    console.error(`Đã ghi ${out}: ${result.lines} dòng code, khoảng ${result.estimatedTokens} token (ước lượng).`);
+  } else {
+    process.stdout.write(result.markdown);
+  }
+}
+
 async function main(): Promise<void> {
   const [command, ...rest] = process.argv.slice(2);
   switch (command) {
@@ -178,6 +234,9 @@ async function main(): Promise<void> {
       break;
     case 'search':
       await search(rest);
+      break;
+    case 'extract':
+      await extractCommand(rest);
       break;
     default:
       usage();

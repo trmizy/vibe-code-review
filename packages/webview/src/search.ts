@@ -8,6 +8,7 @@ import { clear, el } from './dom.js';
 
 export interface SearchCallbacks {
   onPick(id: string): void;
+  onExtract(id: string): void;
   onEscape(): void;
 }
 
@@ -174,6 +175,12 @@ export class SearchBox {
           ]),
         ],
       );
+      const extractButton = el('button', { className: 'search-extract', text: 'Trích xuất', title: 'Trích xuất (Ctrl+E)', attrs: { tabindex: '-1' } });
+      extractButton.addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        this.callbacks.onExtract(r.id);
+      });
+      item.appendChild(extractButton);
       item.addEventListener('mousedown', (ev) => ev.preventDefault());
       item.addEventListener('click', () => this.pick(i));
       this.list.appendChild(item);
@@ -213,6 +220,11 @@ export class SearchBox {
         break;
       case 'Enter':
         this.pick(this.active);
+        break;
+      case 'e':
+      case 'E':
+        if (!(ev.ctrlKey || ev.metaKey)) return;
+        if (this.results[this.active]) this.callbacks.onExtract(this.results[this.active]?.id ?? '');
         break;
       case 'Escape':
         if (this.input.value || this.filter !== 'all') {

@@ -1,10 +1,35 @@
 import * as vscode from 'vscode';
-import { nodeAt } from '@codemap/core';
+import { nodeAt, type CodeNode } from '@codemap/core';
 import { MapPanel } from './panel';
 import { WorkspaceIndex } from './workspaceIndex';
 
 export function activate(context: vscode.ExtensionContext): void {
   const index = new WorkspaceIndex(context);
+
+  /** Node tại con trỏ (hoặc file được chọn trong Explorer); chờ lần quét đầu nếu cần. */
+  async function nodeAtCursor(uri?: vscode.Uri): Promise<CodeNode | undefined> {
+    const editor = vscode.window.activeTextEditor;
+    const target = uri ?? editor?.document.uri;
+    if (!target) return undefined;
+    const file = index.mapPath(target);
+    if (!file) {
+      void vscode.window.showInformationMessage('CodeMap: file này không nằm trong workspace.');
+      return undefined;
+    }
+    const line = editor && editor.document.uri.toString() === target.toString() ? editor.selection.active.line + 1 : 1;
+    if (!index.graph) {
+      await new Promise<void>((done) => {
+        const sub = index.onDidChange(() => {
+          sub.dispose();
+          done();
+        });
+      });
+    }
+    const hit = index.graph ? nodeAt(index.graph.nodes, file, line) : undefined;
+    if (!hit) void vscode.window.showInformationMessage('CodeMap: file này không có trên bản đồ (bị bỏ qua hoặc không hỗ trợ).');
+    return hit;
+  }
+
   context.subscriptions.push(
     index,
     vscode.commands.registerCommand('codemap.openMap', () => {
@@ -14,34 +39,17 @@ export function activate(context: vscode.ExtensionContext): void {
       MapPanel.show(context.extensionUri, index).focusSearch();
     }),
     vscode.commands.registerCommand('codemap.revealInMap', async (uri?: vscode.Uri) => {
-      const editor = vscode.window.activeTextEditor;
-      const target = uri ?? editor?.document.uri;
-      if (!target) return;
       const panel = MapPanel.show(context.extensionUri, index);
-      const file = index.mapPath(target);
-      if (!file) {
-        void vscode.window.showInformationMessage('CodeMap: file này không nằm trong workspace.');
-        return;
-      }
-      const line = editor && editor.document.uri.toString() === target.toString() ? editor.selection.active.line + 1 : 1;
-      const find = () => (index.graph ? nodeAt(index.graph.nodes, file, line) : undefined);
-      const hit = find();
+      const hit = await nodeAtCursor(uri);
+      if (hit) panel.reveal(hit.id);
+    }),
+    vscode.commands.registerCommand('codemap.extract', async (uri?: vscode.Uri) => {
+      const panel = MapPanel.show(context.extensionUri, index);
+      const hit = await nodeAtCursor(uri);
       if (hit) {
         panel.reveal(hit.id);
-        return;
+        panel.openExtract(hit.id);
       }
-      if (index.graph) {
-        void vscode.window.showInformationMessage('CodeMap: file này không có trên bản đồ (bị bỏ qua hoặc không hỗ trợ).');
-        return;
-      }
-      // Lần đầu mở: chờ quét xong rồi mới tìm.
-      const sub = index.onDidChange(() => {
-        sub.dispose();
-        const later = find();
-        if (later) panel.reveal(later.id);
-        else void vscode.window.showInformationMessage('CodeMap: file này không có trên bản đồ (bị bỏ qua hoặc không hỗ trợ).');
-      });
-      context.subscriptions.push(sub);
     }),
   );
 }

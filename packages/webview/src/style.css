@@ -138,3 +138,74 @@ button.link:hover { background: var(--vscode-list-hoverBackground); }
 .search-handler { font-size: 0.85em; opacity: 0.85; font-family: var(--vscode-editor-font-family); }
 .search-where { font-size: 0.8em; opacity: 0.7; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .search-meta { font-size: 0.8em; opacity: 0.75; white-space: nowrap; }
+
+/* Nút trên kết quả tìm và bảng chi tiết */
+.details-actions { display: flex; gap: 6px; margin: 4px 0 8px; }
+.details-actions button.primary { margin: 0; }
+.search-extract { display: none; font-size: 0.8em; padding: 1px 6px; align-self: center; }
+.search-item:hover .search-extract, .search-item[aria-selected='true'] .search-extract { display: inline-block; }
+
+/* Hộp trích xuất */
+.extract-overlay[hidden] { display: none; }
+.extract-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(0, 0, 0, 0.45);
+}
+.extract-box {
+  width: min(820px, calc(100% - 32px));
+  max-height: calc(100% - 32px);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 14px 16px;
+  overflow: hidden;
+  color: var(--vscode-foreground);
+  background: var(--vscode-editorWidget-background, var(--vscode-editor-background));
+  border: 1px solid var(--vscode-editorWidget-border, var(--vscode-panel-border, transparent));
+  border-radius: 6px;
+  box-shadow: 0 6px 24px var(--vscode-widget-shadow, rgba(0, 0, 0, 0.4));
+}
+.extract-box h2 { margin: 0; font-size: 1.1em; word-break: break-word; }
+.extract-scope { border: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 4px 16px; }
+.extract-scope legend { padding: 0; margin-bottom: 4px; color: var(--vscode-descriptionForeground); font-size: 0.9em; }
+.extract-scope label, .extract-toggles label { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
+.extract-toggles { display: flex; flex-wrap: wrap; gap: 6px 18px; align-items: center; }
+.extract-preset select {
+  font: inherit;
+  color: var(--vscode-dropdown-foreground);
+  background: var(--vscode-dropdown-background);
+  border: 1px solid var(--vscode-dropdown-border, transparent);
+  padding: 2px 4px;
+}
+.extract-stats { margin: 0; color: var(--vscode-descriptionForeground); }
+.extract-warning:empty { display: none; }
+.extract-warning {
+  padding: 6px 10px;
+  border-left: 3px solid var(--vscode-editorWarning-foreground, #cca700);
+  background: var(--vscode-inputValidation-warningBackground, rgba(204, 167, 0, 0.12));
+}
+.extract-warning ul { margin: 4px 0 0; padding-left: 18px; }
+.extract-warning p { margin: 4px 0 0; }
+.extract-preview {
+  flex: 1;
+  min-height: 160px;
+  margin: 0;
+  padding: 8px 10px;
+  overflow: auto;
+  white-space: pre-wrap;
+  word-break: break-word;
+  font-family: var(--vscode-editor-font-family);
+  font-size: var(--vscode-editor-font-size, 12px);
+  background: var(--vscode-textCodeBlock-background, rgba(127, 127, 127, 0.1));
+  border-radius: 4px;
+}
+.extract-status { margin: 0; min-height: 1.2em; color: var(--vscode-descriptionForeground); }
+.extract-status.error { color: var(--vscode-errorForeground); }
+.extract-actions { display: flex; gap: 6px; align-items: center; }
+.extract-actions .spacer { flex: 1; }
+.extract-actions button.primary { margin: 0; }
