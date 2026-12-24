@@ -209,6 +209,8 @@ class Resolver {
       const target = this.resolveModule(unit, imp.source);
       return target ? [target] : [];
     }
+    // `using A.B;` / `import a.b.*;` mở cả namespace: không phải phụ thuộc vào từng file trong đó.
+    if (imp.local === '*') return [];
     const t = this.resolveImport(unit.path, imp, 0);
     if (t?.kind === 'symbol') return [t.node.file];
     if (t?.kind === 'package') {
@@ -440,7 +442,11 @@ class Resolver {
           return { kind: 'opaque' };
         }
         const start = this.resolveName(file, head.name, 0);
-        if (!start) return undefined;
+        if (!start) {
+          // Ngôn ngữ theo package: tên kiểu viết hoa không có trong repo là thư viện ngoài (WebApplication, Strings...).
+          const lang = this.units.get(file)?.language;
+          return lang && PACKAGE_LANGUAGES.has(lang) && /^[A-Z]/.test(head.name) && lang !== 'go' ? { kind: 'opaque' } : undefined;
+        }
         return this.applyPath(start, path) ?? (start.kind === 'opaque' ? start : { kind: 'opaque' });
       }
       case 'typed': {
@@ -486,7 +492,8 @@ class Resolver {
   /** Bước cuối: đoán theo tên khi không biết gì về đối tượng. */
   private infer(unit: FileUnit, ref: Ref): CodeNode | undefined {
     const name = ref.path.length > 0 ? ref.path[ref.path.length - 1] : ref.head.type === 'name' ? ref.head.name : undefined;
-    if (!name || name.length < 3 || COMMON_NAMES.has(name) || name.startsWith('__')) return undefined;
+    const camel = name ? name.charAt(0).toLowerCase() + name.slice(1) : '';
+    if (!name || name.length < 3 || COMMON_NAMES.has(name) || COMMON_NAMES.has(camel) || name.startsWith('__')) return undefined;
     const index = ref.path.length > 0 ? this.methodsByName : this.functionsByName;
     const candidates = index.get(unit.language)?.get(name);
     if (!candidates || candidates.length !== 1) return undefined;
@@ -601,9 +608,11 @@ class Resolver {
       }
     }
 
-    const aliases = new Map<string, { file: string; owner: string; entity: Ref }>();
+    const aliases = new Map<string, { file: string; owner: string; entity: Ref; table?: string; line: number }>();
     for (const u of this.units.values()) {
-      for (const a of u.facts.modelAliases ?? []) aliases.set(`${a.owner}#${a.member ?? ''}`, { file: u.path, owner: a.owner, entity: a.entity });
+      for (const a of u.facts.modelAliases ?? []) {
+        aliases.set(`${a.owner}#${a.member ?? ''}`, { file: u.path, owner: a.owner, entity: a.entity, line: a.line ?? 1, ...(a.table ? { table: a.table } : {}) });
+      }
     }
     const tableOfClass = (cls: CodeNode, member: string | undefined): CodeNode | undefined => {
       const direct = member === undefined ? byClass.get(cls.id) : undefined;
@@ -611,7 +620,28 @@ class Resolver {
       const alias = aliases.get(`${cls.id}#${member ?? ''}`);
       if (!alias) return undefined;
       const entity = this.resolveRefTarget(alias.file, alias.owner, alias.entity);
-      return entity?.kind === 'symbol' && entity.node.kind === 'class' ? byClass.get(entity.node.id) : undefined;
+      const own = entity?.kind === 'symbol' && entity.node.kind === 'class' ? byClass.get(entity.node.id) : undefined;
+      if (own || !alias.table) return own;
+      // Model không khai báo bảng: bảng mặc định theo alias (EF Core: tên DbSet), tạo node tại chỗ khai báo alias.
+      const key = alias.table.toLowerCase();
+      let node = byName.get(key);
+      if (!node) {
+        node = {
+          id: `table:${alias.table}`,
+          kind: 'table',
+          name: alias.table,
+          qualifiedName: alias.table,
+          file: alias.file,
+          startLine: alias.line,
+          endLine: alias.line,
+          parentId: fileId(alias.file),
+          isTest: false,
+          doc: 'Bảng mặc định theo DbSet (EF Core).',
+        };
+        byName.set(key, node);
+        if (entity?.kind === 'symbol') this.addEdge(entity.node.id, node.id, 'uses', 'certain', alias.file, alias.line);
+      }
+      return node;
     };
 
     for (const u of this.units.values()) {

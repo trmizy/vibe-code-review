@@ -111,6 +111,9 @@ export interface ModelAliasFact {
   member?: string;
   /** Model thật (tra trong file khai báo alias). */
   entity: Ref;
+  /** Tên bảng mặc định khi model không tự khai báo bảng (EF Core: tên thuộc tính DbSet). */
+  table?: string;
+  line?: number;
 }
 
 export interface DbAccessFact {

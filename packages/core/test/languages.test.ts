@@ -345,3 +345,92 @@ describe('Java', () => {
     ]);
   });
 });
+
+describe('C#', () => {
+  it('controller + service + EF Core (DbSet, [Table]), namespace/using, minimal API, HttpClient', async () => {
+    const index = await repo({
+      'Shop.Api/Controllers/OrdersController.cs': [
+        'using Microsoft.AspNetCore.Mvc;',
+        'using Shop.Core.Services;',
+        '',
+        'namespace Shop.Api.Controllers;',
+        '',
+        '/// <summary>API đơn hàng.</summary>',
+        '[ApiController]',
+        '[Route("api/[controller]")]',
+        'public class OrdersController : ControllerBase',
+        '{',
+        '    private readonly IOrderService _service;',
+        '    public OrdersController(IOrderService service) { _service = service; }',
+        '',
+        '    [HttpGet("{id}")]',
+        '    public IActionResult Get(int id) => Ok(_service.Find(id));',
+        '',
+        '    [HttpPost]',
+        '    public IActionResult Create() { _service.Save(); return Ok(); }',
+        '}',
+      ].join('\n'),
+      'Shop.Core/Services/OrderService.cs': [
+        'using Shop.Core.Data;',
+        '',
+        'namespace Shop.Core.Services',
+        '{',
+        '    public interface IOrderService { object Find(int id); void Save(); }',
+        '',
+        '    public class OrderService : IOrderService',
+        '    {',
+        '        private readonly ShopDb _db;',
+        '        public object Find(int id) => _db.Orders.Where(o => o.Id == id).First();',
+        '        public void Save() { _db.Audit.Add(new AuditEntry()); _db.SaveChanges(); }',
+        '    }',
+        '}',
+      ].join('\n'),
+      'Shop.Core/Data/ShopDb.cs': [
+        'using Microsoft.EntityFrameworkCore;',
+        '',
+        'namespace Shop.Core.Data;',
+        '',
+        'public class ShopDb : DbContext',
+        '{',
+        '    public DbSet<Order> Orders { get; set; }',
+        '    public DbSet<AuditEntry> Audit { get; set; }',
+        '}',
+        '',
+        '[Table("orders")]',
+        'public class Order { public int Id { get; set; } }',
+        '',
+        'public class AuditEntry { }',
+      ].join('\n'),
+      'Shop.Api/Program.cs': [
+        'var app = WebApplication.Create(args);',
+        'var api = app.MapGroup("/api");',
+        'api.MapGet("/health", () => "ok");',
+        'app.Run();',
+      ].join('\n'),
+      'Shop.Web/OrdersClient.cs': [
+        'namespace Shop.Web;',
+        'public class OrdersClient',
+        '{',
+        '    private readonly HttpClient _http;',
+        '    public Task<string> Load(int id) => _http.GetStringAsync($"api/Orders/{id}");',
+        '}',
+      ].join('\n'),
+    });
+    expect(symbols(index, 'route')).toEqual([
+      'route Shop.Api/Controllers/OrdersController.cs#GET /api/Orders/{id}',
+      'route Shop.Api/Controllers/OrdersController.cs#POST /api/Orders',
+      'route Shop.Api/Program.cs#GET /api/health',
+    ]);
+    expect(edges(index, 'calls')).toEqual([
+      'calls Shop.Api/Controllers/OrdersController.cs#OrdersController.Create -> Shop.Core/Services/OrderService.cs#IOrderService.Save',
+      'calls Shop.Api/Controllers/OrdersController.cs#OrdersController.Get -> Shop.Core/Services/OrderService.cs#IOrderService.Find',
+      'calls Shop.Core/Services/OrderService.cs#OrderService.Save -> Shop.Core/Data/ShopDb.cs#AuditEntry',
+      'calls Shop.Web/OrdersClient.cs#OrdersClient.Load -> Shop.Api/Controllers/OrdersController.cs#GET /api/Orders/{id} ?',
+    ]);
+    expect(edges(index, 'reads', 'writes')).toEqual([
+      'reads Shop.Core/Services/OrderService.cs#OrderService.Find -> orders',
+      'writes Shop.Core/Services/OrderService.cs#OrderService.Save -> Audit',
+    ]);
+    expect(index.nodes.find((n) => n.qualifiedName === 'OrdersController')?.doc).toBe('API đơn hàng.');
+  });
+});
