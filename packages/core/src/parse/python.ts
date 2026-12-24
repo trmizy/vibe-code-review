@@ -1,4 +1,5 @@
 import { extractDjangoRoutes } from './django.js';
+import { collectDynamoTables, MODEL_READS, MODEL_WRITES, pyDbAccessOfCall } from './pyDb.js';
 import { namedChildren, startLineOf, stringLiteralValue, type ExtractContext, type LanguageAdapter } from './adapter.js';
 import type { Ref, RefHead, RefRole, TableDefFact } from './facts.js';
 import { sqlTablesInString } from './sql.js';
@@ -224,12 +225,15 @@ function snakeCase(name: string): string {
 class PyWalker {
   private readonly facts: FileFacts;
   private readonly fileScope = new Scope(undefined, true);
+  /** Biến giữ bảng DynamoDB (`orders = dynamodb.Table('orders')`). */
+  private readonly dynamoTables: Map<string, string>;
 
   constructor(
     private readonly ctx: ExtractContext,
     root: SyntaxNode,
   ) {
     this.facts = collectRouterFacts(root);
+    this.dynamoTables = collectDynamoTables(root);
     for (const stmt of namedChildren(root)) {
       if (stmt.type !== 'expression_statement') continue;
       const asg = stmt.namedChild(0);
@@ -396,6 +400,7 @@ class PyWalker {
       this.ctx.addRef(fromId, r.ref, 'call', r.at);
       this.orm(r.ref, args, fromId, r.at, scope);
     }
+    for (const hit of pyDbAccessOfCall(call, this.dynamoTables)) this.ctx.addDb(fromId, hit.access, hit.target, call);
     // Phần bên trong callee: a().b() -> a()
     let obj = fn;
     while (obj && obj.type === 'attribute') obj = obj.childForFieldName('object');
@@ -452,6 +457,11 @@ class PyWalker {
     if (path.length >= 2 && path[path.length - 2] === 'query') {
       const model: Ref = { head: ref.head, path: path.slice(0, -2) };
       this.ctx.addDb(fromId, op === 'delete' || op === 'update' ? 'writes' : 'reads', { type: 'model', ref: model }, at);
+      return;
+    }
+    // Peewee / Tortoise: User.select(), User.filter(...), User.create(...). Chỉ nối khi User là model đã biết.
+    if (path.length === 1 && ref.head.type === 'name' && /^[A-Z]/.test(ref.head.name) && (MODEL_READS.has(op) || MODEL_WRITES.has(op))) {
+      this.ctx.addDb(fromId, MODEL_WRITES.has(op) ? 'writes' : 'reads', { type: 'model', ref: { head: ref.head, path: [] } }, at);
       return;
     }
     const first = positionalArgs(args)[0];
@@ -591,7 +601,7 @@ class PyWalker {
           const asg = m.namedChild(0);
           if (asg?.type !== 'assignment') continue;
           const key = asg.childForFieldName('left')?.text;
-          if (key === 'db_table') metaTable = stringLiteralValue(asg.childForFieldName('right'));
+          if (key === 'db_table' || key === 'table_name' || key === 'table') metaTable = stringLiteralValue(asg.childForFieldName('right'));
           if (key === 'abstract' && asg.childForFieldName('right')?.text === 'True') abstract = true;
         }
       }
@@ -601,6 +611,10 @@ class PyWalker {
     if (tablename) table = tablename;
     else if (bases.includes('table=True')) table = name.toLowerCase(); // SQLModel mặc định: tên class viết thường
     else if (bases.some((b) => /(^|\.)db\.Model$/.test(b))) table = snakeCase(name); // Flask-SQLAlchemy
+    else if (bases.some((b) => /(^|\.)Model$/.test(b)) && this.ctx.facts.imports.some((i) => /^(peewee|playhouse|tortoise)(\.|$)/.test(i.source))) {
+      // Peewee (Meta.table_name) / Tortoise (Meta.table); mặc định tên class viết thường.
+      table = metaTable ?? name.toLowerCase();
+    }
     else if (bases.some((b) => b === 'models.Model' || b === 'Model' || /\bdjango\.db\.models\.Model$/.test(b))) {
       // Django: <app_label>_<model>; app_label là thư mục chứa models.py hoặc gói models/.
       const parts = this.ctx.file.split('/');

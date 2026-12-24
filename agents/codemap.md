@@ -80,7 +80,7 @@ Số file, nút, cạnh, lỗi parse. Dùng khi muốn biết bản đồ có đ
 
 ## Cách id được viết
 
-`<kind>:<file>#<tên đầy đủ>`, ví dụ `function:src/a.ts#calc`, `method:src/s.ts#OrderService.create`, `route:src/api.ts#POST /orders`. Ngoài ra có `file:<đường dẫn>`, `folder:<thư mục>`, `table:<tên bảng>`. Hãy chép id từ kết quả `search`, đừng tự đoán.
+Bảng/collection DB là `table:<tên>` (SQL, ORM, MongoDB, Firestore, DynamoDB...). Mọi id khác có dạng `<kind>:<file>#<tên đầy đủ>`, ví dụ `function:src/a.ts#calc`, `method:src/s.ts#OrderService.create`, `route:src/api.ts#POST /orders`. Ngoài ra có `file:<đường dẫn>`, `folder:<thư mục>`, `table:<tên bảng>`. Hãy chép id từ kết quả `search`, đừng tự đoán.
 
 ## Giới hạn, cần nói rõ khi báo lại
 

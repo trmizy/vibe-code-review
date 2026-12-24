@@ -62,6 +62,7 @@ Bấm **Vừa sửa** trên thanh công cụ hoặc chạy **CodeMap: Vừa sử
 |---|---|
 | TypeScript, TSX, JavaScript, JSX | hàm, class, method, import/export, `require`, `import()`, route kiểu Express (Express, Fastify, Koa Router, Hono, Polka, kể cả `app.use('/api', router)` ở file khác), NestJS (`@Controller` + `@Get`..., `@MessagePattern`, GraphQL `@Query`/`@Mutation`), route theo thư mục (Next.js pages/api và app router, SvelteKit, Nuxt, Vercel, Netlify), Firebase Functions, middleware, decorator, JSX component, Prisma client |
 | Python | hàm, class, import, route Flask/FastAPI (kể cả `register_blueprint`, `include_router` ở file khác), Django `urlpatterns` (`include` nhiều tầng, class-based view, router Django REST Framework), decorator, ORM SQLAlchemy/SQLModel/Django/Flask-SQLAlchemy |
+| Cơ sở dữ liệu | SQL viết trong chuỗi (mọi hệ: PostgreSQL, MySQL, SQLite, SQL Server, Oracle...), Prisma, TypeORM/MikroORM, Sequelize, Mongoose (kể cả NestJS `@Schema`), Drizzle, Knex, Objection, MongoDB driver, Supabase, Firestore, DynamoDB; Python: Django ORM, SQLAlchemy/SQLModel, Peewee, Tortoise, PyMongo/Motor, Firestore, boto3 DynamoDB. Collection không có schema (MongoDB, Firestore, DynamoDB) được nhận theo nơi dùng |
 | Cấu hình serverless | `serverless.yml` (Serverless Framework) và `template.yaml` (AWS SAM): mỗi sự kiện HTTP, SQS, SNS, S3, lịch chạy... là một điểm vào nối tới hàm handler |
 | SQL | `CREATE TABLE`, câu SQL trong chuỗi (chỉ nối tới bảng đã biết) |
 | Prisma | `model`, `@@map` |

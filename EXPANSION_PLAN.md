@@ -20,7 +20,7 @@ Nguyên tắc giữ nguyên từ CODEMAP_PLAN.md:
   - Vercel `api/`, Netlify `netlify/functions/`;
   - Firebase Functions (`onRequest`, `onCall`, trigger Firestore/PubSub).
 
-## Đợt 9: các loại DB
+## Đợt 9: các loại DB (xong)
 
 Bảng và collection đều là nút `table`. Nguồn định nghĩa được ghi trong `doc`.
 

@@ -1,4 +1,5 @@
 import {
+  endLineOf,
   namedChildren,
   startLineOf,
   stringLiteralValue,
@@ -11,6 +12,7 @@ import { cleanJsComment } from './text.js';
 import { prepareTypeScriptSource } from './tsWorkarounds.js';
 import { fileRouteOf, HTTP_EXPORTS } from './fileRoutes.js';
 import { joinRoutePath } from './routePath.js';
+import { dbAccessOfCall, dynamoOfNew, optionString, pluralize, snakeCase, tableOfDeclarator } from './tsDb.js';
 import type { SyntaxNode } from './treeSitter.js';
 
 /**
@@ -325,6 +327,20 @@ function firebaseEntryName(call: SyntaxNode, exportName: string): string | undef
   return [kind, detail, (kind === 'FIRESTORE' || kind === 'RTDB' || kind === 'STORAGE' || kind === 'AUTH') ? op : undefined].filter(Boolean).join(' ');
 }
 
+/** Kiểu repository/model của ORM: `Repository<User>`, `Model<UserDocument>` -> `User`. */
+const REPO_TYPES = new Set(['Repository', 'MongoRepository', 'TreeRepository', 'EntityRepository', 'Model', 'ModelStatic', 'ModelCtor']);
+function repoEntityFromAnnotation(annotation: SyntaxNode | null): string | undefined {
+  if (!annotation) return undefined;
+  const t = annotation.type === 'type_annotation' ? annotation.namedChild(0) : annotation;
+  if (t?.type !== 'generic_type') return undefined;
+  const name = (t.childForFieldName('name') ?? t.namedChild(0))?.text;
+  if (!name || !REPO_TYPES.has(name)) return undefined;
+  const typeArgs = namedChildren(t).find((c) => c.type === 'type_arguments');
+  const first = typeArgs ? namedChildren(typeArgs)[0]?.text : undefined;
+  // NestJS Mongoose: Model<UserDocument> với `type UserDocument = User & Document`.
+  return first?.replace(/Document$/, '') || undefined;
+}
+
 /** Tên kiểu từ type_annotation: `: OrderService`, `: Repo<T>`, `: ns.Service`. Kiểu hợp/mảng: undefined. */
 function typeFromAnnotation(annotation: SyntaxNode | null): string | undefined {
   if (!annotation) return undefined;
@@ -431,6 +447,8 @@ class TsWalker {
   private readonly facts: FileFacts;
   private readonly fileScope = new Scope(undefined, true);
   private readonly handledRequires = new Set<number>();
+  /** Field có kiểu repository/model ORM: tên field -> entity (`userRepo` -> `User`). */
+  private readonly repoFields = new Map<string, string>();
 
   constructor(
     private readonly ctx: ExtractContext,
@@ -549,6 +567,8 @@ class TsWalker {
         return;
       case 'new_expression': {
         this.ref(fromId, node.childForFieldName('constructor'), 'new', scope);
+        const dynamo = dynamoOfNew(node);
+        if (dynamo) this.ctx.addDb(fromId, dynamo.access, dynamo.target, node);
         this.visit(node.childForFieldName('arguments'), fromId, scope);
         return;
       }
@@ -645,6 +665,8 @@ class TsWalker {
         else if (PRISMA_WRITES.has(op)) this.ctx.addDb(fromId, 'writes', { type: 'prisma', accessor }, r.at);
       }
     }
+    for (const hit of dbAccessOfCall(call, (field) => this.repoFields.get(field))) this.ctx.addDb(fromId, hit.access, hit.target, call);
+    this.sequelizeInit(call);
     // Phần bên trong callee (ví dụ a().b(): lời gọi a()).
     if (callee && callee.type === 'member_expression') this.visitMemberObject(callee, fromId, scope);
     else if (callee && callee.type !== 'identifier') this.visit(callee, fromId, scope);
@@ -892,6 +914,10 @@ class TsWalker {
       return;
     }
     const name = nameNode.text;
+    const tableDef = scope.parentId === this.ctx.fileNodeId ? tableOfDeclarator(name, value) : undefined;
+    if (tableDef) {
+      this.ctx.facts.tables.push({ name: tableDef.name, startLine: startLineOf(span), endLine: endLineOf(span), source: 'orm', binding: name, store: tableDef.store });
+    }
     if (value.type === 'call_expression' && this.firebaseEntry(name, value, span, scope)) return;
     if (value.type === 'class') {
       this.addClass(name, scope, span, value);
@@ -1019,6 +1045,7 @@ class TsWalker {
     const controller = classDecorators.find((c) => c.name === 'Controller');
     const isResolver = classDecorators.some((c) => c.name === 'Resolver');
     const controllerPrefix = controller ? (decoratorPath(controller.args[0]) ?? '') : undefined;
+    this.entityClass(classDecorators, name, id, anchor, cls);
 
     const body = cls.childForFieldName('body');
     if (!body) return;
@@ -1132,6 +1159,49 @@ class TsWalker {
     }
   }
 
+  /**
+   * Class ánh xạ tới bảng/collection: TypeORM/MikroORM `@Entity('x')` (mặc định snake_case tên class),
+   * NestJS Mongoose `@Schema({ collection })` (mặc định số nhiều), Objection/Sequelize `static tableName = 'x'`.
+   */
+  private entityClass(decorators: DecoratorCall[], name: string, classId: string, anchor: SyntaxNode, cls: SyntaxNode): void {
+    const startLine = startLineOf(anchor);
+    const endLine = endLineOf(cls);
+    const entity = decorators.find((d) => d.name === 'Entity' || d.name === 'ViewEntity');
+    if (entity) {
+      const arg = entity.args[0];
+      const tableName = stringLiteralValue(unwrap(arg ?? null)) ?? optionString(arg, 'name') ?? optionString(arg, 'tableName') ?? snakeCase(name);
+      this.ctx.facts.tables.push({ name: tableName, startLine, endLine, source: 'orm', classId, store: 'typeorm' });
+      return;
+    }
+    const schema = decorators.find((d) => d.name === 'Schema');
+    if (schema && this.ctx.facts.imports.some((i) => i.source === '@nestjs/mongoose')) {
+      this.ctx.facts.tables.push({ name: optionString(schema.args[0], 'collection') ?? pluralize(name), startLine, endLine, source: 'orm', classId, store: 'mongoose' });
+      return;
+    }
+    const body = cls.childForFieldName('body');
+    for (const member of body ? namedChildren(body) : []) {
+      if (member.type !== 'public_field_definition' && member.type !== 'field_definition') continue;
+      if (!/^\s*static\b/.test(member.text) || memberName(member.childForFieldName('name') ?? member.childForFieldName('property')) !== 'tableName') continue;
+      const value = stringLiteralValue(member.childForFieldName('value'));
+      if (value) this.ctx.facts.tables.push({ name: value, startLine, endLine, source: 'orm', classId, store: 'objection' });
+    }
+  }
+
+  /** Sequelize: `User.init({...}, { sequelize, tableName: 'users' })` với User là class trong file. */
+  private sequelizeInit(call: SyntaxNode): void {
+    const fn = call.childForFieldName('function');
+    if (fn?.type !== 'member_expression' || fn.childForFieldName('property')?.text !== 'init') return;
+    const cls = fn.childForFieldName('object');
+    if (cls?.type !== 'identifier' || !/^[A-Z]/.test(cls.text)) return;
+    const list = namedChildren(call.childForFieldName('arguments') ?? call).filter((a) => a.type !== 'comment');
+    const options = unwrap(list[1] ?? null);
+    if (options?.type !== 'object' || !options.text.includes('sequelize')) return;
+    const classNode = this.ctx.nodes.find((n) => n.kind === 'class' && n.qualifiedName === cls.text);
+    if (!classNode) return;
+    const tableName = optionString(options, 'tableName') ?? pluralize(optionString(options, 'modelName') ?? cls.text);
+    this.ctx.facts.tables.push({ name: tableName, startLine: classNode.startLine, endLine: classNode.endLine, source: 'orm', classId: classNode.id, store: 'sequelize' });
+  }
+
   /** Route NestJS: `@Controller('orders')` + `@Get(':id')` -> `GET /orders/:id`, xử lý bởi method đó. */
   private nestEntryPoints(
     decorators: SyntaxNode[],
@@ -1171,12 +1241,18 @@ class TsWalker {
         const name = memberName(member.childForFieldName('name') ?? member.childForFieldName('property'));
         if (!name) continue;
         fields.set(name, typeFromAnnotation(member.childForFieldName('type')) ?? typeFromValue(member.childForFieldName('value')));
+        const entity = repoEntityFromAnnotation(member.childForFieldName('type'));
+        if (entity) this.repoFields.set(name, entity);
       } else if (member.type === 'method_definition' && member.childForFieldName('name')?.text === 'constructor') {
         const params = member.childForFieldName('parameters');
         for (const p of params ? namedChildren(params) : []) {
           const hasModifier = namedChildren(p).some((c) => c.type === 'accessibility_modifier' || c.type === 'override_modifier') || /^\s*readonly\b/.test(p.text);
           const pattern = p.childForFieldName('pattern');
-          if (hasModifier && pattern?.type === 'identifier') fields.set(pattern.text, typeFromAnnotation(p.childForFieldName('type')));
+          if (hasModifier && pattern?.type === 'identifier') {
+            fields.set(pattern.text, typeFromAnnotation(p.childForFieldName('type')));
+            const entity = repoEntityFromAnnotation(p.childForFieldName('type'));
+            if (entity) this.repoFields.set(pattern.text, entity);
+          }
         }
       }
     }

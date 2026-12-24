@@ -477,6 +477,7 @@ class Resolver {
     const byName = new Map<string, CodeNode>();
     const byPrisma = new Map<string, CodeNode>();
     const byClass = new Map<string, CodeNode>();
+    const byBinding = new Map<string, CodeNode>();
     for (const { def, file } of defs) {
       const key = def.name.toLowerCase();
       let node = byName.get(key);
@@ -499,6 +500,7 @@ class Resolver {
         const accessor = def.prismaModel.charAt(0).toLowerCase() + def.prismaModel.slice(1);
         if (!byPrisma.has(accessor)) byPrisma.set(accessor, node);
       }
+      if (def.binding) byBinding.set(`${file}#${def.binding}`, node);
       if (def.classId) {
         byClass.set(def.classId, node);
         this.addEdge(def.classId, node.id, 'uses', 'certain', file, this.nodeById.get(def.classId)?.startLine ?? def.startLine);
@@ -511,14 +513,68 @@ class Resolver {
         const t = access.target;
         if (t.type === 'table') table = byName.get(t.name.toLowerCase());
         else if (t.type === 'prisma') table = byPrisma.get(t.accessor);
-        else {
+        else if (t.type === 'collection') {
+          // Collection không có định nghĩa: node đặt tại nơi dùng đầu tiên (theo thứ tự file).
+          const key = t.name.toLowerCase();
+          table = byName.get(key);
+          if (!table) {
+            table = {
+              id: `table:${t.name}`,
+              kind: 'table',
+              name: t.name,
+              qualifiedName: t.name,
+              file: u.path,
+              startLine: access.line,
+              endLine: access.line,
+              parentId: fileId(u.path),
+              isTest: false,
+              doc: `Collection/bảng ${t.store}, nhận theo nơi dùng (không có định nghĩa schema trong repo).`,
+            };
+            byName.set(key, table);
+          }
+        } else {
           const target = this.resolveRefTarget(u.path, access.from, t.ref);
           if (target?.kind === 'symbol' && target.node.kind === 'class') table = byClass.get(target.node.id);
+          else if (t.ref.head.type === 'name' && t.ref.path.length === 0) {
+            const binding = this.bindingOf(u.path, t.ref.head.name, 0);
+            if (binding) table = byBinding.get(`${binding.file}#${binding.name}`);
+          }
         }
         if (table) this.addEdge(access.from, table.id, access.access, 'certain', u.path, access.line);
       }
     }
     return [...byName.values()];
+  }
+
+  /**
+   * Biến cấp file mà một tên trỏ tới (qua import, export, re-export), không cần node:
+   * dùng cho model/bảng khai báo bằng biến (Drizzle `pgTable`, Mongoose `model`).
+   */
+  private bindingOf(file: string, name: string, depth: number): { file: string; name: string } | undefined {
+    if (depth > MAX_DEPTH) return undefined;
+    const unit = this.units.get(file);
+    if (!unit) return undefined;
+    if (unit.facts.tables.some((t) => t.binding === name)) return { file, name };
+    const imp = this.importsByLocal.get(file)?.get(name);
+    if (!imp || imp.imported === '*') return undefined;
+    const target = this.resolveModule(unit, imp.source);
+    return target ? this.exportBinding(target, imp.imported, depth + 1) : undefined;
+  }
+
+  private exportBinding(file: string, exported: string, depth: number): { file: string; name: string } | undefined {
+    if (depth > MAX_DEPTH) return undefined;
+    const unit = this.units.get(file);
+    if (!unit) return undefined;
+    const local = unit.facts.exports.find((e) => e.exported === exported)?.local ?? exported;
+    const direct = this.bindingOf(file, local, depth + 1);
+    if (direct) return direct;
+    for (const re of unit.facts.reExports) {
+      if (re.exported !== exported && re.exported !== '*') continue;
+      const target = this.resolveModule(unit, re.source);
+      const hit = target ? this.exportBinding(target, re.imported === '*' ? exported : re.imported, depth + 1) : undefined;
+      if (hit) return hit;
+    }
+    return undefined;
   }
 
   private addEdge(from: string, to: string, kind: EdgeKind, confidence: Confidence, file: string, line: number): void {

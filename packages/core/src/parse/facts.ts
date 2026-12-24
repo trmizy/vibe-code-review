@@ -85,6 +85,10 @@ export interface TableDefFact {
   classId?: string;
   /** Tên model Prisma (client dùng `prisma.<lowerCamel>`). */
   prismaModel?: string;
+  /** Biến cấp file giữ model/bảng (Drizzle `pgTable`, Mongoose `model`, Sequelize `define`): nơi khác import biến này. */
+  binding?: string;
+  /** Loại kho: mongoose, typeorm, drizzle, firestore... (hiển thị trong mô tả). */
+  store?: string;
   /** Nguồn định nghĩa, dùng để chọn khi trùng. */
   source: 'prisma' | 'orm' | 'sql';
 }
@@ -92,7 +96,9 @@ export interface TableDefFact {
 export type DbTarget =
   | { type: 'table'; name: string }
   | { type: 'prisma'; accessor: string }
-  | { type: 'model'; ref: Ref };
+  | { type: 'model'; ref: Ref }
+  /** Collection/bảng nhận theo nơi dùng (MongoDB, Firestore, DynamoDB, Knex, Supabase): tạo node nếu chưa có định nghĩa. */
+  | { type: 'collection'; name: string; store: string };
 
 export interface DbAccessFact {
   from: string;
