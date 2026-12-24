@@ -9,7 +9,7 @@ import { extract, type ExtractOptions } from './extract.js';
 import { gitInfo } from './git.js';
 import { impactReport, STATIC_LIMITS_NOTE, type ImpactEntry } from './analysis.js';
 import { analyzeChanges } from './changes.js';
-import { arg, positional } from './cliArgs.js';
+import { arg, positional, restoreMsysPath } from './cliArgs.js';
 
 declare const __dirname: string | undefined;
 
@@ -144,7 +144,8 @@ async function inspect(args: string[]): Promise<void> {
 }
 
 async function search(args: string[]): Promise<void> {
-  const [target, ...words] = positional(args);
+  const [target, ...rawWords] = positional(args);
+  const words = rawWords.map(restoreMsysPath);
   if (!target || words.length === 0) usage();
   const root = resolve(target);
   const filter = (arg(args, '--filter') ?? 'all') as SearchFilter;
@@ -224,7 +225,8 @@ function impactJson(report: ReturnType<typeof impactReport>) {
 }
 
 async function impactCommand(args: string[]): Promise<void> {
-  const [target, ...words] = positional(args);
+  const [target, ...rawWords] = positional(args);
+  const words = rawWords.map(restoreMsysPath);
   if (!target || words.length === 0) usage();
   const index = await load(resolve(target));
   const graph = new CodeGraph(index.nodes, index.edges);
@@ -284,7 +286,8 @@ async function changesCommand(args: string[]): Promise<void> {
 }
 
 async function extractCommand(args: string[]): Promise<void> {
-  const [target, ...words] = positional(args);
+  const [target, ...rawWords] = positional(args);
+  const words = rawWords.map(restoreMsysPath);
   if (!target || words.length === 0) usage();
   const root = resolve(target);
   const index = await load(root);

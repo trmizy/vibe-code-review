@@ -21,3 +21,12 @@ export function positional(args: string[]): string[] {
   }
   return out;
 }
+
+/**
+ * Git Bash/MSYS trên Windows tự đổi tham số bắt đầu bằng `/` thành đường dẫn Windows
+ * (`/sessions/:id` -> `C:/Program Files/Git/sessions/:id`). Từ khóa tìm kiếm không phải đường dẫn file: trả lại dạng gốc.
+ */
+export function restoreMsysPath(word: string): string {
+  const m = /^[A-Za-z]:\/(?:[^/]+\/)*?(?:Git|msys64|msys32|cygwin64|cygwin)\/((?:[^/]+\/)*[^/]*)$/i.exec(word);
+  return m ? `/${m[1] ?? ''}` : word;
+}

@@ -86,8 +86,9 @@ CodeMap tự bỏ qua thư mục và file theo `.gitignore`, `node_modules`, mô
 - Nối microservice chỉ dùng đường dẫn và tên kênh viết literal. URL ghép từ biến lúc chạy, hoặc khớp với hơn 3 route, thì bỏ qua. Consumer Kafka viết bằng code (kafkajs `consumer.subscribe`) chưa thành điểm vào.
 - Go, Java, C#, PHP, Ruby, Rust, C/C++: không theo dependency injection theo cấu hình, reflection, macro hay code sinh ra (Lombok, source generator, `method_missing`, macro Rust/C++). File C/C++ dùng macro dày đặc có thể bị lỗi cú pháp một phần; CodeMap vẫn đọc phần còn lại và báo lỗi. Method C++ định nghĩa ở file `.cpp` gọi qua field khai báo ở header chỉ được nối **suy đoán**.
 - Kotlin, Dart: grammar cũ hơn ngôn ngữ một chút. Cú pháp Dart rất mới (phần tử `?x` trong collection, Dart 3.8) có thể gây lỗi cú pháp cục bộ. Swift chưa hỗ trợ (xem BACKLOG).
+- Monorepo: bảng trùng tên khai báo ở nhiều service được tách thành nhiều node, tên hiện kèm service (`gym/audit_logs`). Lời gọi HTTP khớp nhiều route thì ưu tiên route viết cố định (`/sessions/no-show-reports` thắng `/sessions/:id`).
 - AWS CDK và Terraform chưa được đọc: handler khai báo ở đó không hiện thành điểm vào.
-- Liên kết **suy đoán** (nét đứt) được tạo khi chỉ có đúng một hàm trùng tên trong cùng ngôn ngữ, hoặc khi lời gọi HTTP/queue khớp route theo đường dẫn hay tên kênh. Hãy kiểm tra lại các liên kết này trước khi tin.
+- Liên kết **suy đoán** (nét đứt) được tạo khi chỉ có đúng một hàm trùng tên trong cùng ngôn ngữ và cùng service (thư mục có `package.json`, `go.mod`, `pom.xml`, `pyproject.toml`...), hoặc khi lời gọi HTTP/queue khớp route theo đường dẫn hay tên kênh. Hãy kiểm tra lại các liên kết này trước khi tin.
 - Số token chỉ là ước lượng (số ký tự chia 4), không phải số thật của model nào.
 - Cảnh báo khóa bí mật dựa trên mẫu chuỗi thường gặp. Nó không bắt được mọi loại khóa.
 - Trong workspace chưa được tin cậy (Restricted Mode), "Vừa sửa" bị tắt vì cần chạy git. Các tính năng khác vẫn dùng được.

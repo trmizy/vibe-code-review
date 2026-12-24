@@ -1,3 +1,4 @@
+import { posix } from 'node:path';
 import { fileId, type CodeEdge, type CodeNode, type Confidence, type EdgeKind } from '../model.js';
 import type { FileFacts, ImportFact, Ref, RefFact, TableDefFact } from '../parse/facts.js';
 import { PyModuleResolver, TsModuleResolver, type TsPathConfig } from './modules.js';
@@ -26,6 +27,8 @@ export interface ResolveOptions {
   tsConfigFor?: (file: string) => TsPathConfig | undefined;
   /** File đánh dấu gốc Python (pyproject.toml, setup.py, ...), đường dẫn tương đối. */
   pyRootMarkers?: readonly string[];
+  /** Thư mục gốc từng service/package (`''` = gốc repo): đoán theo tên chỉ trong cùng service. */
+  serviceRoots?: readonly string[];
 }
 
 export interface ResolveResult {
@@ -58,6 +61,10 @@ export const COMMON_NAMES = new Set([
   'setUp', 'tearDown', 'setState', 'forceUpdate', 'createElement', 'useState', 'useEffect', 'invoke', 'wrap',
   'unwrap', 'post', 'put', 'patch', 'head', 'options', 'store', 'fill', 'pick', 'omit', 'tap', 'sum', 'min', 'max',
   'item', 'node', 'key', 'id', 'name', 'type', 'path', 'url', 'scalar', 'cursor', 'session',
+  'finish', 'release', 'listen', 'expect', 'acquire', 'retry', 'track', 'record', 'publish', 'consume', 'ack', 'nack',
+  // Prisma client / ORM: method sinh tự động, trùng tên ở mọi model.
+  'findMany', 'findUnique', 'findUniqueOrThrow', 'findFirst', 'findFirstOrThrow', 'createMany', 'createManyAndReturn',
+  'updateMany', 'deleteMany', 'upsert', 'aggregate', 'groupBy', '$transaction', 'transaction',
 ]);
 
 type Target =
@@ -102,6 +109,38 @@ export function resolveRepo(units: readonly FileUnit[], options: ResolveOptions 
   return { ...result, units: mounted.units, renamed: mounted.renamed };
 }
 
+/** Bảng theo tên rồi theo service: tra từ một file thì ưu tiên service của file, nếu cả repo chỉ có một thì dùng nó. */
+class ServiceMap {
+  private readonly map = new Map<string, Map<string, CodeNode>>();
+  private readonly order: CodeNode[] = [];
+
+  constructor(private readonly serviceOf: (file: string) => string) {}
+
+  own(key: string, file: string): CodeNode | undefined {
+    return this.map.get(key)?.get(this.serviceOf(file));
+  }
+
+  get(key: string, file: string): CodeNode | undefined {
+    const m = this.map.get(key);
+    if (!m) return undefined;
+    const own = m.get(this.serviceOf(file));
+    if (own) return own;
+    // Nhiều service cùng có bảng này mà file gọi không thuộc service nào trong số đó: không đoán.
+    return m.size === 1 ? m.values().next().value : undefined;
+  }
+
+  set(key: string, file: string, node: CodeNode): void {
+    const m = this.map.get(key) ?? new Map<string, CodeNode>();
+    m.set(this.serviceOf(file), node);
+    this.map.set(key, m);
+    if (!this.order.includes(node)) this.order.push(node);
+  }
+
+  all(): CodeNode[] {
+    return this.order;
+  }
+}
+
 class Resolver {
   private readonly units = new Map<string, FileUnit>();
   private readonly symbols = new Map<string, Map<string, CodeNode>>();
@@ -120,7 +159,20 @@ class Resolver {
   private readonly edges = new Map<string, CodeEdge>();
   private readonly pkg: PackageIndex;
 
+  /** Gốc service dài nhất trước: file thuộc service có gốc là tiền tố dài nhất của đường dẫn. */
+  private readonly serviceRoots: string[];
+  private readonly serviceCache = new Map<string, string>();
+
+  private serviceOf(file: string): string {
+    const cached = this.serviceCache.get(file);
+    if (cached !== undefined) return cached;
+    const root = this.serviceRoots.find((r) => r === '' || file.startsWith(`${r}/`)) ?? '';
+    this.serviceCache.set(file, root);
+    return root;
+  }
+
   constructor(units: readonly FileUnit[], options: ResolveOptions) {
+    this.serviceRoots = [...(options.serviceRoots ?? [])].sort((a, b) => b.length - a.length);
     const files = new Set<string>();
     const pyFiles: string[] = [];
     for (const u of units) {
@@ -511,7 +563,9 @@ class Resolver {
     if (!name || name.length < 3 || COMMON_NAMES.has(name) || COMMON_NAMES.has(camel) || name.startsWith('__')) return undefined;
     const index = ref.path.length > 0 ? this.methodsByName : this.functionsByName;
     // Code chạy thật không gọi vào code test: bỏ ứng viên trong file test khi nơi gọi không phải test.
-    const candidates = index.get(unit.language)?.get(name)?.filter((n) => fromTest || !n.isTest);
+    // Monorepo: không đoán sang service khác (trùng tên `finish`, `createMany` giữa các service là chuyện thường).
+    const service = this.serviceOf(unit.path);
+    const candidates = index.get(unit.language)?.get(name)?.filter((n) => (fromTest || !n.isTest) && this.serviceOf(n.file) === service);
     if (!candidates || candidates.length !== 1) return undefined;
     // Lời gọi trần chưa khai báo: chỉ đoán khi tên không bị trùng với method ở đâu đó.
     if (ref.path.length === 0 && (this.methodsByName.get(unit.language)?.get(name)?.length ?? 0) > 0) return undefined;
@@ -591,19 +645,31 @@ class Resolver {
     for (const u of this.units.values()) for (const def of u.facts.tables) defs.push({ def, file: u.path });
     defs.sort((a, b) => priority[a.def.source] - priority[b.def.source] || (a.file < b.file ? -1 : a.file > b.file ? 1 : 0));
 
-    const byName = new Map<string, CodeNode>();
-    const byPrisma = new Map<string, CodeNode>();
+    // Bảng trùng tên ở nhiều service (mỗi service một DB) là các bảng khác nhau: lưu theo tên rồi theo service.
+    const definedIn = new Map<string, Set<string>>();
+    for (const { def, file } of defs) {
+      const k = def.name.toLowerCase();
+      const set = definedIn.get(k) ?? new Set<string>();
+      set.add(this.serviceOf(file));
+      definedIn.set(k, set);
+    }
+    const tables = new ServiceMap(this.serviceOf.bind(this));
+    const prismaAccessors = new ServiceMap(this.serviceOf.bind(this));
+    const tableIdentity = (name: string, file: string): { id: string; qualifiedName: string } => {
+      const service = this.serviceOf(file);
+      if ((definedIn.get(name.toLowerCase())?.size ?? 0) <= 1) return { id: `table:${name}`, qualifiedName: name };
+      return { id: `table:${name}@${service || '.'}`, qualifiedName: `${posix.basename(service) || '.'}/${name}` };
+    };
     const byClass = new Map<string, CodeNode>();
     const byBinding = new Map<string, CodeNode>();
     for (const { def, file } of defs) {
       const key = def.name.toLowerCase();
-      let node = byName.get(key);
+      let node = tables.own(key, file);
       if (!node) {
         node = {
-          id: `table:${def.name}`,
+          ...tableIdentity(def.name, file),
           kind: 'table',
           name: def.name,
-          qualifiedName: def.name,
           file,
           startLine: def.startLine,
           endLine: def.endLine,
@@ -611,11 +677,11 @@ class Resolver {
           isTest: false,
           ...(def.doc ? { doc: def.doc } : {}),
         };
-        byName.set(key, node);
+        tables.set(key, file, node);
       }
       if (def.prismaModel) {
         const accessor = def.prismaModel.charAt(0).toLowerCase() + def.prismaModel.slice(1);
-        if (!byPrisma.has(accessor)) byPrisma.set(accessor, node);
+        if (!prismaAccessors.own(accessor, file)) prismaAccessors.set(accessor, file, node);
       }
       if (def.binding) byBinding.set(`${file}#${def.binding}`, node);
       if (def.classId) {
@@ -640,13 +706,12 @@ class Resolver {
       if (own || !alias.table) return own;
       // Model không khai báo bảng: bảng mặc định theo alias (EF Core: tên DbSet), tạo node tại chỗ khai báo alias.
       const key = alias.table.toLowerCase();
-      let node = byName.get(key);
+      let node = tables.get(key, alias.file);
       if (!node) {
         node = {
-          id: `table:${alias.table}`,
+          ...tableIdentity(alias.table, alias.file),
           kind: 'table',
           name: alias.table,
-          qualifiedName: alias.table,
           file: alias.file,
           startLine: alias.line,
           endLine: alias.line,
@@ -654,7 +719,7 @@ class Resolver {
           isTest: false,
           doc: 'Bảng mặc định theo DbSet (EF Core).',
         };
-        byName.set(key, node);
+        tables.set(key, alias.file, node);
         if (entity?.kind === 'symbol') this.addEdge(entity.node.id, node.id, 'uses', 'certain', alias.file, alias.line);
       }
       return node;
@@ -664,18 +729,17 @@ class Resolver {
       for (const access of u.facts.db) {
         let table: CodeNode | undefined;
         const t = access.target;
-        if (t.type === 'table') table = byName.get(t.name.toLowerCase());
-        else if (t.type === 'prisma') table = byPrisma.get(t.accessor);
+        if (t.type === 'table') table = tables.get(t.name.toLowerCase(), u.path);
+        else if (t.type === 'prisma') table = prismaAccessors.get(t.accessor, u.path);
         else if (t.type === 'collection') {
           // Collection không có định nghĩa: node đặt tại nơi dùng đầu tiên (theo thứ tự file).
           const key = t.name.toLowerCase();
-          table = byName.get(key);
+          table = tables.get(key, u.path);
           if (!table) {
             table = {
-              id: `table:${t.name}`,
+              ...tableIdentity(t.name, u.path),
               kind: 'table',
               name: t.name,
-              qualifiedName: t.name,
               file: u.path,
               startLine: access.line,
               endLine: access.line,
@@ -683,7 +747,7 @@ class Resolver {
               isTest: false,
               doc: `Collection/bảng ${t.store}, nhận theo nơi dùng (không có định nghĩa schema trong repo).`,
             };
-            byName.set(key, table);
+            tables.set(key, u.path, table);
           }
         } else {
           const target = this.resolveRefTarget(u.path, access.from, t.ref);
@@ -696,7 +760,7 @@ class Resolver {
         if (table) this.addEdge(access.from, table.id, access.access, 'certain', u.path, access.line);
       }
     }
-    return [...byName.values()];
+    return tables.all();
   }
 
   /**

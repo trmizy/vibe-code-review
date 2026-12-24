@@ -235,3 +235,70 @@ describe('Python', () => {
     expect(linksToRoutes(index)).toEqual(['enqueue -calls/inferred-> QUEUE jobs', 'publish -calls/inferred-> KAFKA orders']);
   });
 });
+
+describe('monorepo nhiều service (lỗi thấy khi chạy trên repo thật)', () => {
+  it('đoán theo tên không nối sang service khác; route viết cố định thắng route có tham số', async () => {
+    const index = await repo({
+      'services/fitness/package.json': '{"name":"fitness"}',
+      'services/fitness/src/importer.ts': [
+        'export function startImportBatch(h: any) {',
+        '  h.finalizeImport("COMPLETED");',
+        '  h.tally();',
+        '}',
+      ].join('\n'),
+      'services/gym/package.json': '{"name":"gym"}',
+      'services/gym/src/store.ts': [
+        'export const store = {',
+        '  finalizeImport(status: string) {},',
+        '};',
+        'export class Counter { tally() {} }',
+      ].join('\n'),
+      'services/gym/src/use.ts': 'export function local(c: any) { c.tally(); }',
+      'services/session/package.json': '{"name":"session"}',
+      'services/session/src/session.routes.ts': [
+        "import { Router } from 'express';",
+        'const router = Router();',
+        "router.get('/sessions/no-show-reports', listNoShow);",
+        "router.get('/sessions/:id', getSession);",
+        'function listNoShow() {}',
+        'function getSession() {}',
+        'export default router;',
+      ].join('\n'),
+      'apps/web/package.json': '{"name":"web"}',
+      'apps/web/src/sessionService.ts': [
+        "export async function listNoShowReports() { return fetch('/sessions/no-show-reports'); }",
+        "export async function getOne(id: string) { return fetch(`/sessions/${id}`); }",
+      ].join('\n'),
+    });
+    const byId = new Map(index.nodes.map((n) => [n.id, n]));
+    const inferredCalls = index.edges
+      .filter((e) => e.confidence === 'inferred' && byId.get(e.to)?.kind !== 'route')
+      .map((e) => `${byId.get(e.from)?.file} -> ${byId.get(e.to)?.qualifiedName}`)
+      .sort();
+    // `tally` trong service gym vẫn được đoán; từ service fitness thì không đoán sang gym.
+    expect(inferredCalls).toEqual(['services/gym/src/use.ts -> Counter.tally']);
+    expect(linksToRoutes(index)).toEqual([
+      'getOne -calls/inferred-> GET /sessions/:id',
+      'listNoShowReports -calls/inferred-> GET /sessions/no-show-reports',
+    ]);
+  });
+
+  it('bảng trùng tên ở hai service là hai bảng; truy cập nối vào bảng cùng service', async () => {
+    const schema = (model: string) => `model ${model} {\n  id Int @id\n  @@map("audit_logs")\n}\n`;
+    const index = await repo({
+      'services/ai/package.json': '{"name":"ai"}',
+      'services/ai/prisma/schema.prisma': schema('AuditLog'),
+      'services/ai/src/audit.ts': "import { prisma } from './db';\nexport function writeAi() { return prisma.auditLog.create({ data: {} }); }",
+      'services/ai/src/db.ts': 'export const prisma: any = {};',
+      'services/gym/package.json': '{"name":"gym"}',
+      'services/gym/prisma/schema.prisma': schema('AuditLog'),
+      'services/gym/src/audit.ts': "import { prisma } from './db';\nexport function readGym() { return prisma.auditLog.findMany(); }",
+      'services/gym/src/db.ts': 'export const prisma: any = {};',
+    });
+    const tables = index.nodes.filter((n) => n.kind === 'table').map((n) => `${n.id} ${n.qualifiedName}`).sort();
+    expect(tables).toEqual(['table:audit_logs@services/ai ai/audit_logs', 'table:audit_logs@services/gym gym/audit_logs']);
+    const byId = new Map(index.nodes.map((n) => [n.id, n]));
+    const db = index.edges.filter((e) => e.kind === 'reads' || e.kind === 'writes').map((e) => `${byId.get(e.from)?.qualifiedName} -${e.kind}-> ${e.to}`).sort();
+    expect(db).toEqual(['readGym -reads-> table:audit_logs@services/gym', 'writeAi -writes-> table:audit_logs@services/ai']);
+  });
+});

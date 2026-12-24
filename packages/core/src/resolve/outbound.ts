@@ -30,6 +30,31 @@ function httpRoute(node: CodeNode): [string, string[]] | undefined {
   return m?.[1] && m[2] !== undefined ? [m[1], pathSegments(m[2])] : undefined;
 }
 
+/** Độ khớp từ cuối đường dẫn: chữ trùng chữ 2 điểm, tham số gặp tham số 1 điểm, chữ gặp tham số 0 điểm. */
+function literalScore(route: string[], call: string[]): number {
+  let score = 0;
+  for (let i = 1; i <= call.length; i++) {
+    const r = route[route.length - i] ?? '';
+    const c = call[call.length - i] ?? '';
+    if (isParam(r) && isParam(c)) score += 1;
+    else if (!isParam(r) && !isParam(c) && r.toLowerCase() === c.toLowerCase()) score += 2;
+  }
+  return score;
+}
+
+function mostSpecific<T extends readonly [CodeNode, [string, string[]]]>(candidates: readonly T[], call: string[]): T[] {
+  let best = -1;
+  let out: T[] = [];
+  for (const c of candidates) {
+    const s = literalScore(c[1][1], call);
+    if (s > best) {
+      best = s;
+      out = [c];
+    } else if (s === best) out.push(c);
+  }
+  return out;
+}
+
 /** Nhiều hơn số này route khớp: quá mơ hồ, không nối. */
 const MAX_CANDIDATES = 3;
 
@@ -58,8 +83,10 @@ export function matchOutbound(facts: readonly OutboundFact[], routes: readonly C
         exact.length > 0 || !fact.http.prefixUnknown
           ? exact
           : http.filter(([, [m, rs]]) => (m === method || m === 'ANY' || m === 'ALL') && rs.length > segs.length && segmentsMatch(rs.slice(rs.length - segs.length), segs));
-      if (candidates.length === 0 || candidates.length > MAX_CANDIDATES) continue;
-      for (const [route] of candidates) out.push([fact, route]);
+      // Route cụ thể nhất thắng: `/sessions/no-show-reports` khớp đúng chữ thì không nối sang `/sessions/:id`.
+      const best = mostSpecific(candidates, segs);
+      if (best.length === 0 || best.length > MAX_CANDIDATES) continue;
+      for (const [route] of best) out.push([fact, route]);
     } else if (fact.message) {
       for (const kind of fact.message.kinds) {
         for (const route of byChannel.get(`${kind} ${fact.message.channel}`.toLowerCase()) ?? []) out.push([fact, route]);

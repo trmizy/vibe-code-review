@@ -26,6 +26,11 @@ export const DEFAULT_ADAPTERS: readonly LanguageAdapter[] = [typescriptAdapter, 
 
 const TS_CONFIG_NAMES = ['tsconfig.json', 'jsconfig.json'];
 const PY_ROOT_MARKERS = ['pyproject.toml', 'setup.py', 'setup.cfg', 'manage.py', 'requirements.txt', 'Pipfile'];
+/** File manifest đánh dấu gốc một service/package: đoán theo tên không vượt qua ranh giới này (monorepo). */
+const SERVICE_MARKERS = [
+  'package.json', 'go.mod', 'pom.xml', 'build.gradle', 'build.gradle.kts', 'Cargo.toml', 'composer.json', 'Gemfile',
+  'pubspec.yaml', 'Package.swift', 'pyproject.toml', 'setup.py', 'requirements.txt',
+];
 
 export interface ParseProblem {
   file: string;
@@ -72,6 +77,16 @@ export interface RepoState {
   skipped: SkippedEntry[];
   tsConfigs: Map<string, TsPathConfig>;
   pyRootMarkers: string[];
+  /** Thư mục gốc của từng service/package (có file manifest), `''` là gốc repo. */
+  serviceRoots: string[];
+}
+
+function serviceRootsOf(markers: readonly string[]): string[] {
+  const dirs = markers.filter((m) => SERVICE_MARKERS.includes(posix.basename(m))).map((m) => {
+    const d = posix.dirname(m);
+    return d === '.' ? '' : d;
+  });
+  return [...new Set(dirs)];
 }
 
 function countLines(text: string): number {
@@ -168,7 +183,7 @@ export class Indexer {
     const prev = options.previous;
     const scan = await scanRepo(root, {
       extensions: this.extensions,
-      markerNames: new Set([...TS_CONFIG_NAMES, ...PY_ROOT_MARKERS]),
+      markerNames: new Set([...TS_CONFIG_NAMES, ...PY_ROOT_MARKERS, ...SERVICE_MARKERS]),
       ...(options.maxFileSize !== undefined ? { maxFileSize: options.maxFileSize } : {}),
       ...(prev
         ? {
@@ -194,6 +209,7 @@ export class Indexer {
       skipped: scan.skipped,
       tsConfigs,
       pyRootMarkers: scan.markers.filter((m) => PY_ROOT_MARKERS.includes(posix.basename(m))),
+      serviceRoots: serviceRootsOf(scan.markers),
     };
   }
 
@@ -267,7 +283,7 @@ export function buildIndex(state: RepoState): Omit<RepoIndex, 'durationMs'> {
     for (const v of visited) configCache.set(v, undefined);
     return undefined;
   };
-  const resolved = resolveRepo(units, { tsConfigFor, pyRootMarkers: state.pyRootMarkers });
+  const resolved = resolveRepo(units, { tsConfigFor, pyRootMarkers: state.pyRootMarkers, serviceRoots: state.serviceRoots });
   for (const u of resolved.units) nodes.push(...u.nodes);
   // Cạnh adapter tạo sẵn (ví dụ handles của route Python) đổi theo id route đã ghép tiền tố.
   const renamed = resolved.renamed;
@@ -367,7 +383,7 @@ async function readCompilerOptions(root: string, path: string, depth: number): P
   return result;
 }
 
-const STATE_VERSION = 2;
+const STATE_VERSION = 3;
 
 /** Ghi trạng thái ra JSON để cache (trong storage của extension, không ghi vào repo). */
 export function serializeState(state: RepoState, toolVersion: string): string {
@@ -380,6 +396,7 @@ export function serializeState(state: RepoState, toolVersion: string): string {
     skipped: state.skipped,
     tsConfigs: [...state.tsConfigs.entries()],
     pyRootMarkers: state.pyRootMarkers,
+    serviceRoots: state.serviceRoots,
   });
 }
 
@@ -395,6 +412,7 @@ export function deserializeState(text: string, toolVersion: string): RepoState |
       skipped: SkippedEntry[];
       tsConfigs: [string, TsPathConfig][];
       pyRootMarkers: string[];
+      serviceRoots?: string[];
     };
     if (raw.v !== STATE_VERSION || raw.tool !== toolVersion) return undefined;
     return {
@@ -404,6 +422,7 @@ export function deserializeState(text: string, toolVersion: string): RepoState |
       skipped: raw.skipped,
       tsConfigs: new Map(raw.tsConfigs),
       pyRootMarkers: raw.pyRootMarkers,
+      serviceRoots: raw.serviceRoots ?? [],
     };
   } catch {
     return undefined;
