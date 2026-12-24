@@ -95,3 +95,46 @@ button.link:hover { background: var(--vscode-list-hoverBackground); }
 .dot-route { background: #f59e0b; border-color: #f59e0b; }
 .dot-table { background: #3b82f6; border-color: #3b82f6; }
 .dot-file, .dot-folder { background: transparent; }
+
+/* Ô tìm kiếm nổi trên bản đồ */
+.search {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  width: min(460px, calc(100% - 20px));
+  z-index: 2;
+  background: var(--vscode-editorWidget-background, var(--vscode-editor-background));
+  border: 1px solid var(--vscode-editorWidget-border, var(--vscode-panel-border, transparent));
+  border-radius: 4px;
+  box-shadow: 0 2px 8px var(--vscode-widget-shadow, rgba(0, 0, 0, 0.3));
+}
+.search-input {
+  width: 100%;
+  font: inherit;
+  padding: 6px 8px;
+  color: var(--vscode-input-foreground);
+  background: var(--vscode-input-background);
+  border: 1px solid var(--vscode-input-border, transparent);
+  border-radius: 4px 4px 0 0;
+  outline: none;
+}
+.search-input:focus { border-color: var(--vscode-focusBorder); }
+.search-filters, .search-summary, .search-results { display: none; }
+.search.open .search-filters { display: flex; flex-wrap: wrap; gap: 4px; padding: 6px 8px 0; }
+.search.open .search-summary { display: block; padding: 4px 8px; font-size: 0.85em; }
+.search.open .search-results { display: block; }
+.chip { font-size: 0.85em; padding: 1px 8px; border-radius: 10px; }
+.chip[aria-pressed='true'] { color: var(--vscode-button-foreground); background: var(--vscode-button-background); }
+.search-results { list-style: none; margin: 0; padding: 0 0 4px; max-height: 50vh; overflow-y: auto; }
+.search-item { display: flex; align-items: flex-start; gap: 8px; padding: 4px 8px; cursor: pointer; }
+.search-item .dot { margin-top: 4px; }
+.search-item:hover { background: var(--vscode-list-hoverBackground); }
+.search-item[aria-selected='true'] {
+  background: var(--vscode-list-activeSelectionBackground);
+  color: var(--vscode-list-activeSelectionForeground);
+}
+.search-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.search-name { font-family: var(--vscode-editor-font-family); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.search-handler { font-size: 0.85em; opacity: 0.85; font-family: var(--vscode-editor-font-family); }
+.search-where { font-size: 0.8em; opacity: 0.7; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.search-meta { font-size: 0.8em; opacity: 0.75; white-space: nowrap; }

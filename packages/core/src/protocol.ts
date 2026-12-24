@@ -13,11 +13,15 @@ export interface GraphStats {
 
 /** Extension -> webview. */
 export type ToWebviewMessage =
-  | { type: 'init'; workspaceName: string | null }
+  /** `dictionary`: mục từ điển riêng của người dùng (setting codemap.dictionary). */
+  | { type: 'init'; workspaceName: string | null; dictionary?: Record<string, string[]> }
   | { type: 'status'; state: 'scanning' | 'ready' | 'error'; text: string }
-  | { type: 'graph'; nodes: CodeNode[]; edges: CodeEdge[]; stats: GraphStats }
+  /** `terms`: từ khóa trong thân mỗi symbol để tìm theo nội dung code. */
+  | { type: 'graph'; nodes: CodeNode[]; edges: CodeEdge[]; stats: GraphStats; terms?: Record<string, string> }
   /** Chọn và bay tới một node (lệnh "Hiện trên bản đồ"). */
-  | { type: 'reveal'; id: string };
+  | { type: 'reveal'; id: string }
+  /** Đưa con trỏ vào ô tìm kiếm (lệnh "CodeMap: Tìm"). */
+  | { type: 'focusSearch' };
 
 /** Webview -> extension. */
 export type ToExtensionMessage =
@@ -50,15 +54,29 @@ export function isToWebviewMessage(value: unknown): value is ToWebviewMessage {
   switch (value['type']) {
     case 'init': {
       const name = value['workspaceName'];
-      return name === null || typeof name === 'string';
+      if (name !== null && typeof name !== 'string') return false;
+      return value['dictionary'] === undefined || isDictionary(value['dictionary']);
     }
     case 'status':
       return ['scanning', 'ready', 'error'].includes(value['state'] as string) && typeof value['text'] === 'string';
     case 'graph':
-      return Array.isArray(value['nodes']) && Array.isArray(value['edges']) && isObject(value['stats']);
+      return (
+        Array.isArray(value['nodes']) &&
+        Array.isArray(value['edges']) &&
+        isObject(value['stats']) &&
+        (value['terms'] === undefined || (isObject(value['terms']) && !Array.isArray(value['terms'])))
+      );
     case 'reveal':
       return typeof value['id'] === 'string';
+    case 'focusSearch':
+      return true;
     default:
       return false;
   }
+}
+
+/** Từ điển: object, mỗi khóa là mảng chuỗi. */
+export function isDictionary(value: unknown): value is Record<string, string[]> {
+  if (!isObject(value) || Array.isArray(value)) return false;
+  return Object.values(value).every((v) => Array.isArray(v) && v.every((x) => typeof x === 'string'));
 }

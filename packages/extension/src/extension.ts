@@ -10,6 +10,9 @@ export function activate(context: vscode.ExtensionContext): void {
     vscode.commands.registerCommand('codemap.openMap', () => {
       MapPanel.show(context.extensionUri, index);
     }),
+    vscode.commands.registerCommand('codemap.search', () => {
+      MapPanel.show(context.extensionUri, index).focusSearch();
+    }),
     vscode.commands.registerCommand('codemap.revealInMap', async (uri?: vscode.Uri) => {
       const editor = vscode.window.activeTextEditor;
       const target = uri ?? editor?.document.uri;

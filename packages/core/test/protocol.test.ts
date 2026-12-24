@@ -26,6 +26,16 @@ describe('isToWebviewMessage', () => {
     expect(isToWebviewMessage({ type: 'graph', nodes: [], edges: [], stats: { files: 0, skipped: 0, problems: 0, durationMs: 1 } })).toBe(true);
     expect(isToWebviewMessage({ type: 'status', state: 'scanning', text: 'Đang quét' })).toBe(true);
     expect(isToWebviewMessage({ type: 'reveal', id: 'x' })).toBe(true);
+    expect(isToWebviewMessage({ type: 'focusSearch' })).toBe(true);
+    expect(isToWebviewMessage({ type: 'graph', nodes: [], edges: [], stats: { files: 0, skipped: 0, problems: 0, durationMs: 1 }, terms: { a: 'x y' } })).toBe(true);
+    expect(isToWebviewMessage({ type: 'init', workspaceName: 'a', dictionary: { 'giỏ hàng': ['cart'] } })).toBe(true);
+  });
+
+  it('từ chối từ điển và terms sai kiểu', () => {
+    expect(isToWebviewMessage({ type: 'init', workspaceName: 'a', dictionary: { x: 'cart' } })).toBe(false);
+    expect(isToWebviewMessage({ type: 'init', workspaceName: 'a', dictionary: [] })).toBe(false);
+    expect(isToWebviewMessage({ type: 'init', workspaceName: 'a', dictionary: { x: [1] } })).toBe(false);
+    expect(isToWebviewMessage({ type: 'graph', nodes: [], edges: [], stats: {}, terms: [] })).toBe(false);
   });
 
   it('từ chối message sai kiểu', () => {

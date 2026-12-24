@@ -1,5 +1,6 @@
 import {
   CodeGraph,
+  SearchIndex,
   computeLayout,
   isToWebviewMessage,
   type CodeNode,
@@ -10,6 +11,7 @@ import {
 import { DetailsPanel } from './details.js';
 import { el } from './dom.js';
 import { MapView } from './map.js';
+import { SearchBox } from './search.js';
 
 interface VsCodeApi {
   postMessage(message: ToExtensionMessage): void;
@@ -42,7 +44,29 @@ const map = new MapView(mapHost, {
   onSelect: (id) => details.show(id ? graph?.node(id) : undefined, graph),
   onOpen: (id) => post({ type: 'open', id }),
 });
+const search = new SearchBox({
+  onPick: (id) => map.flyTo(id),
+  onEscape: () => map.canvas.focus(),
+});
+mapHost.appendChild(search.root);
 app.appendChild(el('div', { className: 'layout' }, [toolbar, el('main', { className: 'body' }, [mapHost, details.root])]));
+
+// "/" hoặc Ctrl+F (Cmd+F) ở bất kỳ đâu trong bản đồ: vào ô tìm.
+window.addEventListener('keydown', (ev) => {
+  const typing = ev.target instanceof HTMLInputElement || ev.target instanceof HTMLTextAreaElement;
+  if ((ev.key === '/' && !typing) || ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === 'f')) {
+    search.focus();
+    ev.preventDefault();
+  }
+});
+
+let dictionary: Record<string, string[]> | undefined;
+let lastGraph: Extract<ToWebviewMessage, { type: 'graph' }> | undefined;
+function rebuildSearch(): void {
+  if (!lastGraph || !graph) return;
+  const options = { ...(lastGraph.terms ? { terms: lastGraph.terms } : {}), ...(dictionary ? { dictionary } : {}) };
+  search.setIndex(new SearchIndex(lastGraph.nodes, lastGraph.edges, options), graph);
+}
 fitButton.addEventListener('click', () => map.fit());
 refreshButton.addEventListener('click', () => post({ type: 'refresh' }));
 
@@ -64,6 +88,13 @@ function handle(message: ToWebviewMessage): void {
   switch (message.type) {
     case 'init':
       title.textContent = message.workspaceName ? `CodeMap · ${message.workspaceName}` : 'CodeMap (chưa mở workspace nào)';
+      if (JSON.stringify(message.dictionary) !== JSON.stringify(dictionary)) {
+        dictionary = message.dictionary;
+        rebuildSearch();
+      }
+      break;
+    case 'focusSearch':
+      search.focus();
       break;
     case 'status':
       setStatus(message.text);
@@ -71,6 +102,8 @@ function handle(message: ToWebviewMessage): void {
     case 'graph': {
       const hadGraph = graph !== undefined;
       graph = new CodeGraph(message.nodes, message.edges);
+      lastGraph = message;
+      rebuildSearch();
       // Layout theo tỉ lệ khung nhìn để không thừa chỗ hai bên (giới hạn để màn hình rất hẹp vẫn đọc được).
       const box = mapHost.getBoundingClientRect();
       const aspect = box.width > 0 && box.height > 0 ? Math.min(3, Math.max(0.6, box.width / box.height)) : 1.6;
@@ -98,6 +131,6 @@ window.addEventListener('message', (event: MessageEvent<unknown>) => {
 });
 
 // Đo hiệu năng (dùng bởi trang bench, không ảnh hưởng khi chạy thật).
-(window as unknown as { __codemap: unknown }).__codemap = { map, handle };
+(window as unknown as { __codemap: unknown }).__codemap = { map, handle, search };
 
 post({ type: 'ready' });

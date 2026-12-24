@@ -22,6 +22,11 @@
         "category": "CodeMap"
       },
       {
+        "command": "codemap.search",
+        "title": "Tìm",
+        "category": "CodeMap"
+      },
+      {
         "command": "codemap.revealInMap",
         "title": "Hiện trên bản đồ",
         "category": "CodeMap"
@@ -45,12 +50,33 @@
     },
     "keybindings": [
       {
+        "command": "codemap.search",
+        "key": "ctrl+alt+f",
+        "mac": "cmd+alt+shift+f"
+      },
+      {
         "command": "codemap.revealInMap",
         "key": "ctrl+alt+m",
         "mac": "cmd+alt+m",
         "when": "editorTextFocus"
       }
-    ]
+    ],
+    "configuration": {
+      "title": "CodeMap",
+      "properties": {
+        "codemap.dictionary": {
+          "type": "object",
+          "default": {},
+          "additionalProperties": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "markdownDescription": "Từ điển Việt → Anh riêng cho ô tìm kiếm, thêm vào từ điển có sẵn. Ví dụ: `{ \"chuyển khoản\": [\"transfer\", \"bank\"] }`. Viết có dấu hay không đều được."
+        }
+      }
+    }
   },
   "scripts": {
     "build": "node esbuild.mjs",

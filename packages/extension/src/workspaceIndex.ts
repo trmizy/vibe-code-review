@@ -1,6 +1,6 @@
 import { stat } from 'node:fs/promises';
 import * as vscode from 'vscode';
-import { prefixGraph, type CodeEdge, type CodeNode, type GraphStats } from '@codemap/core';
+import { prefixGraph, prefixId, type CodeEdge, type CodeNode, type GraphStats } from '@codemap/core';
 import { buildIndex, deserializeState, Indexer, serializeState, type RepoState } from '@codemap/core/node';
 
 /**
@@ -12,6 +12,7 @@ export interface WorkspaceGraph {
   nodes: CodeNode[];
   edges: CodeEdge[];
   stats: GraphStats;
+  terms: Record<string, string>;
 }
 
 interface RootEntry {
@@ -183,6 +184,7 @@ export class WorkspaceIndex implements vscode.Disposable {
   private publish(durationMs: number, status?: { state: 'ready' | 'error'; text: string }): void {
     const nodes: CodeNode[] = [];
     const edges: CodeEdge[] = [];
+    const terms: Record<string, string> = {};
     let files = 0;
     let skipped = 0;
     let problems = 0;
@@ -195,8 +197,9 @@ export class WorkspaceIndex implements vscode.Disposable {
       const part = root.prefix ? prefixGraph(root.prefix, index.nodes, index.edges) : index;
       nodes.push(...part.nodes);
       edges.push(...part.edges);
+      for (const [id, words] of Object.entries(index.terms)) terms[root.prefix ? prefixId(root.prefix, id) : id] = words;
     }
-    this.current = { nodes, edges, stats: { files, skipped, problems, durationMs } };
+    this.current = { nodes, edges, stats: { files, skipped, problems, durationMs }, terms };
     this.changed.fire(this.current);
     this.status(status?.state ?? 'ready', status?.text ?? `Đã quét ${files} file`);
   }

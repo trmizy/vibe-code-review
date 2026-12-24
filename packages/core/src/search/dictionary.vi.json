@@ -1,0 +1,476 @@
+{
+  "$comment": "Từ điển Việt -> Anh cho tìm kiếm. Khóa viết có dấu hay không đều được; giá trị là các từ tiếng Anh thường gặp trong code. Người dùng thêm mục qua setting codemap.dictionary.",
+  "đăng nhập": [
+    "login",
+    "signin",
+    "auth",
+    "authenticate",
+    "session"
+  ],
+  "đăng xuất": [
+    "logout",
+    "signout"
+  ],
+  "đăng ký": [
+    "register",
+    "signup",
+    "subscribe"
+  ],
+  "xác thực": [
+    "auth",
+    "authenticate",
+    "verify",
+    "validate"
+  ],
+  "phân quyền": [
+    "permission",
+    "role",
+    "authorize",
+    "acl",
+    "policy"
+  ],
+  "quyền": [
+    "permission",
+    "role",
+    "scope"
+  ],
+  "mật khẩu": [
+    "password",
+    "pwd",
+    "passwd"
+  ],
+  "quên mật khẩu": [
+    "forgot",
+    "reset",
+    "password"
+  ],
+  "mã thông báo": [
+    "token",
+    "jwt"
+  ],
+  "người dùng": [
+    "user",
+    "account",
+    "member"
+  ],
+  "tài khoản": [
+    "account",
+    "user",
+    "profile"
+  ],
+  "hồ sơ": [
+    "profile"
+  ],
+  "quản trị": [
+    "admin"
+  ],
+  "khách hàng": [
+    "customer",
+    "client"
+  ],
+  "nhân viên": [
+    "employee",
+    "staff"
+  ],
+  "đơn hàng": [
+    "order"
+  ],
+  "giỏ hàng": [
+    "cart",
+    "basket"
+  ],
+  "sản phẩm": [
+    "product",
+    "item",
+    "sku"
+  ],
+  "danh mục": [
+    "category",
+    "catalog"
+  ],
+  "kho": [
+    "inventory",
+    "stock",
+    "warehouse"
+  ],
+  "tồn kho": [
+    "inventory",
+    "stock"
+  ],
+  "giá": [
+    "price",
+    "cost",
+    "amount"
+  ],
+  "tiền": [
+    "money",
+    "amount",
+    "price",
+    "currency"
+  ],
+  "tổng": [
+    "total",
+    "sum"
+  ],
+  "tổng tiền": [
+    "total",
+    "amount"
+  ],
+  "doanh thu": [
+    "revenue",
+    "sales"
+  ],
+  "thanh toán": [
+    "payment",
+    "pay",
+    "checkout",
+    "charge"
+  ],
+  "hoàn tiền": [
+    "refund"
+  ],
+  "hóa đơn": [
+    "invoice",
+    "bill",
+    "receipt"
+  ],
+  "giảm giá": [
+    "discount",
+    "coupon",
+    "promo",
+    "promotion"
+  ],
+  "mã giảm giá": [
+    "coupon",
+    "voucher",
+    "promo"
+  ],
+  "phí": [
+    "fee",
+    "charge"
+  ],
+  "thuế": [
+    "tax",
+    "vat"
+  ],
+  "vận chuyển": [
+    "shipping",
+    "shipment",
+    "delivery"
+  ],
+  "giao hàng": [
+    "delivery",
+    "shipping",
+    "ship"
+  ],
+  "địa chỉ": [
+    "address",
+    "location"
+  ],
+  "đánh giá": [
+    "review",
+    "rating"
+  ],
+  "bình luận": [
+    "comment"
+  ],
+  "bài viết": [
+    "article",
+    "blog",
+    "entry"
+  ],
+  "tin nhắn": [
+    "message",
+    "chat"
+  ],
+  "thông báo": [
+    "notification",
+    "notify",
+    "alert"
+  ],
+  "gửi mail": [
+    "sendmail",
+    "sendemail",
+    "email",
+    "mail"
+  ],
+  "thư": [
+    "mail",
+    "email"
+  ],
+  "tạo": [
+    "create",
+    "add",
+    "new",
+    "insert"
+  ],
+  "thêm": [
+    "add",
+    "create",
+    "insert",
+    "append"
+  ],
+  "sửa": [
+    "update",
+    "edit",
+    "modify",
+    "patch"
+  ],
+  "cập nhật": [
+    "update",
+    "patch",
+    "refresh"
+  ],
+  "xóa": [
+    "delete",
+    "remove",
+    "destroy"
+  ],
+  "lưu": [
+    "save",
+    "store",
+    "persist"
+  ],
+  "lấy": [
+    "get",
+    "fetch",
+    "find",
+    "load"
+  ],
+  "tìm": [
+    "find",
+    "search",
+    "query",
+    "lookup"
+  ],
+  "tìm kiếm": [
+    "search",
+    "find",
+    "query"
+  ],
+  "danh sách": [
+    "list",
+    "all",
+    "index"
+  ],
+  "chi tiết": [
+    "detail",
+    "show",
+    "get",
+    "view"
+  ],
+  "lọc": [
+    "filter"
+  ],
+  "sắp xếp": [
+    "sort",
+    "order"
+  ],
+  "phân trang": [
+    "paginate",
+    "pagination",
+    "page"
+  ],
+  "đếm": [
+    "count"
+  ],
+  "tính": [
+    "calculate",
+    "compute"
+  ],
+  "kiểm tra": [
+    "check",
+    "validate",
+    "verify",
+    "test"
+  ],
+  "hợp lệ": [
+    "valid",
+    "validate"
+  ],
+  "lỗi": [
+    "error",
+    "exception",
+    "fail"
+  ],
+  "nhật ký": [
+    "log",
+    "audit"
+  ],
+  "cấu hình": [
+    "config",
+    "settings",
+    "configuration"
+  ],
+  "cài đặt": [
+    "settings",
+    "setup",
+    "install"
+  ],
+  "tải lên": [
+    "upload"
+  ],
+  "tải xuống": [
+    "download",
+    "export"
+  ],
+  "xuất": [
+    "export"
+  ],
+  "nhập": [
+    "import",
+    "input"
+  ],
+  "báo cáo": [
+    "report",
+    "summary"
+  ],
+  "thống kê": [
+    "stats",
+    "statistics",
+    "analytics",
+    "summary"
+  ],
+  "lịch": [
+    "calendar",
+    "schedule"
+  ],
+  "lịch hẹn": [
+    "appointment",
+    "booking",
+    "schedule"
+  ],
+  "đặt chỗ": [
+    "booking",
+    "reservation"
+  ],
+  "hàng đợi": [
+    "queue",
+    "job"
+  ],
+  "công việc": [
+    "job",
+    "task"
+  ],
+  "bộ nhớ đệm": [
+    "cache"
+  ],
+  "cơ sở dữ liệu": [
+    "database",
+    "db"
+  ],
+  "bảng": [
+    "table"
+  ],
+  "trang chủ": [
+    "home",
+    "index",
+    "dashboard"
+  ],
+  "giao diện": [
+    "ui",
+    "view",
+    "component"
+  ],
+  "định dạng": [
+    "format"
+  ],
+  "bỏ dấu": [
+    "accent",
+    "diacritic",
+    "normalize",
+    "slug"
+  ],
+  "ngày": [
+    "date",
+    "day"
+  ],
+  "thời gian": [
+    "time",
+    "date",
+    "timestamp"
+  ],
+  "hình ảnh": [
+    "image",
+    "photo",
+    "avatar"
+  ],
+  "tệp": [
+    "file"
+  ],
+  "gửi": [
+    "send",
+    "submit",
+    "post"
+  ],
+  "nhận": [
+    "receive",
+    "get"
+  ],
+  "hủy": [
+    "cancel",
+    "abort",
+    "void"
+  ],
+  "duyệt": [
+    "approve",
+    "review"
+  ],
+  "trạng thái": [
+    "status",
+    "state"
+  ],
+  "lưu trữ": [
+    "archive",
+    "storage"
+  ],
+  "đổi tên": [
+    "rename"
+  ],
+  "kết nối": [
+    "connect",
+    "connection"
+  ],
+  "sức khỏe": [
+    "health",
+    "ping"
+  ],
+  "gửi email": [
+    "sendmail",
+    "sendemail",
+    "email"
+  ],
+  "đổi": [
+    "change",
+    "update",
+    "set",
+    "reset"
+  ],
+  "thay đổi": [
+    "change",
+    "update",
+    "modify"
+  ],
+  "đổi mật khẩu": [
+    "changepassword",
+    "updatepassword",
+    "resetpassword",
+    "password"
+  ],
+  "theo dõi": [
+    "follow",
+    "watch",
+    "track",
+    "monitor",
+    "subscribe"
+  ],
+  "thẻ": [
+    "tag",
+    "card"
+  ],
+  "yêu thích": [
+    "favorite",
+    "like",
+    "bookmark"
+  ]
+}

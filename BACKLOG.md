@@ -25,3 +25,10 @@
 - Layout giữ vị trí cũ khi thêm/xoá file (hiện đổi file có thể làm các ô lân cận dịch chuyển nhẹ).
 - Theo dõi thay đổi `.gitignore` lồng nhau ngay lập tức (hiện chỉ quét lại khi lưu `.gitignore` trong VS Code hoặc khi có file tạo/xoá).
 - Test tự động trong Extension Host thật (@vscode/test-electron) — cần tải VS Code; hiện kiểm tra bằng smoke test với vscode giả.
+
+## Từ giai đoạn 4
+
+- Tìm mờ (gõ sai chính tả, ví dụ "oderService"): hiện chỉ khớp chuỗi con.
+- Tô sáng tất cả kết quả trên bản đồ khi đang gõ (hiện chỉ bay tới kết quả được chọn).
+- Học từ lựa chọn của người dùng: kết quả hay được chọn xếp lên trên.
+- Từ chỉ HTTP method ("post", "get") trong bản dịch có thể khớp nhầm route; đã bỏ "post" khỏi "bài viết", cần theo dõi thêm trên dự án thật.

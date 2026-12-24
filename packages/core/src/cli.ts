@@ -4,6 +4,7 @@ import { join, resolve } from 'node:path';
 import { CodeGraph } from './graph.js';
 import { Indexer, type RepoIndex } from './indexer.js';
 import type { CodeEdge, CodeNode } from './model.js';
+import { SearchIndex, type SearchFilter } from './search/search.js';
 
 declare const __dirname: string | undefined;
 
@@ -16,7 +17,9 @@ function wasmDir(): string | undefined {
 function usage(): never {
   console.log(`Cách dùng:
   codemap inspect <repo> [--sample 20] [--certain 0] [--seed N]
-      Thống kê node/cạnh, in mẫu cạnh suy đoán (và tùy chọn mẫu cạnh chắc chắn) để soát`);
+      Thống kê node/cạnh, in mẫu cạnh suy đoán (và tùy chọn mẫu cạnh chắc chắn) để soát
+  codemap search <repo> <từ khóa...> [--filter all|api|table|function|popular] [--limit 10] [--json]
+      Tìm hàm/API/bảng như ô tìm kiếm trên bản đồ (tiếng Việt có dấu hoặc không)`);
   process.exit(1);
 }
 
@@ -127,11 +130,54 @@ async function inspect(args: string[]): Promise<void> {
   }
 }
 
+async function search(args: string[]): Promise<void> {
+  const [target, ...words] = positional(args);
+  if (!target || words.length === 0) usage();
+  const root = resolve(target);
+  const filter = (arg(args, '--filter') ?? 'all') as SearchFilter;
+  const limit = Number(arg(args, '--limit') ?? 10);
+  const index = await load(root);
+  const started = performance.now();
+  const searchIndex = new SearchIndex(index.nodes, index.edges, { terms: index.terms });
+  const results = searchIndex.search(words.join(' '), { filter, limit });
+  const ms = performance.now() - started;
+  if (args.includes('--json')) {
+    console.log(
+      JSON.stringify(
+        results.map((r) => ({
+          id: r.id,
+          kind: r.node.kind,
+          name: r.node.qualifiedName,
+          file: r.node.file,
+          line: r.node.startLine,
+          match: r.match,
+          score: Math.round(r.score),
+          usage: r.usage,
+          ...(r.handlerId ? { handler: r.handlerId } : {}),
+        })),
+        null,
+        2,
+      ),
+    );
+    return;
+  }
+  const graph = new CodeGraph(index.nodes, index.edges);
+  console.log(`${results.length} kết quả cho "${words.join(' ')}" (${ms.toFixed(0)} ms, gồm dựng chỉ mục)`);
+  results.forEach((r, i) => {
+    const handler = r.handlerId ? graph.node(r.handlerId) : undefined;
+    const via = handler ? ` -> ${handler.qualifiedName}` : '';
+    console.log(`${String(i + 1).padStart(2)}. [${r.node.kind}] ${r.node.qualifiedName}${via}  ${r.node.file}:${r.node.startLine}  (${r.match}${r.node.isTest ? ', test' : ''}, dùng ${r.usage})`);
+  });
+}
+
 async function main(): Promise<void> {
   const [command, ...rest] = process.argv.slice(2);
   switch (command) {
     case 'inspect':
       await inspect(rest);
+      break;
+    case 'search':
+      await search(rest);
       break;
     default:
       usage();

@@ -5,6 +5,12 @@ import { folderId, type CodeEdge, type CodeNode } from './model.js';
  * Không phụ thuộc Node hay vscode.
  */
 
+/** Thêm tiền tố thư mục gốc vào một id: `function:a.ts#f` -> `function:<root>/a.ts#f`. */
+export function prefixId(root: string, id: string): string {
+  const colon = id.indexOf(':');
+  return colon < 0 ? `${root}/${id}` : `${id.slice(0, colon + 1)}${root}/${id.slice(colon + 1)}`;
+}
+
 /** Thêm tiền tố `<root>/` vào mọi đường dẫn và id; node cấp cao nhất được gắn vào folder gốc. */
 export function prefixGraph(
   root: string,
@@ -12,10 +18,7 @@ export function prefixGraph(
   edges: readonly CodeEdge[],
 ): { nodes: CodeNode[]; edges: CodeEdge[] } {
   const rootId = folderId(root);
-  const mapId = (id: string): string => {
-    const colon = id.indexOf(':');
-    return colon < 0 ? `${root}/${id}` : `${id.slice(0, colon + 1)}${root}/${id.slice(colon + 1)}`;
-  };
+  const mapId = (id: string): string => prefixId(root, id);
   const out: CodeNode[] = [
     { id: rootId, kind: 'folder', name: root, qualifiedName: root, file: root, startLine: 0, endLine: 0, isTest: false },
   ];

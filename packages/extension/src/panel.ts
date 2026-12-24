@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import * as vscode from 'vscode';
-import { isToExtensionMessage, type ToWebviewMessage } from '@codemap/core';
+import { isDictionary, isToExtensionMessage, type ToWebviewMessage } from '@codemap/core';
 import type { WorkspaceIndex } from './workspaceIndex';
 
 /** Một panel bản đồ duy nhất; gọi lại lệnh thì đưa panel cũ lên trước. */
@@ -10,6 +10,7 @@ export class MapPanel {
   private readonly disposables: vscode.Disposable[] = [];
   private ready = false;
   private pendingReveal: string | undefined;
+  private pendingFocusSearch = false;
 
   static show(extensionUri: vscode.Uri, index: WorkspaceIndex): MapPanel {
     index.ensureStarted();
@@ -37,7 +38,20 @@ export class MapPanel {
     index.onDidChange(() => this.sendGraph(), undefined, this.disposables);
     index.onDidChangeStatus((s) => this.ready && this.post({ type: 'status', state: s.state, text: s.text }), undefined, this.disposables);
     vscode.workspace.onDidChangeWorkspaceFolders(() => this.sendInit(), undefined, this.disposables);
+    vscode.workspace.onDidChangeConfiguration(
+      (e) => {
+        if (e.affectsConfiguration('codemap.dictionary')) this.sendInit();
+      },
+      undefined,
+      this.disposables,
+    );
     panel.onDidDispose(() => this.dispose(), undefined, this.disposables);
+  }
+
+  /** Đưa con trỏ vào ô tìm (lệnh "CodeMap: Tìm"). */
+  focusSearch(): void {
+    if (this.ready) this.post({ type: 'focusSearch' });
+    else this.pendingFocusSearch = true;
   }
 
   /** Bay tới một node; nếu webview chưa sẵn sàng thì để dành. */
@@ -57,6 +71,10 @@ export class MapPanel {
         if (this.pendingReveal) {
           this.post({ type: 'reveal', id: this.pendingReveal });
           this.pendingReveal = undefined;
+        }
+        if (this.pendingFocusSearch) {
+          this.post({ type: 'focusSearch' });
+          this.pendingFocusSearch = false;
         }
         break;
       case 'open':
@@ -83,13 +101,19 @@ export class MapPanel {
   }
 
   private sendInit(): void {
-    if (this.ready) this.post({ type: 'init', workspaceName: vscode.workspace.name ?? null });
+    if (!this.ready) return;
+    const raw = vscode.workspace.getConfiguration('codemap').get<unknown>('dictionary');
+    const dictionary = isDictionary(raw) ? raw : undefined;
+    if (raw !== undefined && !dictionary && Object.keys(raw as object).length > 0) {
+      void vscode.window.showWarningMessage('CodeMap: setting codemap.dictionary phải có dạng { "cụm từ": ["english", ...] }.');
+    }
+    this.post({ type: 'init', workspaceName: vscode.workspace.name ?? null, ...(dictionary ? { dictionary } : {}) });
   }
 
   private sendGraph(): void {
     const graph = this.index.graph;
     if (!this.ready || !graph) return;
-    this.post({ type: 'graph', nodes: graph.nodes, edges: graph.edges, stats: graph.stats });
+    this.post({ type: 'graph', nodes: graph.nodes, edges: graph.edges, stats: graph.stats, terms: graph.terms });
   }
 
   private post(message: ToWebviewMessage): void {

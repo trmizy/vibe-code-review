@@ -31,6 +31,8 @@ export interface FileIndex {
   facts: FileFacts;
   language: string;
   problem?: ParseProblem;
+  /** Từ khóa trong thân mỗi symbol (id -> từ cách nhau bởi dấu cách), để tìm theo nội dung code. */
+  terms?: Record<string, string>;
 }
 
 export interface RepoIndex {
@@ -39,6 +41,8 @@ export interface RepoIndex {
   files: string[];
   skipped: SkippedEntry[];
   problems: ParseProblem[];
+  /** Từ khóa trong thân mỗi symbol, xem FileIndex.terms. */
+  terms: Record<string, string>;
   durationMs: number;
 }
 
@@ -105,13 +109,17 @@ export class Indexer {
       isTest,
       ...(dir !== '.' ? { parentId: folderId(dir) } : {}),
     };
-    const done = (problem?: ParseProblem): FileIndex => ({
-      nodes: [fileNode, ...ctx.nodes],
-      edges: ctx.edges,
-      facts: ctx.facts,
-      language,
-      ...(problem ? { problem } : {}),
-    });
+    const done = (problem?: ParseProblem): FileIndex => {
+      const terms = bodyTerms(source, ctx.nodes);
+      return {
+        nodes: [fileNode, ...ctx.nodes],
+        edges: ctx.edges,
+        facts: ctx.facts,
+        language,
+        ...(problem ? { problem } : {}),
+        ...(Object.keys(terms).length > 0 ? { terms } : {}),
+      };
+    };
     if (!adapter) return done();
     if (adapter.extractText) {
       try {
@@ -186,6 +194,7 @@ export function buildIndex(state: RepoState): Omit<RepoIndex, 'durationMs'> {
   const nodes: CodeNode[] = [];
   const edges: CodeEdge[] = [];
   const problems: ParseProblem[] = [];
+  const terms: Record<string, string> = {};
   const folders = new Set<string>();
   const paths = [...state.files.keys()].sort();
   for (const path of paths) {
@@ -195,6 +204,7 @@ export function buildIndex(state: RepoState): Omit<RepoIndex, 'durationMs'> {
     nodes.push(...result.nodes);
     edges.push(...result.edges);
     if (result.problem) problems.push(result.problem);
+    if (result.terms) Object.assign(terms, result.terms);
     let dir = posix.dirname(path);
     while (dir !== '.' && !folders.has(dir)) {
       folders.add(dir);
@@ -245,7 +255,34 @@ export function buildIndex(state: RepoState): Omit<RepoIndex, 'durationMs'> {
     files: paths,
     skipped: state.skipped,
     problems,
+    terms,
   };
+}
+
+const MAX_TERMS_PER_NODE = 150;
+const TERM_RE = /[A-Za-z_\u00C0-\u1EF9][A-Za-z0-9_\u00C0-\u1EF9]{2,}/g;
+const TERM_STOP = new Set(['const', 'let', 'var', 'return', 'function', 'async', 'await', 'this', 'self', 'def', 'class', 'import', 'from', 'export', 'default', 'new', 'true', 'false', 'null', 'None', 'True', 'False', 'undefined', 'if', 'else', 'for', 'while', 'pass', 'the', 'and', 'not']);
+
+/** Từ (định danh, chữ trong chuỗi/comment) trong thân mỗi symbol, bỏ trùng, giới hạn số lượng. */
+function bodyTerms(source: string, nodes: readonly CodeNode[]): Record<string, string> {
+  const out: Record<string, string> = {};
+  if (nodes.length === 0) return out;
+  const lineStarts = [0];
+  for (let i = 0; i < source.length; i++) if (source.charCodeAt(i) === 10) lineStarts.push(i + 1);
+  for (const node of nodes) {
+    if (node.kind !== 'function' && node.kind !== 'method' && node.kind !== 'class' && node.kind !== 'route') continue;
+    const from = lineStarts[node.startLine - 1] ?? 0;
+    const to = lineStarts[node.endLine] ?? source.length;
+    const seen = new Set<string>();
+    for (const m of source.slice(from, to).matchAll(TERM_RE)) {
+      const w = m[0];
+      if (TERM_STOP.has(w) || w === node.name) continue;
+      seen.add(w);
+      if (seen.size >= MAX_TERMS_PER_NODE) break;
+    }
+    if (seen.size > 0) out[node.id] = [...seen].join(' ');
+  }
+  return out;
 }
 
 async function loadTsConfigs(root: string, configPaths: string[]): Promise<Map<string, TsPathConfig>> {
@@ -306,7 +343,7 @@ async function readCompilerOptions(root: string, path: string, depth: number): P
   return result;
 }
 
-const STATE_VERSION = 1;
+const STATE_VERSION = 2;
 
 /** Ghi trạng thái ra JSON để cache (trong storage của extension, không ghi vào repo). */
 export function serializeState(state: RepoState, toolVersion: string): string {
