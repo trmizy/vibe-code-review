@@ -1,6 +1,6 @@
 # Giấy phép bên thứ ba
 
-CodeMap đóng gói các thành phần sau (đều theo giấy phép MIT):
+CodeMap đóng gói các thành phần sau (giấy phép MIT, riêng tree-sitter-wasms là Unlicense):
 
 | Thành phần | Phiên bản | Giấy phép | Nguồn |
 |---|---|---|---|
@@ -9,6 +9,9 @@ CodeMap đóng gói các thành phần sau (đều theo giấy phép MIT):
 | tree-sitter-typescript (grammar TS/TSX) | — | MIT | https://github.com/tree-sitter/tree-sitter-typescript |
 | tree-sitter-javascript | — | MIT | https://github.com/tree-sitter/tree-sitter-javascript |
 | tree-sitter-python | — | MIT | https://github.com/tree-sitter/tree-sitter-python |
+| tree-sitter-wasms (chỉ dùng grammar Kotlin và Dart đã biên dịch) | 0.1.13 | Unlicense | https://github.com/Gregoor/tree-sitter-wasms |
+| tree-sitter-kotlin (grammar Kotlin, biên dịch trong gói trên) | — | MIT | https://github.com/fwcd/tree-sitter-kotlin |
+| tree-sitter-dart (grammar Dart, biên dịch trong gói trên) | — | MIT | https://github.com/UserNobody14/tree-sitter-dart |
 | ignore | 5.3.2 | MIT | https://github.com/kaelzhang/node-ignore |
 
 Các grammar tree-sitter được Microsoft biên dịch sẵn trong @vscode/tree-sitter-wasm; giấy phép đầy đủ của từng grammar nằm ở repo nguồn ghi trên.
@@ -63,4 +66,33 @@ NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE
 LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
 OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION
 WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+```
+
+## tree-sitter-wasms
+
+```text
+This is free and unencumbered software released into the public domain.
+
+Anyone is free to copy, modify, publish, use, compile, sell, or
+distribute this software, either in source code form or as a compiled
+binary, for any purpose, commercial or non-commercial, and by any
+means.
+
+In jurisdictions that recognize copyright laws, the author or authors
+of this software dedicate any and all copyright interest in the
+software to the public domain. We make this dedication for the benefit
+of the public at large and to the detriment of our heirs and
+successors. We intend this dedication to be an overt act of
+relinquishment in perpetuity of all present and future rights to this
+software under copyright law.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
+EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
+MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.
+IN NO EVENT SHALL THE AUTHORS BE LIABLE FOR ANY CLAIM, DAMAGES OR
+OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE,
+ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR
+OTHER DEALINGS IN THE SOFTWARE.
+
+For more information, please refer to <https://unlicense.org>
 ```

@@ -43,8 +43,8 @@ export function applyRouteMounts(units: readonly FileUnit[], lookup: ModuleLooku
     for (const mount of unit.facts.mounts ?? []) {
       for (const target of mountTargets(unit, mount, lookup)) {
         if (mount.fn) {
-          // Chỉ file thật sự định nghĩa hàm đó.
-          const defines = byPath.get(target)?.nodes.some((n) => n.qualifiedName === mount.fn && (n.kind === 'function' || n.kind === 'method'));
+          // Chỉ file thật sự định nghĩa hàm đó (hoặc class có route khai báo bằng annotation, Dart `Api().router`).
+          const defines = byPath.get(target)?.nodes.some((n) => n.qualifiedName === mount.fn && (n.kind === 'function' || n.kind === 'method' || n.kind === 'class'));
           if (!defines) continue;
         } else if (target === unit.path) continue;
         const k = key(target, mount.fn);

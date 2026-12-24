@@ -49,11 +49,15 @@ const WASM_FILES = [
   'tree-sitter-rust.wasm',
   'tree-sitter-cpp.wasm',
 ];
+// Kotlin, Dart: không có trong @vscode/tree-sitter-wasm, lấy từ gói tree-sitter-wasms.
+const EXTRA_WASM_FILES = ['tree-sitter-kotlin.wasm', 'tree-sitter-dart.wasm'];
 function copyAssets() {
   const require = createRequire(join(process.cwd(), '../core/package.json'));
   const wasmDir = dirname(require.resolve('@vscode/tree-sitter-wasm'));
   mkdirSync('dist/wasm', { recursive: true });
   for (const f of WASM_FILES) copyFileSync(join(wasmDir, f), join('dist/wasm', f));
+  const extraDir = join(dirname(require.resolve('tree-sitter-wasms/package.json')), 'out');
+  for (const f of EXTRA_WASM_FILES) copyFileSync(join(extraDir, f), join('dist/wasm', f));
   copyFileSync('../webview/src/style.css', 'dist/webview.css');
 }
 copyAssets();

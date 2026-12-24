@@ -70,3 +70,10 @@
 
 - Consumer Kafka viết bằng code (kafkajs `consumer.subscribe({ topic })` + `consumer.run`, Python `KafkaConsumer('topic')`) chưa thành điểm vào `KAFKA topic`; mới có trigger Kafka từ serverless.yml/SAM.
 - URL ghép từ hằng ở file khác (`const API = '/api'` import vào) chưa được thay giá trị; hiện coi là tiền tố không biết và chỉ so phần đuôi.
+
+## Từ đợt 11–12 (ngôn ngữ mới)
+
+- Swift chưa hỗ trợ: grammar Swift dựng sẵn trong `tree-sitter-wasms` làm V8 hết bộ nhớ khi nạp (sẽ làm sập extension host); gói `tree-sitter-swift` mới chỉ có `parser.c`, cần dựng WASM (tree-sitter CLI + bộ biên dịch WebAssembly) và thử lại trong runtime 0.25. Khi có grammar chạy được: adapter Swift (Vapor `app.get("x")`, Core Data, URLSession/Alamofire).
+- Kotlin: route kiểu hàm của Spring WebFlux (`router { GET("/x", h::get) }`, `coRouter`) và Ktor type-safe routing (`get<Articles> { }`) chưa thành route.
+- Dart: endpoint Serverpod (`class XEndpoint extends Endpoint`) chưa thành điểm vào; cú pháp Dart 3.8 (`?x` trong collection) làm grammar báo lỗi cục bộ.
+- C++: kiểu field khai báo ở header không có khi method được định nghĩa ở file `.cpp` (`A::f`), nên lời gọi qua field chỉ được nối suy đoán. Có thể ghép field của class từ header được `#include` ở bước resolver.

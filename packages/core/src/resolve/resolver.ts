@@ -93,7 +93,8 @@ export function resolveRepo(units: readonly FileUnit[], options: ResolveOptions 
     if (PACKAGE_LANGUAGES.has(u.language) && !FILE_IMPORT_LANGUAGES.has(u.language)) {
       return source === undefined ? pkg.filesOf(u.language, [u.facts.package ?? '']) : pkg.filesOf(u.language, pkg.packagesFor(u.language, source));
     }
-    if (source === undefined) return [];
+    // Dart (gói toàn cục ''): mount tới hàm/class cùng ngôn ngữ ở bất kỳ file nào; bước ghép lọc theo tên hàm.
+    if (source === undefined) return FILE_IMPORT_LANGUAGES.has(u.language) ? pkg.filesOf(u.language, [u.facts.package ?? '']) : [];
     const file = FILE_IMPORT_LANGUAGES.has(u.language) ? pkg.resolveFile(u.language, u.path, source) : u.language === 'python' ? py.resolve(u.path, source) : ts.resolve(u.path, source);
     return file ? [file] : [];
   });
@@ -504,12 +505,13 @@ class Resolver {
   }
 
   /** Bước cuối: đoán theo tên khi không biết gì về đối tượng. */
-  private infer(unit: FileUnit, ref: Ref): CodeNode | undefined {
+  private infer(unit: FileUnit, ref: Ref, fromTest = true): CodeNode | undefined {
     const name = ref.path.length > 0 ? ref.path[ref.path.length - 1] : ref.head.type === 'name' ? ref.head.name : undefined;
     const camel = name ? name.charAt(0).toLowerCase() + name.slice(1) : '';
     if (!name || name.length < 3 || COMMON_NAMES.has(name) || COMMON_NAMES.has(camel) || name.startsWith('__')) return undefined;
     const index = ref.path.length > 0 ? this.methodsByName : this.functionsByName;
-    const candidates = index.get(unit.language)?.get(name);
+    // Code chạy thật không gọi vào code test: bỏ ứng viên trong file test khi nơi gọi không phải test.
+    const candidates = index.get(unit.language)?.get(name)?.filter((n) => fromTest || !n.isTest);
     if (!candidates || candidates.length !== 1) return undefined;
     // Lời gọi trần chưa khai báo: chỉ đoán khi tên không bị trùng với method ở đâu đó.
     if (ref.path.length === 0 && (this.methodsByName.get(unit.language)?.get(name)?.length ?? 0) > 0) return undefined;
@@ -530,7 +532,7 @@ class Resolver {
     if (target) return undefined;
     // Chỉ đoán cho lời gọi thật sự, không đoán cho callback/kế thừa/decorator.
     if (fact.role !== 'call' && fact.role !== 'handler' && fact.role !== 'jsx' && fact.role !== 'new') return undefined;
-    const guess = this.infer(unit, fact.ref);
+    const guess = this.infer(unit, fact.ref, this.nodeById.get(fact.from)?.isTest ?? false);
     return guess ? { node: guess, confidence: 'inferred' } : undefined;
   }
 

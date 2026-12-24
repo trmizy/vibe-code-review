@@ -6,7 +6,7 @@ import { namedChildren } from './adapter.js';
 import { cleanJsComment } from './text.js';
 import type { SyntaxNode } from './treeSitter.js';
 
-const COMMENT_TYPES = new Set(['comment', 'line_comment', 'block_comment', 'doc_comment']);
+const COMMENT_TYPES = new Set(['comment', 'line_comment', 'block_comment', 'doc_comment', 'documentation_comment']);
 
 /**
  * Comment doc ngay trên node: chuỗi `//`, `///`, `#` liền nhau, hoặc một khối `/** ... *\/` (cũng nhận `/* *\/` thường
@@ -60,7 +60,7 @@ const CONTENT_TYPES = new Set([
   'character_literal_content',
 ]);
 /** Node con là phần nội suy: chuỗi không còn là hằng. */
-const INTERPOLATION_TYPES = new Set(['interpolation', 'string_interpolation', 'template_substitution', 'variable_name', 'simple_variable', 'interpolated_string_expression']);
+const INTERPOLATION_TYPES = new Set(['interpolation', 'interpolated_identifier', 'interpolated_expression', 'string_interpolation', 'template_substitution', 'variable_name', 'simple_variable', 'interpolated_string_expression']);
 const STRING_TYPES = new Set([
   'string',
   'string_literal',

@@ -847,3 +847,311 @@ describe('C/C++', () => {
     expect(symbols(index, 'class')).toEqual(['class main.cpp#Flag', 'class main.cpp#Flag~2']);
   });
 });
+
+describe('Kotlin', () => {
+  it('Spring: controller + service + Spring Data + JPA entity; annotation class ở dòng riêng; object; MockMvc test', async () => {
+    const index = await repo({
+      'src/main/kotlin/com/shop/orders/OrderController.kt': [
+        'package com.shop.orders',
+        '',
+        'import org.springframework.web.bind.annotation.*',
+        '',
+        '/** Cổng API đơn hàng. */',
+        '@RestController',
+        '@RequestMapping("/api/orders")',
+        'class OrderController(private val service: OrderService) {',
+        '    @GetMapping("/{id}")',
+        '    fun get(@PathVariable id: Long) = service.find(id)',
+        '',
+        '    // Tạo đơn.',
+        '    @PostMapping',
+        '    fun create(@RequestBody o: Order): Order {',
+        '        validate(o)',
+        '        return service.save(o)',
+        '    }',
+        '',
+        '    private fun validate(o: Order) {}',
+        '}',
+      ].join('\n'),
+      'src/main/kotlin/com/shop/orders/OrderService.kt': [
+        'package com.shop.orders',
+        '',
+        'import com.shop.repo.OrderRepository',
+        'import com.shop.audit.Audit',
+        '',
+        '@Service',
+        'class OrderService(private val repo: OrderRepository) {',
+        '    fun find(id: Long) = repo.findById(id)',
+        '    fun save(o: Order): Order {',
+        '        Audit.log("save")',
+        '        return repo.save(o)',
+        '    }',
+        '}',
+      ].join('\n'),
+      'src/main/kotlin/com/shop/orders/Order.kt': ['package com.shop.orders', '', '@Entity', '@Table(name = "orders")', 'data class Order(@Id val id: Long)'].join('\n'),
+      'src/main/kotlin/com/shop/repo/OrderRepository.kt': [
+        'package com.shop.repo',
+        '',
+        'import com.shop.orders.Order',
+        '',
+        'interface OrderRepository : JpaRepository<Order, Long>',
+      ].join('\n'),
+      'src/main/kotlin/com/shop/audit/Audit.kt': ['package com.shop.audit', '', 'object Audit {', '    fun log(s: String) {}', '}'].join('\n'),
+      'src/test/kotlin/com/shop/orders/OrderControllerTest.kt': [
+        'package com.shop.orders',
+        '',
+        'class OrderControllerTest(val mockMvc: MockMvc) {',
+        '    fun getsOrder() { mockMvc.get("/api/orders/1") }',
+        '}',
+      ].join('\n'),
+    });
+    expect(symbols(index, 'route')).toEqual([
+      'route src/main/kotlin/com/shop/orders/OrderController.kt#GET /api/orders/{id}',
+      'route src/main/kotlin/com/shop/orders/OrderController.kt#POST /api/orders',
+    ]);
+    expect(edges(index, 'handles')).toEqual([
+      'handles src/main/kotlin/com/shop/orders/OrderController.kt#GET /api/orders/{id} -> src/main/kotlin/com/shop/orders/OrderController.kt#OrderController.get',
+      'handles src/main/kotlin/com/shop/orders/OrderController.kt#POST /api/orders -> src/main/kotlin/com/shop/orders/OrderController.kt#OrderController.create',
+    ]);
+    expect(edges(index, 'calls')).toEqual([
+      'calls src/main/kotlin/com/shop/orders/OrderController.kt#OrderController.create -> src/main/kotlin/com/shop/orders/OrderController.kt#OrderController.validate',
+      'calls src/main/kotlin/com/shop/orders/OrderController.kt#OrderController.create -> src/main/kotlin/com/shop/orders/OrderService.kt#OrderService.save',
+      'calls src/main/kotlin/com/shop/orders/OrderController.kt#OrderController.get -> src/main/kotlin/com/shop/orders/OrderService.kt#OrderService.find',
+      'calls src/main/kotlin/com/shop/orders/OrderService.kt#OrderService.save -> src/main/kotlin/com/shop/audit/Audit.kt#Audit.log',
+    ]);
+    expect(edges(index, 'reads', 'writes')).toEqual([
+      'reads src/main/kotlin/com/shop/orders/OrderService.kt#OrderService.find -> orders',
+      'writes src/main/kotlin/com/shop/orders/OrderService.kt#OrderService.save -> orders',
+    ]);
+    expect(edges(index, 'tests')).toContain(
+      'tests src/test/kotlin/com/shop/orders/OrderControllerTest.kt#OrderControllerTest.getsOrder -> src/main/kotlin/com/shop/orders/OrderController.kt#GET /api/orders/{id} ?',
+    );
+    expect(index.nodes.find((n) => n.qualifiedName === 'OrderController')?.doc).toBe('Cổng API đơn hàng.');
+    expect(index.nodes.find((n) => n.qualifiedName === 'OrderController.create')?.doc).toBe('Tạo đơn.');
+  });
+
+  it('Ktor: routing + route lồng + hàm Route ở file khác; Exposed; Room; Retrofit', async () => {
+    const index = await repo({
+      'src/main/kotlin/app/Application.kt': [
+        'package app',
+        '',
+        'import io.ktor.server.routing.*',
+        'import app.routes.orderRoutes',
+        '',
+        'fun Application.module() {',
+        '    routing {',
+        '        get("/health") { call.respondText("ok") }',
+        '        route("/api") {',
+        '            orderRoutes()',
+        '        }',
+        '    }',
+        '}',
+      ].join('\n'),
+      'src/main/kotlin/app/routes/OrderRoutes.kt': [
+        'package app.routes',
+        '',
+        'import io.ktor.server.routing.*',
+        'import app.db.Orders',
+        '',
+        'fun Route.orderRoutes() {',
+        '    route("/orders") {',
+        '        get { listOrders() }',
+        '        post("/{id}") { Orders.insert { } }',
+        '    }',
+        '}',
+        '',
+        'fun listOrders() = Orders.selectAll()',
+      ].join('\n'),
+      'src/main/kotlin/app/db/Orders.kt': [
+        'package app.db',
+        '',
+        'import org.jetbrains.exposed.sql.Table',
+        '',
+        'object Orders : Table("orders") {',
+        '    val id = integer("id")',
+        '}',
+      ].join('\n'),
+      'android/src/main/kotlin/shop/ItemDao.kt': [
+        'package shop',
+        '',
+        '@Entity(tableName = "items")',
+        'data class Item(@PrimaryKey val id: Int)',
+        '',
+        '@Dao',
+        'interface ItemDao {',
+        '    @Query("SELECT * FROM items")',
+        '    fun all(): List<Item>',
+        '    @Insert',
+        '    fun add(item: Item)',
+        '}',
+        '',
+        'interface ShopApi {',
+        '    @POST("api/orders/{id}")',
+        '    suspend fun createOrder(@Path("id") id: Long)',
+        '}',
+      ].join('\n'),
+    });
+    expect(symbols(index, 'route')).toEqual([
+      'route src/main/kotlin/app/Application.kt#GET /health',
+      'route src/main/kotlin/app/routes/OrderRoutes.kt#GET /api/orders',
+      'route src/main/kotlin/app/routes/OrderRoutes.kt#POST /api/orders/{id}',
+    ]);
+    expect(edges(index, 'calls')).toEqual([
+      'calls android/src/main/kotlin/shop/ItemDao.kt#ShopApi.createOrder -> src/main/kotlin/app/routes/OrderRoutes.kt#POST /api/orders/{id} ?',
+      'calls src/main/kotlin/app/Application.kt#module -> src/main/kotlin/app/routes/OrderRoutes.kt#orderRoutes',
+      'calls src/main/kotlin/app/routes/OrderRoutes.kt#GET /api/orders -> src/main/kotlin/app/routes/OrderRoutes.kt#listOrders',
+    ]);
+    expect(edges(index, 'reads', 'writes')).toEqual([
+      'reads android/src/main/kotlin/shop/ItemDao.kt#ItemDao.all -> items',
+      'reads src/main/kotlin/app/routes/OrderRoutes.kt#listOrders -> orders',
+      'writes android/src/main/kotlin/shop/ItemDao.kt#ItemDao.add -> items',
+      'writes src/main/kotlin/app/routes/OrderRoutes.kt#POST /api/orders/{id} -> orders',
+    ]);
+  });
+});
+
+describe('Dart', () => {
+  it('lớp dịch vụ + repository sqflite, import package:, alias http, dio; shelf_router (mount cục bộ, Api().router); dart_frog', async () => {
+    const index = await repo({
+      'app/lib/services/order_service.dart': [
+        "import 'package:shop/repo/order_repo.dart';",
+        "import 'package:http/http.dart' as http;",
+        '',
+        '/// Dịch vụ đơn hàng.',
+        'class OrderService {',
+        '  final OrderRepo repo;',
+        '  OrderService(this.repo);',
+        '',
+        '  Future<void> place(int id) async {',
+        '    validate(id);',
+        '    await repo.save(id);',
+        '    final r = OrderRepo.local();',
+        '    r.load(id);',
+        "    await http.post(Uri.parse('https://api.shop.io/api/orders/$id'));",
+        '  }',
+        '',
+        '  void validate(int id) {}',
+        '}',
+      ].join('\n'),
+      'app/lib/repo/order_repo.dart': [
+        'class OrderRepo {',
+        '  final Database db;',
+        '  OrderRepo(this.db);',
+        '  OrderRepo.local() : db = openDb();',
+        "  Future<void> save(int id) => db.insert('orders', {'id': id});",
+        "  Future<List> load(int id) => db.rawQuery('SELECT * FROM orders WHERE id = ?', [id]);",
+        '}',
+      ].join('\n'),
+      'app/lib/api/client.dart': [
+        'class ApiClient {',
+        '  final Dio dio;',
+        '  ApiClient(this.dio);',
+        "  Future<void> orders() => dio.get('/api/orders');",
+        '}',
+      ].join('\n'),
+      'server/bin/server.dart': [
+        "import 'package:shelf_router/shelf_router.dart';",
+        "import 'package:shop_server/users_api.dart';",
+        '',
+        'Router buildRouter() {',
+        '  final app = Router();',
+        '  final api = Router();',
+        "  app.get('/health', health);",
+        "  api.get('/orders', (Request req) async { return listOrders(); });",
+        "  api.post('/orders/<id>', createOrder);",
+        "  app.mount('/api/', api);",
+        "  app.mount('/users/', UsersApi().router);",
+        '  return app;',
+        '}',
+        '',
+        "Response health(Request r) => Response.ok('ok');",
+        "Future<Response> listOrders() async => Response.ok('');",
+        "Future<Response> createOrder(Request r, String id) async => Response.ok('');",
+      ].join('\n'),
+      'server/lib/users_api.dart': [
+        'class UsersApi {',
+        "  @Route.get('/<id>')",
+        "  Future<Response> user(Request request, String id) async => Response.ok('');",
+        '',
+        '  Router get router => _$UsersApiRouter(this);',
+        '}',
+      ].join('\n'),
+      'frog/routes/users/[id].dart': [
+        "import 'package:dart_frog/dart_frog.dart';",
+        '',
+        "Response onRequest(RequestContext context, String id) => Response(body: id);",
+      ].join('\n'),
+    });
+    expect(symbols(index, 'route')).toEqual([
+      'route frog/routes/users/[id].dart#ANY /users/:id',
+      'route server/bin/server.dart#GET /api/orders',
+      'route server/bin/server.dart#GET /health',
+      'route server/bin/server.dart#POST /api/orders/<id>',
+      'route server/lib/users_api.dart#GET /users/<id>',
+    ]);
+    expect(edges(index, 'handles')).toEqual([
+      'handles frog/routes/users/[id].dart#ANY /users/:id -> frog/routes/users/[id].dart#onRequest',
+      'handles server/bin/server.dart#GET /health -> server/bin/server.dart#health',
+      'handles server/bin/server.dart#POST /api/orders/<id> -> server/bin/server.dart#createOrder',
+      'handles server/lib/users_api.dart#GET /users/<id> -> server/lib/users_api.dart#UsersApi.user',
+    ]);
+    expect(edges(index, 'calls')).toEqual([
+      'calls app/lib/api/client.dart#ApiClient.orders -> server/bin/server.dart#GET /api/orders ?',
+      'calls app/lib/services/order_service.dart#OrderService.place -> app/lib/repo/order_repo.dart#OrderRepo.load',
+      'calls app/lib/services/order_service.dart#OrderService.place -> app/lib/repo/order_repo.dart#OrderRepo.local',
+      'calls app/lib/services/order_service.dart#OrderService.place -> app/lib/repo/order_repo.dart#OrderRepo.save',
+      'calls app/lib/services/order_service.dart#OrderService.place -> app/lib/services/order_service.dart#OrderService.validate',
+      'calls app/lib/services/order_service.dart#OrderService.place -> server/bin/server.dart#POST /api/orders/<id> ?',
+      'calls server/bin/server.dart#GET /api/orders -> server/bin/server.dart#listOrders',
+      'calls server/bin/server.dart#buildRouter -> server/lib/users_api.dart#UsersApi',
+    ]);
+    expect(edges(index, 'imports')).toEqual(['imports app/lib/services/order_service.dart -> app/lib/repo/order_repo.dart', 'imports server/bin/server.dart -> server/lib/users_api.dart']);
+    expect(edges(index, 'reads', 'writes')).toEqual([
+      'reads app/lib/repo/order_repo.dart#OrderRepo.load -> orders',
+      'writes app/lib/repo/order_repo.dart#OrderRepo.save -> orders',
+    ]);
+    expect(index.nodes.find((n) => n.qualifiedName === 'OrderService')?.doc).toBe('Dịch vụ đơn hàng.');
+  });
+
+  it('drift (Table + select/into), Floor (@Entity, @Query, @insert), Firestore', async () => {
+    const index = await repo({
+      'lib/db/tables.dart': ['class Todos extends Table {', '  IntColumn get id => integer()();', '}'].join('\n'),
+      'lib/db/app_db.dart': [
+        "import 'tables.dart';",
+        'class AppDb {',
+        '  Future all() => select(todos).get();',
+        '  Future add(x) => into(todos).insert(x);',
+        '}',
+      ].join('\n'),
+      'lib/floor/item.dart': [
+        "@Entity(tableName: 'items')",
+        'class Item {',
+        '  final int id;',
+        '  Item(this.id);',
+        '}',
+        '',
+        '@dao',
+        'abstract class ItemDao {',
+        "  @Query('SELECT * FROM items')",
+        '  Future<List<Item>> all();',
+        '  @insert',
+        '  Future<void> add(Item item);',
+        '}',
+      ].join('\n'),
+      'lib/fire.dart': [
+        'class Profiles {',
+        "  Future save(String id) => FirebaseFirestore.instance.collection('users').doc(id).set({});",
+        "  Stream watch() => FirebaseFirestore.instance.collection('users').snapshots();",
+        '}',
+      ].join('\n'),
+    });
+    expect(edges(index, 'reads', 'writes')).toEqual([
+      'reads lib/db/app_db.dart#AppDb.all -> todos',
+      'reads lib/fire.dart#Profiles.watch -> users',
+      'reads lib/floor/item.dart#ItemDao.all -> items',
+      'writes lib/db/app_db.dart#AppDb.add -> todos',
+      'writes lib/fire.dart#Profiles.save -> users',
+      'writes lib/floor/item.dart#ItemDao.add -> items',
+    ]);
+  });
+});

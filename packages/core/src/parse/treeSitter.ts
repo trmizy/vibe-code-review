@@ -1,3 +1,4 @@
+import { existsSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 import * as TreeSitterNs from '@vscode/tree-sitter-wasm';
@@ -16,6 +17,28 @@ export type SyntaxTree = TreeSitterNs.Tree;
 export function defaultWasmDir(): string {
   const req = typeof require === 'function' ? require : createRequire(import.meta.url);
   return dirname(req.resolve('@vscode/tree-sitter-wasm'));
+}
+
+/**
+ * Grammar không có trong @vscode/tree-sitter-wasm (Kotlin, Dart) lấy từ gói tree-sitter-wasms.
+ * Bản đóng gói (extension, CLI) chép mọi grammar vào cùng một thư mục nên không cần tới chỗ này.
+ */
+export const EXTRA_GRAMMARS: readonly string[] = ['tree-sitter-kotlin.wasm', 'tree-sitter-dart.wasm'];
+
+export function extraWasmDir(): string | undefined {
+  try {
+    const req = typeof require === 'function' ? require : createRequire(import.meta.url);
+    return join(dirname(req.resolve('tree-sitter-wasms/package.json')), 'out');
+  } catch {
+    return undefined;
+  }
+}
+
+function grammarPath(wasmDir: string, grammarFile: string): string {
+  const own = join(wasmDir, grammarFile);
+  if (existsSync(own) || !EXTRA_GRAMMARS.includes(grammarFile)) return own;
+  const extra = extraWasmDir();
+  return extra ? join(extra, grammarFile) : own;
 }
 
 let initPromise: Promise<void> | undefined;
@@ -40,7 +63,7 @@ export class ParserPool {
     const wasmDir = this.wasmDir;
     initPromise ??= TreeSitter.Parser.init({ locateFile: (file: string) => join(wasmDir, file) });
     await initPromise;
-    const key = join(wasmDir, grammarFile);
+    const key = grammarPath(wasmDir, grammarFile);
     let lang = languages.get(key);
     if (!lang) {
       lang = TreeSitter.Language.load(key);
