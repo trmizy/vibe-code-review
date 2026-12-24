@@ -63,6 +63,7 @@ Bấm **Vừa sửa** trên thanh công cụ hoặc chạy **CodeMap: Vừa sử
 | TypeScript, TSX, JavaScript, JSX | hàm, class, method, import/export, `require`, `import()`, route kiểu Express (Express, Fastify, Koa Router, Hono, Polka, kể cả `app.use('/api', router)` ở file khác), NestJS (`@Controller` + `@Get`..., `@MessagePattern`, GraphQL `@Query`/`@Mutation`), route theo thư mục (Next.js pages/api và app router, SvelteKit, Nuxt, Vercel, Netlify), Firebase Functions, middleware, decorator, JSX component, Prisma client |
 | Python | hàm, class, import, route Flask/FastAPI (kể cả `register_blueprint`, `include_router` ở file khác), Django `urlpatterns` (`include` nhiều tầng, class-based view, router Django REST Framework), decorator, ORM SQLAlchemy/SQLModel/Django/Flask-SQLAlchemy |
 | Cơ sở dữ liệu | SQL viết trong chuỗi (mọi hệ: PostgreSQL, MySQL, SQLite, SQL Server, Oracle...), Prisma, TypeORM/MikroORM, Sequelize, Mongoose (kể cả NestJS `@Schema`), Drizzle, Knex, Objection, MongoDB driver, Supabase, Firestore, DynamoDB; Python: Django ORM, SQLAlchemy/SQLModel, Peewee, Tortoise, PyMongo/Motor, Firestore, boto3 DynamoDB. Collection không có schema (MongoDB, Firestore, DynamoDB) được nhận theo nơi dùng |
+| Microservice | Lời gọi HTTP phía client có đường dẫn literal (`fetch`, `axios`, `got`, `ky`, `$fetch`, client tên `api`/`http`/`client`, supertest; Python `requests`, `httpx`, test client) nối tới route khớp method + path. Producer và consumer nối theo tên: NestJS `ClientProxy.send/emit` -> `@MessagePattern`/`@EventPattern`, BullMQ `queue.add` -> `new Worker` / `@Processor`, RabbitMQ (amqplib, pika), Kafka producer -> trigger Kafka, SQS/SNS client -> trigger serverless, Pub/Sub. Celery `task.delay()` được tính là gọi tới task. Các liên kết này là **suy đoán** |
 | Cấu hình serverless | `serverless.yml` (Serverless Framework) và `template.yaml` (AWS SAM): mỗi sự kiện HTTP, SQS, SNS, S3, lịch chạy... là một điểm vào nối tới hàm handler |
 | SQL | `CREATE TABLE`, câu SQL trong chuỗi (chỉ nối tới bảng đã biết) |
 | Prisma | `model`, `@@map` |
@@ -73,8 +74,9 @@ CodeMap tự bỏ qua thư mục và file theo `.gitignore`, `node_modules`, mô
 
 - CodeMap **đọc code tĩnh**. Nó có thể bỏ sót lời gọi qua tên chuỗi, event, queue, dependency injection, reflection, hay code sinh ra lúc chạy. Không thấy ảnh hưởng **không** có nghĩa là sửa sẽ không làm hỏng gì.
 - Một router được gắn ở nhiều tiền tố khác nhau: chỉ lấy tiền tố đầu tiên. Tiền tố toàn cục kiểu NestJS `app.setGlobalPrefix('api')` chưa được ghép.
+- Nối microservice chỉ dùng đường dẫn và tên kênh viết literal. URL ghép từ biến lúc chạy, hoặc khớp với hơn 3 route, thì bỏ qua. Consumer Kafka viết bằng code (kafkajs `consumer.subscribe`) chưa thành điểm vào.
 - AWS CDK và Terraform chưa được đọc: handler khai báo ở đó không hiện thành điểm vào.
-- Liên kết **suy đoán** (nét đứt) chỉ được tạo khi chỉ có đúng một hàm trùng tên trong cùng ngôn ngữ. Hãy kiểm tra lại các liên kết này trước khi tin.
+- Liên kết **suy đoán** (nét đứt) được tạo khi chỉ có đúng một hàm trùng tên trong cùng ngôn ngữ, hoặc khi lời gọi HTTP/queue khớp route theo đường dẫn hay tên kênh. Hãy kiểm tra lại các liên kết này trước khi tin.
 - Số token chỉ là ước lượng (số ký tự chia 4), không phải số thật của model nào.
 - Cảnh báo khóa bí mật dựa trên mẫu chuỗi thường gặp. Nó không bắt được mọi loại khóa.
 - Trong workspace chưa được tin cậy (Restricted Mode), "Vừa sửa" bị tắt vì cần chạy git. Các tính năng khác vẫn dùng được.

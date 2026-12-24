@@ -1,5 +1,6 @@
 import { extractDjangoRoutes } from './django.js';
 import { collectDynamoTables, MODEL_READS, MODEL_WRITES, pyDbAccessOfCall } from './pyDb.js';
+import { CELERY_INVOKE, pikaConsumer, pyOutboundOfCall } from './pyOutbound.js';
 import { namedChildren, startLineOf, stringLiteralValue, type ExtractContext, type LanguageAdapter } from './adapter.js';
 import type { Ref, RefHead, RefRole, TableDefFact } from './facts.js';
 import { sqlTablesInString } from './sql.js';
@@ -395,12 +396,27 @@ class PyWalker {
     const fn = call.childForFieldName('function');
     const args = call.childForFieldName('arguments');
     this.mount(fn, args, call);
+    // pika consumer: channel.basic_consume(queue='jobs', on_message_callback=handle) -> điểm vào QUEUE jobs
+    const consumer = this.ctx.isTest ? undefined : pikaConsumer(call);
+    if (consumer && this.ctx.facts.imports.some((i) => i.source === 'pika' || i.source.startsWith('pika.') || i.source.startsWith('aio_pika'))) {
+      const name = `QUEUE ${consumer[0]}`;
+      const routeId = this.ctx.addSymbol({ kind: 'route', name, qualifiedName: name, from: call, parentId: fromId });
+      if (consumer[1].type === 'identifier' || consumer[1].type === 'attribute') this.ref(routeId, consumer[1], 'handler', scope);
+      return;
+    }
     const r = this.makeRef(fn, scope);
     if (r) {
       this.ctx.addRef(fromId, r.ref, 'call', r.at);
       this.orm(r.ref, args, fromId, r.at, scope);
+      // Celery: send_email.delay(...) là lời gọi tới chính task send_email.
+      const last = r.ref.path[r.ref.path.length - 1];
+      if (last && CELERY_INVOKE.has(last) && r.ref.head.type !== 'global') {
+        this.ctx.addRef(fromId, { head: r.ref.head, path: r.ref.path.slice(0, -1) }, 'call', r.at);
+      }
     }
     for (const hit of pyDbAccessOfCall(call, this.dynamoTables)) this.ctx.addDb(fromId, hit.access, hit.target, call);
+    const out = pyOutboundOfCall(call);
+    if (out) this.ctx.facts.outbound.push({ from: fromId, line: startLineOf(call), ...out });
     // Phần bên trong callee: a().b() -> a()
     let obj = fn;
     while (obj && obj.type === 'attribute') obj = obj.childForFieldName('object');

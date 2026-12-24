@@ -2,6 +2,7 @@ import { fileId, type CodeEdge, type CodeNode, type Confidence, type EdgeKind } 
 import type { FileFacts, ImportFact, Ref, RefFact, TableDefFact } from '../parse/facts.js';
 import { PyModuleResolver, TsModuleResolver, type TsPathConfig } from './modules.js';
 import { applyRouteMounts } from './mounts.js';
+import { matchOutbound } from './outbound.js';
 
 /**
  * Nối liên kết giữa các node theo thứ tự trong plan:
@@ -163,7 +164,16 @@ class Resolver {
     for (const u of this.units.values()) {
       for (const fact of u.facts.refs) this.linkRef(u, fact);
     }
-    // 3. Bảng DB.
+    // 3. Lời gọi giữa các service: HTTP client -> route, gửi message -> điểm vào tiêu thụ (luôn inferred).
+    const routes = [...this.nodeById.values()].filter((n) => n.kind === 'route');
+    const outbound = [...this.units.values()].flatMap((u) => (u.facts.outbound ?? []).map((f) => ({ f, file: u.path })));
+    const fileOf = new Map(outbound.map((o) => [o.f, o.file]));
+    for (const [fact, route] of matchOutbound(outbound.map((o) => o.f), routes)) {
+      if (fact.from === route.id) continue;
+      const kind = this.nodeById.get(fact.from)?.isTest ? 'tests' : 'calls';
+      this.addEdge(fact.from, route.id, kind, 'inferred', fileOf.get(fact) ?? route.file, fact.line);
+    }
+    // 4. Bảng DB.
     const tables = this.buildTables();
     return { tables, edges: [...this.edges.values()] };
   }

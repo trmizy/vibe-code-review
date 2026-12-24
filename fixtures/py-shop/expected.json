@@ -644,6 +644,20 @@
       "line": 23
     },
     {
+      "kind": "tests",
+      "from": "function:tests/test_orders.py#test_create_order",
+      "to": "route:routes/orders.py#POST /api/orders",
+      "confidence": "inferred",
+      "line": 12
+    },
+    {
+      "kind": "tests",
+      "from": "function:tests/test_orders.py#test_list_orders",
+      "to": "route:routes/orders.py#GET /api/orders",
+      "confidence": "inferred",
+      "line": 17
+    },
+    {
       "kind": "uses",
       "from": "class:models.py#Order",
       "to": "table:orders",

@@ -44,7 +44,7 @@ Mỗi kết quả có `id`, `kind`, `name`, `file`, `line`, `match`, `score`, `u
 Nhận `id` hoặc từ khóa (từ khóa thì lấy kết quả tìm đầu tiên, tên đã chọn in ra stderr). Kết quả:
 
 - `certain`: chuỗi phụ thuộc dựa trên cạnh chắc chắn. Mỗi mục có `category` (`api`, `test`, `code`), `depth` và `chain` (đường đi từ mục đó tới đích).
-- `inferred`: chỉ tới được qua cạnh suy đoán (khớp theo tên). Cần đọc code để xác nhận.
+- `inferred`: chỉ tới được qua cạnh suy đoán (khớp theo tên hàm, hoặc lời gọi HTTP/queue khớp route theo đường dẫn/tên kênh, kể cả từ service khác trong repo). Cần đọc code để xác nhận.
 - `limits`: giới hạn của phân tích tĩnh.
 
 ### extract: lấy ngữ cảnh code
@@ -86,5 +86,6 @@ Bảng/collection DB là `table:<tên>` (SQL, ORM, MongoDB, Firestore, DynamoDB.
 
 - Đây là phân tích tĩnh. Lời gọi qua tên chuỗi, event, queue, dependency injection, reflection hay code sinh lúc chạy có thể bị bỏ sót. Không thấy ảnh hưởng không có nghĩa là an toàn.
 - "Route" là điểm vào: API HTTP (Express/Fastify/Koa/Hono, NestJS, Next.js, SvelteKit, Nuxt, Vercel, Netlify, Flask, FastAPI, Django/DRF), message/event NestJS, GraphQL, và trigger serverless (`SQS ...`, `SCHEDULE ...`, `FIRESTORE ...` từ serverless.yml, SAM, Firebase Functions). Đường dẫn đã ghép tiền tố gắn ở file khác (`app.use('/api', r)`, `include(...)`).
-- Cạnh `inferred` là đoán theo tên, có thể sai. Khi kết luận dựa vào nó, hãy đọc code để xác nhận.
+- Consumer queue (`QUEUE emails` từ BullMQ Worker/`@Processor`, RabbitMQ consume) cũng là route. Lời gọi `fetch`/`axios`/`requests`... với đường dẫn literal, `ClientProxy.send`, `queue.add`, Kafka/SQS/SNS producer được nối `inferred` tới route khớp.
+- Cạnh `inferred` là đoán, có thể sai. Khi kết luận dựa vào nó, hãy đọc code để xác nhận.
 - Luôn mở file tại `file:line` để kiểm tra trước khi sửa. CodeMap giúp tìm đúng chỗ nhanh hơn, không thay cho việc đọc code.

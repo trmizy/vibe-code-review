@@ -121,6 +121,19 @@ export interface MountFact {
   line: number;
 }
 
+/**
+ * Lời gọi ra ngoài tiến trình: HTTP tới một đường dẫn, hoặc gửi message lên một kênh (queue/topic/pattern).
+ * Bước nối ghép với route/điểm vào khớp đường dẫn hoặc tên kênh; cạnh luôn là `inferred`.
+ */
+export interface OutboundFact {
+  from: string;
+  line: number;
+  /** `prefixUnknown`: đường dẫn có phần đầu là biến (`${BASE_URL}/orders`): chỉ so phần đuôi. */
+  http?: { method: string; path: string; prefixUnknown: boolean };
+  /** `kinds`: loại điểm vào có thể nhận (MESSAGE, EVENT, QUEUE, KAFKA, SQS, SNS, PUBSUB). */
+  message?: { channel: string; kinds: string[] };
+}
+
 export interface FileFacts {
   language: string;
   imports: ImportFact[];
@@ -130,8 +143,9 @@ export interface FileFacts {
   tables: TableDefFact[];
   db: DbAccessFact[];
   mounts: MountFact[];
+  outbound: OutboundFact[];
 }
 
 export function emptyFacts(language: string): FileFacts {
-  return { language, imports: [], exports: [], reExports: [], refs: [], tables: [], db: [], mounts: [] };
+  return { language, imports: [], exports: [], reExports: [], refs: [], tables: [], db: [], mounts: [], outbound: [] };
 }

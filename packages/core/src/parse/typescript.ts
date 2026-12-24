@@ -14,6 +14,7 @@ import { fileRouteOf, HTTP_EXPORTS } from './fileRoutes.js';
 import { joinRoutePath } from './routePath.js';
 import { dbAccessOfCall, dynamoOfNew, optionString, pluralize, snakeCase, tableOfDeclarator } from './tsDb.js';
 import type { SyntaxNode } from './treeSitter.js';
+import { outboundOfCall, outboundOfNew, queueNameOfNew } from './tsOutbound.js';
 
 /**
  * Adapter cho TS/TSX/JS/JSX.
@@ -178,7 +179,9 @@ function collectFacts(root: SyntaxNode): FileFacts {
     if (!name || name.type !== 'identifier') continue;
     const value = unwrap(decl.childForFieldName('value'));
     if (!value) continue;
-    if (value.type === 'call_expression' && ROUTER_FACTORY_CALL.test(value.childForFieldName('function')?.text ?? '')) {
+    // require('express').Router() -> coi như express.Router()
+    const factory = (value.childForFieldName('function')?.text ?? '').replace(/^require\(\s*['"]([\w@/-]+)['"]\s*\)/, '$1');
+    if (value.type === 'call_expression' && ROUTER_FACTORY_CALL.test(factory)) {
       routerVars.add(name.text);
     } else if (value.type === 'new_expression' && ROUTER_FACTORY_NEW.test(value.childForFieldName('constructor')?.text ?? '')) {
       routerVars.add(name.text);
@@ -449,6 +452,8 @@ class TsWalker {
   private readonly handledRequires = new Set<number>();
   /** Field có kiểu repository/model ORM: tên field -> entity (`userRepo` -> `User`). */
   private readonly repoFields = new Map<string, string>();
+  /** Biến/field giữ queue BullMQ: `emailQueue` / `this.queue` -> tên queue. */
+  private readonly queueVars = new Map<string, string>();
 
   constructor(
     private readonly ctx: ExtractContext,
@@ -457,6 +462,47 @@ class TsWalker {
     this.facts = collectFacts(root);
     this.collectFileVars(root);
     this.collectModuleBindings(root);
+    this.collectQueueVars(root);
+  }
+
+  /** `const q = new Queue('emails')`, `this.q = new Queue('emails')`, `@InjectQueue('emails') private q: Queue`. */
+  private collectQueueVars(root: SyntaxNode): void {
+    for (const d of root.descendantsOfType('variable_declarator')) {
+      const name = d?.childForFieldName('name');
+      const queue = queueNameOfNew(d?.childForFieldName('value'));
+      if (name?.type === 'identifier' && queue) this.queueVars.set(name.text, queue);
+    }
+    for (const f of root.descendantsOfType(['public_field_definition', 'field_definition'])) {
+      const name = memberName(f?.childForFieldName('name') ?? f?.childForFieldName('property') ?? null);
+      const queue = queueNameOfNew(f?.childForFieldName('value'));
+      if (name && queue) this.queueVars.set(`this.${name}`, queue);
+    }
+    for (const a of root.descendantsOfType('assignment_expression')) {
+      const left = a?.childForFieldName('left');
+      const queue = queueNameOfNew(a?.childForFieldName('right'));
+      if (!queue || !left) continue;
+      if (left.type === 'identifier') this.queueVars.set(left.text, queue);
+      else if (left.type === 'member_expression' && left.childForFieldName('object')?.type === 'this') {
+        this.queueVars.set(`this.${left.childForFieldName('property')?.text ?? ''}`, queue);
+      }
+    }
+    for (const p of root.descendantsOfType(['required_parameter', 'optional_parameter'])) {
+      const pattern = p?.childForFieldName('pattern');
+      if (!p || pattern?.type !== 'identifier') continue;
+      for (const d of namedChildren(p).filter((c) => c.type === 'decorator')) {
+        const call = decoratorCall(d);
+        const queue = call?.name === 'InjectQueue' ? stringLiteralValue(unwrap(call.args[0] ?? null)) : undefined;
+        if (queue) this.queueVars.set(`this.${pattern.text}`, queue);
+      }
+    }
+  }
+
+  private importsFrom(test: (source: string) => boolean): boolean {
+    return this.ctx.facts.imports.some((i) => test(i.source));
+  }
+
+  private outbound(fromId: string, at: SyntaxNode, out: ReturnType<typeof outboundOfNew>): void {
+    if (out) this.ctx.facts.outbound.push({ from: fromId, line: startLineOf(at), ...out });
   }
 
   /** const x = require('./m') | const { a, b: c } = await import('./m'), ở bất kỳ đâu trong file. */
@@ -569,6 +615,17 @@ class TsWalker {
         this.ref(fromId, node.childForFieldName('constructor'), 'new', scope);
         const dynamo = dynamoOfNew(node);
         if (dynamo) this.ctx.addDb(fromId, dynamo.access, dynamo.target, node);
+        this.outbound(fromId, node, outboundOfNew(node));
+        // BullMQ consumer: new Worker('emails', processor)
+        const ctorName = node.childForFieldName('constructor')?.text;
+        const argList = node.childForFieldName('arguments');
+        const ctorArgs = (argList ? namedChildren(argList) : []).filter((c) => c.type !== 'comment');
+        const queue = stringLiteralValue(unwrap(ctorArgs[0] ?? null));
+        if (!this.ctx.isTest && ctorName === 'Worker' && queue && ctorArgs[1] && this.importsFrom((s) => s === 'bullmq' || s === 'bull')) {
+          this.addRoute(node, ['QUEUE', queue, [ctorArgs[1]]], fromId, scope, undefined);
+          for (const extra of ctorArgs.slice(2)) this.visit(extra, fromId, scope);
+          return;
+        }
         this.visit(node.childForFieldName('arguments'), fromId, scope);
         return;
       }
@@ -623,6 +680,16 @@ class TsWalker {
     const callee = call.childForFieldName('function');
     const args = call.childForFieldName('arguments');
 
+    // amqplib consumer: channel.consume('orders', handler)
+    if (!this.ctx.isTest && callee?.type === 'member_expression' && callee.childForFieldName('property')?.text === 'consume' && args) {
+      const list = namedChildren(args).filter((a) => a.type !== 'comment');
+      const queue = stringLiteralValue(unwrap(list[0] ?? null));
+      if (queue && list[1] && this.importsFrom((s) => s === 'amqplib' || s.startsWith('amqplib/') || s === 'amqp-connection-manager')) {
+        this.addRoute(call, ['QUEUE', queue, [list[1]]], fromId, scope, statement);
+        return;
+      }
+    }
+
     // Express/Koa/Hono: router.use('/api/orders', ordersRouter | require('./orders')) -> gắn route của module đó dưới tiền tố.
     if (callee?.type === 'member_expression' && callee.childForFieldName('property')?.text === 'use' && args) {
       const obj = callee.childForFieldName('object');
@@ -666,6 +733,7 @@ class TsWalker {
       }
     }
     for (const hit of dbAccessOfCall(call, (field) => this.repoFields.get(field))) this.ctx.addDb(fromId, hit.access, hit.target, call);
+    this.outbound(fromId, call, outboundOfCall(call, (q) => this.queueVars.get(q)));
     this.sequelizeInit(call);
     // Phần bên trong callee (ví dụ a().b(): lời gọi a()).
     if (callee && callee.type === 'member_expression') this.visitMemberObject(callee, fromId, scope);
@@ -1045,6 +1113,13 @@ class TsWalker {
     const controller = classDecorators.find((c) => c.name === 'Controller');
     const isResolver = classDecorators.some((c) => c.name === 'Resolver');
     const controllerPrefix = controller ? (decoratorPath(controller.args[0]) ?? '') : undefined;
+    // NestJS Bull/BullMQ: @Processor('emails') + @Process() hoặc WorkerHost.process()
+    const processor = classDecorators.find((c) => c.name === 'Processor');
+    const processorQueue =
+      processor && !this.ctx.isTest && this.importsFrom((s) => s === '@nestjs/bull' || s === '@nestjs/bullmq')
+        ? (stringLiteralValue(unwrap(processor.args[0] ?? null)) ?? optionString(unwrap(processor.args[0] ?? null), 'name'))
+        : undefined;
+    const processMethods: string[] = [];
     this.entityClass(classDecorators, name, id, anchor, cls);
 
     const body = cls.childForFieldName('body');
@@ -1080,6 +1155,17 @@ class TsWalker {
         const methodName = memberName(member.childForFieldName('name'));
         if (methodName) this.nestEntryPoints(memberDecorators, { className: qualifiedName, methodName, classId: id, prefix: controllerPrefix, isResolver });
       }
+      if (memberId && processorQueue && member.type === 'method_definition') {
+        const methodName = memberName(member.childForFieldName('name'));
+        const isProcess = memberDecorators.some((d) => decoratorCall(d)?.name === 'Process') || methodName === 'process';
+        if (methodName && isProcess) processMethods.push(methodName);
+      }
+    }
+    if (processorQueue && processMethods.length > 0) {
+      const routeName = `QUEUE ${processorQueue}`;
+      const from = decoratorsBefore.find((d) => decoratorCall(d)?.name === 'Processor') ?? cls;
+      const routeId = this.ctx.addSymbol({ kind: 'route', name: routeName, qualifiedName: routeName, from, parentId: id, doc: undefined });
+      for (const m of processMethods) this.ctx.addRef(routeId, { head: { type: 'typed', typeName: qualifiedName }, path: [m] }, 'handler', from);
     }
   }
 

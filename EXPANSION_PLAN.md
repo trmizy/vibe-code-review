@@ -44,7 +44,9 @@ Bảng và collection đều là nút `table`. Nguồn định nghĩa được g
   - Firestore.
 - Redis: không có khái niệm bảng, nên chỉ ghi nhận "dùng Redis" nếu cần. Để sau.
 
-## Đợt 10: microservice
+## Đợt 10: microservice (xong)
+
+Đã làm: HTTP client TS/JS và Python, NestJS ClientProxy, BullMQ (producer + Worker + `@Processor`), RabbitMQ (amqplib, pika), Kafka producer, SQS/SNS (AWS SDK v3), Pub/Sub, Celery `.delay`. Khớp chạy trên toàn repo nên service khác thư mục vẫn nối được. Chưa làm: Angular `HttpClient` qua biến thành viên tên khác (`this.http` thì có), consumer Kafka viết bằng code (ghi ở BACKLOG).
 
 - Nối lời gọi HTTP phía client (`fetch`, `axios`, `got`, `ky`, `requests`, `httpx`, `HttpClient`) có đường dẫn literal với route khớp path. Đánh dấu `inferred`.
 - Nối producer và consumer của queue/topic theo tên literal (SQS, SNS, Kafka, RabbitMQ, BullMQ, Celery). Đánh dấu `inferred`.

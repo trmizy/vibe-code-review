@@ -65,3 +65,8 @@
 - Khớp mô tả (doc) với bản dịch nhiều từ: "mỗi ngày" -> `perday` không khớp chữ "per day" trong comment.
 - Grammar TypeScript còn có thể báo lỗi với dạng khác chưa gặp; bản vá ở `parse/tsWorkarounds.ts` chỉ xử lý 3 dạng đã thấy. Khi có grammar mới hơn trong @vscode/tree-sitter-wasm thì thử bỏ bản vá.
 - CLI cho phép truyền từ điển riêng của project (setting `codemap.dictionary` mới có trong extension).
+
+## Từ đợt 10 (microservice)
+
+- Consumer Kafka viết bằng code (kafkajs `consumer.subscribe({ topic })` + `consumer.run`, Python `KafkaConsumer('topic')`) chưa thành điểm vào `KAFKA topic`; mới có trigger Kafka từ serverless.yml/SAM.
+- URL ghép từ hằng ở file khác (`const API = '/api'` import vào) chưa được thay giá trị; hiện coi là tiền tố không biết và chỉ so phần đuôi.

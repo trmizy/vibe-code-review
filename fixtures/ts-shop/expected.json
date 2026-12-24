@@ -599,6 +599,20 @@
       "line": 10
     },
     {
+      "kind": "tests",
+      "from": "file:test/orders.test.ts",
+      "to": "route:src/routes/orders.ts#POST /api/orders",
+      "confidence": "inferred",
+      "line": 10
+    },
+    {
+      "kind": "tests",
+      "from": "file:test/orders.test.ts",
+      "to": "route:src/routes/orders.ts#GET /api/orders",
+      "confidence": "inferred",
+      "line": 15
+    },
+    {
       "kind": "reads",
       "from": "function:src/repositories/orderRepository.ts#findOrders",
       "to": "table:orders",
