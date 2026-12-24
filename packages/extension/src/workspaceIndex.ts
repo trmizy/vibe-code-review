@@ -137,6 +137,10 @@ export class WorkspaceIndex implements vscode.Disposable {
   /** "Vừa sửa": so với HEAD cho mọi thư mục gốc; id và đường dẫn đã có tiền tố như trên bản đồ. */
   changes(): Promise<ChangesPayload> {
     let result: ChangesPayload = { status: 'ok', noCommits: false, files: [], changed: [], deleted: [] };
+    if (!vscode.workspace.isTrusted) {
+      // Workspace chưa tin cậy: không chạy chương trình nào trong thư mục này, kể cả git.
+      return Promise.resolve({ ...result, status: 'error', message: 'Workspace chưa được tin cậy nên "Vừa sửa" bị tắt (cần chạy git). Bản đồ, tìm kiếm và trích xuất vẫn dùng được.' });
+    }
     return this.enqueue(async () => {
       const messages: string[] = [];
       let okRoots = 0;

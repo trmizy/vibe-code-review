@@ -1,8 +1,8 @@
 {
   "name": "codemap",
   "displayName": "CodeMap",
-  "description": "Google Maps cho source code: tìm, xem liên kết và trích xuất code.",
-  "version": "0.0.1",
+  "description": "Google Maps cho source code: bản đồ code, tìm bằng tiếng Việt, trích xuất cho AI, xem ảnh hưởng và \"vừa sửa\". Mọi thứ chạy trên máy.",
+  "version": "0.1.0",
   "publisher": "codemap-local",
   "private": true,
   "license": "UNLICENSED",
@@ -100,10 +100,32 @@
   },
   "scripts": {
     "build": "node esbuild.mjs",
-    "watch": "node esbuild.mjs --watch"
+    "watch": "node esbuild.mjs --watch",
+    "package": "node esbuild.mjs --production && npx --yes @vscode/vsce@3.9.2 package --no-dependencies --skip-license --out codemap-0.1.0.vsix"
   },
   "devDependencies": {
     "@codemap/core": "*",
     "@codemap/webview": "*"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/trmizy/vibe-code-review.git"
+  },
+  "keywords": [
+    "code map",
+    "call graph",
+    "impact analysis",
+    "vietnamese",
+    "ai"
+  ],
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": "limited",
+      "description": "Workspace chưa tin cậy: vẫn xem bản đồ, tìm và trích xuất (chỉ đọc file). \"Vừa sửa\" bị tắt vì cần chạy git."
+    },
+    "virtualWorkspaces": {
+      "supported": false,
+      "description": "CodeMap cần đọc file trên đĩa."
+    }
   }
 }

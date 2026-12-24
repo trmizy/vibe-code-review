@@ -1,0 +1,104 @@
+# CodeMap: Google Maps cho source code
+
+CodeMap vẽ cả repo thành một bản đồ: thư mục, file, hàm, API và bảng DB nằm chung một chỗ. Bạn tìm bằng tiếng Việt, bấm vào một hàm để thấy ai gọi nó và nó gọi gì, trích xuất code để dán cho AI, xem sửa một chỗ thì ảnh hưởng tới đâu, và xem AI vừa đụng vào những gì.
+
+Mọi thứ chạy trên máy bạn: không server, không tài khoản, không gọi AI, không gửi dữ liệu đi đâu.
+
+## Cài đặt
+
+1. Mở VS Code, vào Extensions, bấm `...` rồi chọn **Install from VSIX...**.
+2. Chọn file `codemap-0.1.0.vsix`.
+3. Mở thư mục dự án, nhấn `Ctrl+Shift+P` và chạy **CodeMap: Mở bản đồ**.
+
+Lần đầu CodeMap quét cả repo (repo vài trăm file mất dưới 1 giây, vài nghìn file mất vài giây). Những lần sau chỉ quét file đã đổi. Khi bạn lưu một file, bản đồ tự cập nhật.
+
+Cần VS Code 1.90 trở lên. Tính năng "Vừa sửa" cần cài `git`.
+
+## 5 thao tác chính
+
+### 1. Xem bản đồ
+
+- Cuộn chuột để zoom, kéo để di chuyển, phím `0` để xem toàn bộ.
+- Bấm một ô để xem chi tiết: ai gọi nó (đường cam), nó gọi gì (đường xanh), bảng DB nó đọc/ghi, test của nó. Nét đứt là liên kết **suy đoán**, nét liền là **chắc chắn**.
+- Bấm đúp hoặc nhấn `Enter` để mở code đúng dòng.
+- Trong editor, chuột phải rồi chọn **CodeMap: Hiện trên bản đồ** (`Ctrl+Alt+M`) để bay tới hàm đang đặt con trỏ.
+
+### 2. Tìm
+
+- Ô tìm kiếm luôn nằm trên bản đồ. Nhấn `/` hoặc `Ctrl+F` trong bản đồ, hoặc chạy **CodeMap: Tìm** (`Ctrl+Alt+F`).
+- Gõ tên hàm, đường dẫn API, tên bảng, hoặc tiếng Việt có dấu hay không dấu đều được: `đăng nhập`, `hoan tien`, `tạo đơn hàng`, `bảng sản phẩm`.
+- Bộ lọc: Tất cả, API, Bảng DB, Hàm, Dùng nhiều nhất. Phím mũi tên để chọn, `Enter` để bay tới, `Esc` để xoá.
+- Thêm từ điển riêng trong setting `codemap.dictionary`, ví dụ:
+
+  ```json
+  "codemap.dictionary": { "chuyển khoản": ["transfer", "bank"], "phiếu nhập": ["receipt", "grn"] }
+  ```
+
+### 3. Trích xuất cho AI
+
+- Bấm **Trích xuất** ở bảng chi tiết hoặc trên kết quả tìm, nhấn phím `E`, hoặc chuột phải trong editor rồi chọn **CodeMap: Trích xuất**.
+- Chọn phạm vi: chỉ đoạn này, kèm code nó gọi trực tiếp (mặc định), hoặc kèm toàn bộ phụ thuộc trong repo. Có thể bật hoặc tắt danh sách nơi gọi và schema bảng DB.
+- Có hai preset: **Cho AI** (có sẵn dòng yêu cầu để trống ở đầu) và **Cho sếp** (tóm tắt liên kết trước, code để cuối).
+- Code được lấy nguyên văn, kể cả phần chưa lưu trong editor. Hộp trích xuất hiện số dòng và số token **ước lượng**, và cảnh báo nếu thấy chuỗi giống khóa bí mật trước khi sao chép hoặc lưu.
+- Hành động: Sao chép, Lưu file `.md`, Mở trong tab mới.
+
+### 4. Sửa thì ảnh hưởng gì, và chỉ đường
+
+- Ở bảng chi tiết, bấm **Sửa thì ảnh hưởng gì** (phím `I`): CodeMap đếm số API, số nơi trong code và số test phụ thuộc vào mục đó. Bản đồ tô màu theo khoảng cách, và mỗi mục ghi rõ đi qua những hàm nào. Phần chỉ tới được qua liên kết suy đoán được tách riêng.
+- **Chỉ đường**: bấm **Chỉ đường từ đây** ở điểm đầu, chọn điểm cuối, rồi bấm **Chỉ đường tới đây**. Bản đồ đánh số từng chặng, mỗi chặng có dòng code chứng minh. Bạn có thể trích xuất cả đường đi. Nếu không có đường, CodeMap nói rõ và thử chiều ngược lại.
+
+### 5. Vừa sửa (xem sau mỗi lần AI viết code)
+
+Bấm **Vừa sửa** trên thanh công cụ hoặc chạy **CodeMap: Vừa sửa (so với HEAD)**. CodeMap so code hiện tại với commit HEAD, tính cả file mới chưa track, và cho biết:
+
+- AI đã đụng những hàm nào, gom theo file, để bạn thấy chỗ nào nằm ngoài phạm vi yêu cầu.
+- Hàm bị xoá hoặc đổi tên mà vẫn còn nơi gọi tới (chỉ đúng dòng).
+- API nên thử lại và test nên chạy.
+- Code khác bị ảnh hưởng.
+
+## Ngôn ngữ hỗ trợ
+
+| Ngôn ngữ | Đọc được |
+|---|---|
+| TypeScript, TSX, JavaScript, JSX | hàm, class, method, import/export, `require`, route kiểu Express (`app.get`, `router.post`... với Express, Fastify, Koa Router, Hono, Polka), middleware, decorator, JSX component, Prisma client |
+| Python | hàm, class, import, route Flask/FastAPI (`@app.route`, `@router.get`...), decorator, ORM SQLAlchemy/SQLModel/Django/Flask-SQLAlchemy |
+| SQL | `CREATE TABLE`, câu SQL trong chuỗi (chỉ nối tới bảng đã biết) |
+| Prisma | `model`, `@@map` |
+
+CodeMap tự bỏ qua thư mục và file theo `.gitignore`, `node_modules`, môi trường ảo Python, file build, file minified, file quá lớn (trên 600 KB), file nhị phân và `.env`.
+
+## Giới hạn
+
+- CodeMap **đọc code tĩnh**. Nó có thể bỏ sót lời gọi qua tên chuỗi, event, queue, dependency injection, reflection, hay code sinh ra lúc chạy. Không thấy ảnh hưởng **không** có nghĩa là sửa sẽ không làm hỏng gì.
+- Chưa nhận route khai báo bằng decorator của NestJS (`@Get()` trong controller) và route Django trong `urlpatterns`: các hàm này vẫn có trên bản đồ, nhưng không hiện thành API.
+- Liên kết **suy đoán** (nét đứt) chỉ được tạo khi chỉ có đúng một hàm trùng tên trong cùng ngôn ngữ. Hãy kiểm tra lại các liên kết này trước khi tin.
+- Số token chỉ là ước lượng (số ký tự chia 4), không phải số thật của model nào.
+- Cảnh báo khóa bí mật dựa trên mẫu chuỗi thường gặp. Nó không bắt được mọi loại khóa.
+- Trong workspace chưa được tin cậy (Restricted Mode), "Vừa sửa" bị tắt vì cần chạy git. Các tính năng khác vẫn dùng được.
+- Không hỗ trợ workspace ảo (ví dụ mở repo trực tiếp từ GitHub trên web).
+
+## Dữ liệu không rời máy
+
+Đây là điều đã kiểm tra trong code, không chỉ là lời hứa:
+
+- Extension không gọi mạng. Không có `fetch`, `http`, `https`, `net` hay WebSocket nào trong code của CodeMap.
+- Giao diện bản đồ chạy với Content Security Policy `default-src 'none'`: chỉ chạy script của chính extension (có nonce), không tải gì từ mạng.
+- CodeMap chỉ **đọc** file trong repo và không bao giờ chạy code của dự án. Chương trình ngoài duy nhất nó gọi là `git`, và chỉ với các lệnh đọc (`rev-parse`, `status`, `diff`, `cat-file`). Các lệnh này chạy với `core.fsmonitor=false`, `--no-ext-diff`, `--no-textconv` và `GIT_OPTIONAL_LOCKS=0`, để cấu hình của repo không thể khiến git chạy chương trình khác hay ghi vào repo.
+- Cache chỉ mục nằm trong thư mục lưu trữ riêng của extension mà VS Code cấp, không ghi vào repo của bạn.
+- Nội dung chỉ rời khỏi CodeMap khi chính bạn bấm Sao chép (vào clipboard), Lưu (vào file bạn chọn) hoặc Mở tab mới.
+
+## Lệnh
+
+| Lệnh | Phím tắt |
+|---|---|
+| CodeMap: Mở bản đồ | |
+| CodeMap: Tìm | `Ctrl+Alt+F` (Mac: `Cmd+Alt+Shift+F`) |
+| CodeMap: Vừa sửa (so với HEAD) | |
+| CodeMap: Hiện trên bản đồ | `Ctrl+Alt+M` (Mac: `Cmd+Alt+M`) |
+| CodeMap: Trích xuất | |
+
+Phím trong bản đồ: `+` và `-` để zoom, mũi tên để di chuyển, `0` để xem toàn bộ, `Enter` để mở code, `E` để trích xuất, `I` để xem ảnh hưởng, `/` để tìm, `Esc` để đóng.
+
+## Giấy phép bên thứ ba
+
+Xem [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). Mọi thành phần đi kèm đều theo giấy phép MIT.
