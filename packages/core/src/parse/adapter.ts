@@ -9,6 +9,11 @@ export interface LanguageAdapter {
   readonly extensions: readonly string[];
   /** Tên file grammar WASM cho file này (adapter dùng tree-sitter). */
   grammarFor?(path: string): string;
+  /**
+   * Sửa văn bản trước khi đưa vào parser (vá lỗi grammar). Phải giữ nguyên độ dài và ký xuống dòng;
+   * nếu không, indexer bỏ qua kết quả và parse văn bản gốc.
+   */
+  prepareSource?(source: string, path: string): string;
   /** Duyệt cây cú pháp và đưa node/cạnh/facts vào ctx. */
   extract?(root: SyntaxNode, ctx: ExtractContext): void;
   /** Adapter không cần tree-sitter (ví dụ schema .sql, .prisma): đọc thẳng văn bản. */

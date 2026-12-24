@@ -8,6 +8,7 @@ import {
 import type { Ref, RefHead, RefRole } from './facts.js';
 import { sqlTablesInString } from './sql.js';
 import { cleanJsComment } from './text.js';
+import { prepareTypeScriptSource } from './tsWorkarounds.js';
 import type { SyntaxNode } from './treeSitter.js';
 
 /**
@@ -291,11 +292,25 @@ function addParams(fn: SyntaxNode, scope: Scope): void {
   }
 }
 
+/**
+ * `require('./m')`, `import('./m')` hay `await import('./m')` dùng làm giá trị khởi tạo: trả về call và module.
+ * Tên gán từ đây là tên import (kể cả khi khai báo trong thân hàm, ví dụ test nạp module trong `it(...)`).
+ */
+function moduleCall(value: SyntaxNode | null): { call: SyntaxNode; source: string } | undefined {
+  const v = unwrap(value);
+  if (v?.type !== 'call_expression') return undefined;
+  const callee = v.childForFieldName('function');
+  if (!(callee?.type === 'import' || (callee?.type === 'identifier' && callee.text === 'require'))) return undefined;
+  const source = stringLiteralValue(v.childForFieldName('arguments')?.namedChild(0));
+  return source === undefined ? undefined : { call: v, source };
+}
+
 /** Biến cục bộ khai báo trong thân hàm (kể cả hàm lồng: gần đúng, đủ để không nối nhầm ra ngoài). */
 function addLocals(body: SyntaxNode, scope: Scope): void {
   for (const d of body.descendantsOfType(['variable_declarator', 'function_declaration', 'class_declaration', 'catch_clause', 'for_in_statement'])) {
     if (!d) continue;
     if (d.type === 'variable_declarator') {
+      if (moduleCall(d.childForFieldName('value'))) continue;
       const name = d.childForFieldName('name');
       if (name?.type === 'identifier') {
         scope.vars.set(name.text, typeFromAnnotation(d.childForFieldName('type')) ?? typeFromValue(d.childForFieldName('value')));
@@ -324,6 +339,34 @@ class TsWalker {
   ) {
     this.facts = collectFacts(root);
     this.collectFileVars(root);
+    this.collectModuleBindings(root);
+  }
+
+  /** const x = require('./m') | const { a, b: c } = await import('./m'), ở bất kỳ đâu trong file. */
+  private collectModuleBindings(root: SyntaxNode): void {
+    for (const d of root.descendantsOfType('variable_declarator')) {
+      const nameNode = d?.childForFieldName('name');
+      const bound = moduleCall(d?.childForFieldName('value') ?? null);
+      if (!nameNode || !bound) continue;
+      const { call, source } = bound;
+      this.handledRequires.add(call.id);
+      const line = startLineOf(call);
+      if (nameNode.type === 'identifier') {
+        this.ctx.facts.imports.push({ local: nameNode.text, source, imported: '*', line });
+      } else if (nameNode.type === 'object_pattern') {
+        for (const p of namedChildren(nameNode)) {
+          if (p.type === 'shorthand_property_identifier_pattern') {
+            this.ctx.facts.imports.push({ local: p.text, source, imported: p.text, line });
+          } else if (p.type === 'pair_pattern') {
+            const key = memberName(p.childForFieldName('key'));
+            const local = patternNames(p.childForFieldName('value'))[0];
+            if (key && local) this.ctx.facts.imports.push({ local, source, imported: key, line });
+          }
+        }
+      } else {
+        this.ctx.facts.imports.push({ local: '', source, imported: '*', line });
+      }
+    }
   }
 
   // ---------- phạm vi file ----------
@@ -466,7 +509,7 @@ class TsWalker {
       const src = stringLiteralValue(args?.namedChild(0));
       if (src !== undefined) this.ctx.facts.imports.push({ local: '', source: src, imported: '*', line: startLineOf(call) });
     }
-    if (callee?.type === 'import') {
+    if (callee?.type === 'import' && !this.handledRequires.has(call.id)) {
       const src = stringLiteralValue(args?.namedChild(0));
       if (src !== undefined) this.ctx.facts.imports.push({ local: '', source: src, imported: '*', line: startLineOf(call) });
     }
@@ -721,28 +764,8 @@ class TsWalker {
     const value = unwrap(d.childForFieldName('value'));
     if (!nameNode || !value) return;
 
-    // const x = require('./m') | const { a, b: c } = require('./m')
-    if (value.type === 'call_expression' && value.childForFieldName('function')?.text === 'require') {
-      const source = stringLiteralValue(value.childForFieldName('arguments')?.namedChild(0));
-      if (source !== undefined) {
-        this.handledRequires.add(value.id);
-        const line = startLineOf(value);
-        if (nameNode.type === 'identifier') {
-          this.ctx.facts.imports.push({ local: nameNode.text, source, imported: '*', line });
-        } else if (nameNode.type === 'object_pattern') {
-          for (const p of namedChildren(nameNode)) {
-            if (p.type === 'shorthand_property_identifier_pattern') {
-              this.ctx.facts.imports.push({ local: p.text, source, imported: p.text, line });
-            } else if (p.type === 'pair_pattern') {
-              const key = memberName(p.childForFieldName('key'));
-              const local = patternNames(p.childForFieldName('value'))[0];
-              if (key && local) this.ctx.facts.imports.push({ local, source, imported: key, line });
-            }
-          }
-        }
-        return;
-      }
-    }
+    // const x = require('./m') | const { a } = await import('./m'): đã ghi thành import ở collectModuleBindings.
+    if (moduleCall(value)) return;
 
     if (nameNode.type !== 'identifier') {
       this.visit(value, scope.parentId, this.fileScope);
@@ -979,6 +1002,10 @@ export const typescriptAdapter: LanguageAdapter = {
     if (/\.(ts|mts|cts)$/i.test(path)) return 'tree-sitter-typescript.wasm';
     if (/\.tsx$/i.test(path)) return 'tree-sitter-tsx.wasm';
     return 'tree-sitter-javascript.wasm';
+  },
+  prepareSource(source, path) {
+    // Chỉ TypeScript: với JS, `a < b > \`x\`` là phép so sánh, không được đụng.
+    return /\.(ts|tsx|mts|cts)$/i.test(path) ? prepareTypeScriptSource(source) : source;
   },
   extract(root, ctx) {
     new TsWalker(ctx, root).statements(root, { parentId: ctx.fileNodeId, prefix: '' });

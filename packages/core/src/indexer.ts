@@ -132,7 +132,9 @@ export class Indexer {
     if (!adapter.grammarFor || !adapter.extract) return done();
     let tree;
     try {
-      tree = await this.pool.parse(adapter.grammarFor(path), source);
+      const prepared = adapter.prepareSource?.(source, path);
+      const input = prepared !== undefined && prepared.length === source.length ? prepared : source;
+      tree = await this.pool.parse(adapter.grammarFor(path), input);
       adapter.extract(tree.rootNode, ctx);
       return done(tree.rootNode.hasError ? { file: path, kind: 'syntax', message: describeSyntaxError(tree.rootNode) } : undefined);
     } catch (err) {

@@ -472,5 +472,125 @@
     "favorite",
     "like",
     "bookmark"
+  ],
+  "giới hạn": [
+    "limit",
+    "limiter",
+    "ratelimit",
+    "quota",
+    "throttle",
+    "cap"
+  ],
+  "hạn mức": [
+    "quota",
+    "limit",
+    "allowance"
+  ],
+  "câu hỏi": [
+    "question",
+    "ask",
+    "prompt",
+    "query"
+  ],
+  "hỏi": [
+    "ask",
+    "question",
+    "prompt"
+  ],
+  "mỗi ngày": [
+    "daily",
+    "perday",
+    "day"
+  ],
+  "hằng ngày": [
+    "daily"
+  ],
+  "hàng ngày": [
+    "daily"
+  ],
+  "tần suất": [
+    "rate",
+    "frequency"
+  ],
+  "trả lời": [
+    "answer",
+    "reply",
+    "response"
+  ],
+  "số lượng": [
+    "count",
+    "quantity",
+    "amount",
+    "total"
+  ],
+  "tối đa": [
+    "max",
+    "maximum",
+    "limit"
+  ],
+  "tối thiểu": [
+    "min",
+    "minimum"
+  ],
+  "lịch sử": [
+    "history",
+    "log",
+    "audit"
+  ],
+  "trò chuyện": [
+    "chat",
+    "conversation",
+    "message"
+  ],
+  "gợi ý": [
+    "suggest",
+    "suggestion",
+    "recommend",
+    "recommendation"
+  ],
+  "lượt": [
+    "count",
+    "usage",
+    "attempt",
+    "turn"
+  ],
+  "sử dụng": [
+    "usage",
+    "use"
+  ],
+  "chặn": [
+    "block",
+    "ban",
+    "deny"
+  ],
+  "khóa": [
+    "lock",
+    "key",
+    "ban"
+  ],
+  "hết hạn": [
+    "expire",
+    "expired",
+    "expiry",
+    "ttl"
+  ],
+  "gói": [
+    "plan",
+    "package",
+    "subscription",
+    "tier"
+  ],
+  "tập luyện": [
+    "workout",
+    "exercise",
+    "training"
+  ],
+  "bài tập": [
+    "exercise",
+    "workout"
+  ],
+  "huấn luyện viên": [
+    "coach",
+    "trainer"
   ]
 }

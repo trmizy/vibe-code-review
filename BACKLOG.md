@@ -59,3 +59,10 @@
 
 - CLI quét lại cả repo mỗi lần gọi (django: khoảng 11 s). Nên có cache trên đĩa (ngoài repo, ví dụ thư mục cache của người dùng) dùng lại file chưa đổi theo size + mtime, như extension đang làm trong bộ nhớ.
 - MCP server bọc các lệnh search/extract/impact/changes để agent gọi như tool, giữ index trong bộ nhớ giữa các lần gọi (cần thêm dependency `@modelcontextprotocol/sdk`).
+
+## Từ lần chạy thử trên repo thật (Gymini, 4.239 file)
+
+- Gọi method qua instance được export (`export const authService = new AuthService()` rồi `authService.changePassword()` ở file khác) chưa nối được, kể cả với import tĩnh. Object literal (`export const authService = { changePassword() {} }`) thì đã nối được.
+- Khớp mô tả (doc) với bản dịch nhiều từ: "mỗi ngày" -> `perday` không khớp chữ "per day" trong comment.
+- Grammar TypeScript còn có thể báo lỗi với dạng khác chưa gặp; bản vá ở `parse/tsWorkarounds.ts` chỉ xử lý 3 dạng đã thấy. Khi có grammar mới hơn trong @vscode/tree-sitter-wasm thì thử bỏ bản vá.
+- CLI cho phép truyền từ điển riêng của project (setting `codemap.dictionary` mới có trong extension).

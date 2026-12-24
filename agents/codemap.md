@@ -10,6 +10,8 @@ Lệnh gọi CLI (cần Node 18+):
 
 `<repo>` là thư mục gốc của project (thường là `.`). Mỗi lần gọi quét lại cả repo: repo khoảng 100 file mất dưới nửa giây, repo khoảng 3000 file mất cỡ 11 giây. Vì vậy hãy gom câu hỏi lại, đừng gọi lặp vô ích.
 
+Mỗi lệnh in ra stderr thời gian quét và, nếu có, số file bị lỗi cú pháp. Khi có dòng "Lưu ý: N file có lỗi cú pháp", kết quả có thể thiếu phần code trong các file đó: chạy `inspect` để xem file nào, và đừng kết luận "không có" chỉ dựa vào CodeMap.
+
 ## Khi nào dùng
 
 - Cần tìm nơi một tính năng được cài đặt, nhất là khi chỉ biết mô tả ("đổi mật khẩu", "tính tổng đơn hàng", "API tạo đơn"): dùng `search` trước khi grep mò.
@@ -29,7 +31,7 @@ Không cần dùng khi đã biết chính xác file và dòng cần sửa, hoặ
 {{CLI}} search . users --filter table --json
 ```
 
-Tìm được bằng tiếng Việt có dấu hoặc không dấu, tiếng Anh, tên hàm, đường dẫn route. `--filter`: `all` (mặc định), `api`, `table`, `function`, `popular`. `--limit N` (mặc định 10).
+Tìm được bằng tiếng Việt có dấu hoặc không dấu, tiếng Anh, tên hàm, đường dẫn route. Từ khóa ngắn, đúng tên trong code (`rate limit ai`, `changePassword`) cho kết quả chắc hơn câu mô tả dài; nếu câu mô tả ra ít kết quả, thử lại bằng từ khóa tiếng Anh. `--filter`: `all` (mặc định), `api`, `table`, `function`, `popular`. `--limit N` (mặc định 10).
 
 Mỗi kết quả có `id`, `kind`, `name`, `file`, `line`, `match`, `score`, `usage` (số nơi dùng); route có thêm `handler` (id hàm xử lý). Dùng `id` cho các lệnh sau. Kết quả `match: "code"` hay `"doc"` có điểm thấp, chỉ là gợi ý: hãy mở file kiểm tra.
 

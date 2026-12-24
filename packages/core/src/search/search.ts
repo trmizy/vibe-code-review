@@ -60,6 +60,22 @@ const KIND_HINTS: Record<string, readonly NodeKind[]> = {
   function: ['function', 'method'],
 };
 
+/**
+ * Từ đệm (đã bỏ dấu) trong câu mô tả, không mang nghĩa để tìm: "giới hạn *số* câu hỏi AI *mỗi* ngày".
+ * Chỉ bỏ khi câu có nhiều từ và từ đó không nằm trong một cụm của từ điển (cụm được khớp trước).
+ */
+const FILLER_WORDS = new Set([
+  'cac', 'nhung', 'cua', 'cho', 'va', 'voi', 'khi', 'de', 'duoc', 'theo', 'trong', 'mot', 'la', 'thi', 'ma', 'nay',
+  'so', 'moi', 'cai', 'viec', 'phan', 'nao', 'gi', 'o', 'tai', 'ra', 'vao', 'bi', 'da', 'dang', 'se', 'hay', 'hoac',
+  'tu', 'den', 've', 'nhu',
+  'the', 'a', 'an', 'of', 'for', 'to', 'in', 'on', 'and', 'or', 'by', 'with', 'per',
+]);
+
+/** Câu từ bao nhiêu khái niệm trở lên thì cho phép khớp một phần (câu mô tả dài). */
+const PARTIAL_MIN_CONCEPTS = 3;
+/** Trừ điểm cho mỗi khái niệm không khớp, để kết quả khớp đủ luôn đứng trên. */
+const MISSING_PENALTY = 15;
+
 const KIND_RANK: Record<NodeKind, number> = { route: 0, function: 1, method: 1, class: 2, table: 3, file: 4, folder: 5 };
 
 /** Bỏ dấu tiếng Việt và viết thường. */
@@ -191,7 +207,9 @@ export class SearchIndex {
         i++;
       }
     }
-    return out;
+    if (out.length <= 1) return out;
+    const meaningful = out.filter((c) => c.alternatives.length > 1 || !FILLER_WORDS.has(c.original));
+    return meaningful.length > 0 ? meaningful : out;
   }
 
   search(query: string, options: SearchOptions = {}): SearchResult[] {
@@ -199,6 +217,7 @@ export class SearchIndex {
     const limit = options.limit ?? 50;
     const concepts = this.concepts(query);
     const whole = compactOf(query);
+    const sentence = /\S\s+\S/.test(query);
     const results: SearchResult[] = [];
     const mergeHandlers = filter !== 'function';
     for (const entry of this.entries) {
@@ -216,6 +235,10 @@ export class SearchIndex {
           let sum = 0;
           let weakest: { score: number; match: MatchKind; term: string } | undefined;
           let counted = 0;
+          let missing = 0;
+          // Câu mô tả dài (gõ có dấu cách, không phải một tên như test_calculate_total): cho phép thiếu,
+          // miễn khớp được quá nửa số khái niệm (và ít nhất 2).
+          const allowMissing = sentence && concepts.length >= PARTIAL_MIN_CONCEPTS;
           for (const c of concepts) {
             const hint = KIND_HINTS[c.original];
             if (hint?.includes(entry.node.kind)) continue;
@@ -226,15 +249,19 @@ export class SearchIndex {
               if (s && (!top || s.score > top.score)) top = s;
             }
             if (!top) {
-              sum = -1;
-              break;
+              missing++;
+              if (!allowMissing) break;
+              continue;
             }
             sum += top.score;
             if (!weakest || top.score < weakest.score) weakest = top;
           }
-          if (sum > 0 && weakest && counted > 0) {
-            // Nhiều từ: trung bình cộng với từ khớp yếu nhất (từ yếu kéo điểm xuống).
-            const combined = { score: (sum / counted + weakest.score) / 2 - 1, match: weakest.match, term: concepts.map((c) => c.original).join(' ') };
+          const matched = counted - missing;
+          const enough = missing === 0 || (allowMissing && matched >= 2 && matched * 2 > counted);
+          if (enough && sum > 0 && weakest && matched > 0) {
+            // Nhiều từ: trung bình cộng với từ khớp yếu nhất (từ yếu kéo điểm xuống); thiếu khái niệm nào trừ điểm khái niệm đó.
+            const score = (sum / matched + weakest.score) / 2 - 1 - missing * MISSING_PENALTY;
+            const combined = { score, match: weakest.match, term: concepts.map((c) => c.original).join(' ') };
             if (!best || combined.score > best.score) best = combined;
           }
         } else {
@@ -288,6 +315,8 @@ function scoreTerm(entry: Entry, term: string, translated: boolean): { score: nu
   if (entry.compact.includes(term) || entry.qualified.includes(term)) {
     const wholeWord = entry.words.includes(term);
     const wordPrefix = !wholeWord && entry.words.some((w) => w.startsWith(term));
+    // Từ quá ngắn ("ai", "id") chỉ tính khi đứng đầu một từ: "ai" không được khớp vào giữa "daily".
+    if (term.length <= 2 && !wholeWord && !wordPrefix) return undefined;
     return hit('contains', wholeWord ? WORD_BONUS : wordPrefix ? WORD_BONUS / 2 : 0);
   }
   // Đường dẫn: nhóm theo từ để "order" khớp orders/, order_service.py...

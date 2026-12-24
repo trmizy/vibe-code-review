@@ -106,6 +106,39 @@ describe('quy tắc nối lời gọi', () => {
     ]);
   });
 
+  it('require/import() gán tên trong thân hàm (test nạp module trong it) vẫn nối về module', async () => {
+    const index = await repo({
+      'src/auth.ts': [
+        'export const authService = {',
+        '  async changePassword() {},',
+        '};',
+        'export function logout() {}',
+      ].join('\n'),
+      'src/util.js': 'function slug() {}\nmodule.exports = { slug };',
+      'test/auth.test.ts': [
+        "it('đổi mật khẩu', async () => {",
+        "  const { authService } = await import('../src/auth');",
+        '  await authService.changePassword();',
+        '});',
+        "it('đăng xuất', async () => {",
+        "  const auth = await import('../src/auth');",
+        '  auth.logout();',
+        '});',
+      ].join('\n'),
+      'src/job.ts': [
+        'export function job() {',
+        "  const { slug } = require('./util');",
+        '  slug();',
+        '}',
+      ].join('\n'),
+    });
+    const calls = callsOf(index);
+    expect(calls).toContain('calls function:src/job.ts#job -> function:src/util.js#slug');
+    // Cạnh chắc chắn (không có dấu ?): trước đây chỉ là cạnh suy đoán nên test không vào mục "Test nên chạy".
+    expect(calls).toContain('tests file:test/auth.test.ts -> method:src/auth.ts#authService.changePassword');
+    expect(calls).toContain('tests file:test/auth.test.ts -> function:src/auth.ts#logout');
+  });
+
   it('Python: self, super, kế thừa, import tương đối và import a.b.c', async () => {
     const index = await repo({
       'pkg/__init__.py': '',

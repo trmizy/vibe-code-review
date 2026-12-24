@@ -171,3 +171,33 @@ describe('hiệu năng', () => {
     expect(max).toBeLessThan(100);
   });
 });
+
+describe('câu mô tả tiếng Việt dài', () => {
+  let index: SearchIndex;
+  beforeAll(async () => {
+    const files: [string, string][] = [
+      [
+        'src/middleware/ai-rate-limiters.ts',
+        '/** Limit how many AI questions a user can ask per day. */\nexport function createAiRateLimiter(max: number) { return max; }',
+      ],
+      ['src/services/question.ts', 'export function listQuestions() { return []; }\nexport function dailyReport() { return 1; }'],
+    ];
+    const nodes = [];
+    for (const [path, code] of files) nodes.push(...(await indexer().indexFile(path, code)).nodes);
+    index = new SearchIndex(nodes, []);
+  });
+
+  it('bỏ từ đệm, cho khớp phần lớn khái niệm, có dấu hay không dấu đều ra', () => {
+    const want = 'function:src/middleware/ai-rate-limiters.ts#createAiRateLimiter';
+    expect(top(index, 'giới hạn số câu hỏi AI mỗi ngày', 1)).toEqual([want]);
+    expect(top(index, 'gioi han so cau hoi ai moi ngay', 1)).toEqual([want]);
+  });
+
+  it('từ ngắn không khớp vào giữa từ khác ("ai" trong "daily")', () => {
+    expect(top(index, 'ai', 5)).not.toContain('function:src/services/question.ts#dailyReport');
+  });
+
+  it('câu hai từ vẫn đòi khớp đủ', () => {
+    expect(top(index, 'câu hỏi thanh toán', 5)).toEqual([]);
+  });
+});

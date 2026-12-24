@@ -70,9 +70,28 @@ async function load(root: string): Promise<RepoIndex> {
   const dir = wasmDir();
   const indexer = new Indexer(dir ? { wasmDir: dir } : {});
   try {
-    return await indexer.indexRepo(root);
+    const index = await indexer.indexRepo(root);
+    reportScan(index);
+    return index;
   } finally {
     indexer.dispose();
+  }
+}
+
+/**
+ * In ra stderr (để không lẫn vào JSON trên stdout): thời gian quét thật và số file có lỗi cú pháp.
+ * Thiếu dòng này thì người dùng (hay agent) không biết kết quả có thể thiếu phần trong các file đó.
+ */
+function reportScan(index: RepoIndex): void {
+  const files = index.nodes.filter((n) => n.kind === 'file').length;
+  const seconds = (index.durationMs / 1000).toFixed(1);
+  console.error(`Quét ${files} file trong ${seconds} s.`);
+  if (index.problems.length > 0) {
+    const crashed = index.problems.filter((p) => p.kind === 'crash').length;
+    console.error(
+      `Lưu ý: ${index.problems.length} file có lỗi cú pháp${crashed ? ` (${crashed} file bị bỏ hẳn)` : ''}; ` +
+        'phần code quanh chỗ lỗi có thể không vào bản đồ. Xem danh sách bằng lệnh inspect.',
+    );
   }
 }
 
@@ -156,7 +175,7 @@ async function search(args: string[]): Promise<void> {
     return;
   }
   const graph = new CodeGraph(index.nodes, index.edges);
-  console.log(`${results.length} kết quả cho "${words.join(' ')}" (${ms.toFixed(0)} ms, gồm dựng chỉ mục)`);
+  console.log(`${results.length} kết quả cho "${words.join(' ')}" (quét repo ${(index.durationMs / 1000).toFixed(1)} s, tìm ${ms.toFixed(0)} ms)`);
   results.forEach((r, i) => {
     const handler = r.handlerId ? graph.node(r.handlerId) : undefined;
     const via = handler ? ` -> ${handler.qualifiedName}` : '';
