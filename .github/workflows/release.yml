@@ -1,7 +1,7 @@
 # Chạy khi đẩy tag dạng v0.1.0 (phải khớp "version" trong packages/extension/package.json).
 # Luôn tạo GitHub Release kèm file .vsix và gói npm .tgz.
-# VS Code Marketplace: đăng bằng Trusted Publishing (không cần secret). Open VSX / npm chỉ đăng khi đã thêm secret tương ứng
-# (VSCE_PAT, OVSX_PAT, NPM_TOKEN) trong Settings > Secrets and variables > Actions. Thiếu secret nào thì bỏ qua bước đó.
+# VS Code Marketplace và Open VSX: đăng bằng Trusted Publishing (OIDC, không cần secret); nếu có secret VSCE_PAT / OVSX_PAT
+# thì dùng token đó thay thế. npm chỉ đăng khi có secret NPM_TOKEN (Settings > Secrets and variables > Actions).
 # Chạy lại được (Re-run jobs): Release đã có thì chỉ tải lại file, bản đã đăng thì bỏ qua.
 name: Release
 
@@ -75,7 +75,14 @@ jobs:
         if: env.VSCE_PAT != ''
         run: npx --yes @vscode/vsce@4.1.1 publish --skip-duplicate --packagePath packages/extension/codemap-ai-context-*.vsix
 
-      - name: Publish to Open VSX
+      # Mặc định dùng Trusted Publishing (OIDC): không cần token, chỉ cần đăng ký trusted publisher cho
+      # trmizy/vibe-code-review + release.yml ở https://open-vsx.org/user-settings/trusted-publishers
+      # (namespace trmizy phải đã được nhận quyền sở hữu). Nếu có secret OVSX_PAT thì dùng token thay thế.
+      - name: Publish to Open VSX (Trusted Publishing)
+        if: env.OVSX_PAT == ''
+        run: npx --yes ovsx@1.5.0 publish packages/extension/codemap-ai-context-*.vsix --skip-duplicate --trusted-publishing
+
+      - name: Publish to Open VSX (PAT)
         if: env.OVSX_PAT != ''
         run: |
           # Lần đầu cần tạo namespace "trmizy"; đã có thì lệnh này báo lỗi và được bỏ qua.
