@@ -11,6 +11,11 @@ import { readTheme, withAlpha, type Theme } from './theme.js';
 /** Ô cha phải có diện tích tối thiểu (px²) trên màn hình mới vẽ con. */
 const CHILD_MIN_AREA = 2600;
 const MIN_DRAW = 1.5;
+/** Ô nhỏ hơn mức này (px) vẫn được vẽ nhưng không nhận cú bấm: bấm vào đó là chọn ô cha, đúng thứ nhìn thấy được. */
+const HIT_MIN = 8;
+/** Lề chừa khi canh khung (px): trên cho ô tìm kiếm, phải cho cụm nút zoom, để chúng không che ô đang xem. */
+const INSET_TOP = 56;
+const INSET_RIGHT = 60;
 const HEADER = 0.14;
 
 export interface MapCallbacks {
@@ -114,27 +119,60 @@ export class MapView {
     const r = this.layout?.byId.get(id);
     if (!r) return;
     this.select(id);
+    // Thư mục, file, class: vừa khung nhìn để thấy hết bên trong.
+    if (r.children.length > 0) {
+      this.flyToRect(r, 0.92, true);
+      return;
+    }
     // Ô nhỏ: zoom để nó chiếm khoảng 1/3 khung nhìn; vẫn giữ ngữ cảnh xung quanh.
     const pad = Math.max(r.w, r.h) * 1.2;
     this.flyToRect({ x: r.x - pad, y: r.y - pad, w: r.w + 2 * pad, h: r.h + 2 * pad }, 1, true);
   }
 
-  private flyToRect(r: { x: number; y: number; w: number; h: number }, fill: number, animate: boolean): void {
-    const scale = Math.min(this.width / r.w, this.height / r.h) * fill;
+  /** Zoom vào (factor > 1) hoặc ra quanh tâm khung nhìn, có chuyển động ngắn. */
+  zoomBy(factor: number): void {
+    const { scale, x, y } = this.camera;
+    const next = Math.min(Math.max(scale * factor, 0.05), 4000);
+    const w = this.width / next;
+    const h = this.height / next;
+    const cx = (this.width / 2 - x) / scale;
+    const cy = (this.height / 2 - y) / scale;
+    this.flyToRect({ x: cx - w / 2, y: cy - h / 2, w, h }, 1, true, 180, false);
+  }
+
+  /** Ô cha của một node trên bản đồ (undefined nếu đã ở cấp trên cùng). */
+  parentOf(id: string): string | undefined {
+    const parent = this.graph?.node(id)?.parentId;
+    return parent && parent !== ROOT_ID && this.layout?.byId.has(parent) ? parent : undefined;
+  }
+
+  /** Lên một cấp: chọn và xem ô cha; không có ô cha thì xem toàn bộ. */
+  up(): void {
+    const parent = this.selected ? this.parentOf(this.selected) : undefined;
+    if (parent) this.flyTo(parent);
+    else this.fit();
+  }
+
+  private flyToRect(r: { x: number; y: number; w: number; h: number }, fill: number, animate: boolean, duration = 320, insets = true): void {
+    // Khung nhìn còn lại sau khi chừa lề (khung quá nhỏ thì bỏ lề).
+    const top = insets && this.height > INSET_TOP * 3 ? INSET_TOP : 0;
+    const right = insets && this.width > INSET_RIGHT * 4 ? INSET_RIGHT : 0;
+    const viewW = this.width - right;
+    const viewH = this.height - top;
+    const scale = Math.min(viewW / r.w, viewH / r.h) * fill;
     const target: Camera = {
       scale,
-      x: this.width / 2 - (r.x + r.w / 2) * scale,
-      y: this.height / 2 - (r.y + r.h / 2) * scale,
+      x: viewW / 2 - (r.x + r.w / 2) * scale,
+      y: top + viewH / 2 - (r.y + r.h / 2) * scale,
     };
     if (this.animation !== undefined) cancelAnimationFrame(this.animation);
-    if (!animate) {
+    if (!animate || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
       this.camera = target;
       this.invalidate();
       return;
     }
     const from = { ...this.camera };
     const start = performance.now();
-    const duration = 320;
     const step = (now: number): void => {
       const t = Math.min(1, (now - start) / duration);
       const e = 1 - Math.pow(1 - t, 3);
@@ -212,12 +250,14 @@ export class MapView {
         const dy = ev.clientY - this.drag.y;
         if (Math.abs(dx) + Math.abs(dy) > 4) this.drag.moved = true;
         if (this.drag.moved) {
+          c.style.cursor = 'grabbing';
           this.camera = { ...this.camera, x: this.drag.cx + dx, y: this.drag.cy + dy };
           this.invalidate();
         }
         return;
       }
       const hit = this.hitTest(ev.clientX - rect.left, ev.clientY - rect.top);
+      c.style.cursor = hit ? 'pointer' : 'default';
       if (hit !== this.hovered) {
         this.hovered = hit;
         const node = hit ? this.graph?.node(hit) : undefined;
@@ -228,10 +268,10 @@ export class MapView {
     c.addEventListener('pointerup', (ev) => {
       const drag = this.drag;
       this.drag = undefined;
-      if (drag && !drag.moved) {
-        const rect = c.getBoundingClientRect();
-        this.select(this.hitTest(ev.clientX - rect.left, ev.clientY - rect.top));
-      }
+      const rect = c.getBoundingClientRect();
+      const hit = this.hitTest(ev.clientX - rect.left, ev.clientY - rect.top);
+      c.style.cursor = hit ? 'pointer' : 'default';
+      if (drag && !drag.moved) this.select(hit);
     });
     c.addEventListener('pointerleave', () => {
       this.hovered = undefined;
@@ -240,7 +280,13 @@ export class MapView {
     c.addEventListener('dblclick', (ev) => {
       const rect = c.getBoundingClientRect();
       const hit = this.hitTest(ev.clientX - rect.left, ev.clientY - rect.top);
-      const node = hit ? this.graph?.node(hit) : undefined;
+      if (!hit) return;
+      // Bấm đúp ô có con (thư mục, file, class): zoom vào. Ô lá (hàm, API, bảng): mở code.
+      if ((this.layout?.byId.get(hit)?.children.length ?? 0) > 0) {
+        this.flyTo(hit);
+        return;
+      }
+      const node = this.graph?.node(hit);
       if (node && node.kind !== 'folder') this.callbacks.onOpen(node.id);
     });
     c.addEventListener('keydown', (ev) => {
@@ -280,7 +326,7 @@ export class MapView {
     const visit = (r: LayoutRect): void => {
       const s = this.toScreen(r);
       if (sx < s.x || sy < s.y || sx > s.x + s.w || sy > s.y + s.h) return;
-      if (r.id !== ROOT_ID && r.id !== TABLES_ID && s.w >= MIN_DRAW && s.h >= MIN_DRAW) found = r.id;
+      if (r.id !== ROOT_ID && r.id !== TABLES_ID && s.w >= HIT_MIN && s.h >= HIT_MIN) found = r.id;
       if (this.showChildren(r, s)) for (const c of r.children) visit(c);
     };
     for (const r of roots) visit(r);
@@ -314,6 +360,7 @@ export class MapView {
       draw(this.layout.root);
       if (this.layout.tables) draw(this.layout.tables);
       this.drawPath();
+      this.drawHover();
       this.drawSelection();
     }
     this.lastFrame = { drawn, ms: performance.now() - start };
@@ -371,8 +418,12 @@ export class MapView {
       ctx.fillStyle = tint;
       ctx.fillRect(s.x, s.y, s.w, s.h);
     }
+    if (node.id === this.hovered && !container) {
+      ctx.fillStyle = withAlpha(t.focus, 0.22);
+      ctx.fillRect(s.x, s.y, s.w, s.h);
+    }
     if (s.w > 3 && s.h > 3) {
-      ctx.strokeStyle = node.id === this.hovered ? t.focus : t.border;
+      ctx.strokeStyle = t.border;
       ctx.lineWidth = 1;
       ctx.strokeRect(s.x + 0.5, s.y + 0.5, s.w - 1, s.h - 1);
     }
@@ -468,6 +519,17 @@ export class MapView {
       ctx.textAlign = 'left';
       ctx.textBaseline = 'alphabetic';
     });
+  }
+
+  /** Viền ô đang rê chuột, vẽ sau cùng để con không che. */
+  private drawHover(): void {
+    if (!this.hovered || this.hovered === this.selected) return;
+    const r = this.layout?.byId.get(this.hovered);
+    if (!r) return;
+    const s = this.toScreen(r);
+    this.ctx.strokeStyle = this.theme.focus;
+    this.ctx.lineWidth = 2;
+    this.ctx.strokeRect(s.x + 1, s.y + 1, s.w - 2, s.h - 2);
   }
 
   /** Đường nối từ node đang chọn: nét liền = chắc chắn, nét đứt = suy đoán. */

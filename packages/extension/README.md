@@ -24,9 +24,10 @@ The first scan reads the whole repository (a few hundred files take under a seco
 
 ### 1. Explore the map
 
-- Scroll to zoom, drag to pan, press `0` to fit everything.
+- Scroll to zoom, drag to pan, or use the zoom buttons in the bottom-right corner (zoom in, zoom out, fit everything, up one level). Press `0` to fit everything.
 - Click a box to see its details: callers (orange lines), callees (blue lines), tables it reads or writes, and its tests. A solid line is a **certain** link; a dashed line is an **inferred** one.
-- Double-click or press `Enter` to open the code at that line.
+- Double-click a folder or file to zoom into it. Double-click a function, API or table, or press `Enter`, to open the code at that line.
+- The path above the details (for example `src / app / routes`) is clickable: each part jumps up to that level.
 - In the editor, right-click and choose **CodeMap: Reveal in Map** (`Ctrl+Alt+M`) to jump to the function under the cursor.
 
 ### 2. Search

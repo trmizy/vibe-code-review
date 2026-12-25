@@ -1,4 +1,4 @@
-import { L, type CodeEdge, type CodeGraph, type CodeNode } from '@codemap/core';
+import { L, ROOT_ID, type CodeEdge, type CodeGraph, type CodeNode } from '@codemap/core';
 import { clear, el } from './dom.js';
 
 /**
@@ -68,10 +68,20 @@ export class DetailsPanel {
       );
     }
     if (!node || !graph) {
-      this.root.appendChild(el('p', { className: 'muted', text: L('Bấm vào một ô trên bản đồ để xem chi tiết. Bấm đúp để mở code.', 'Click a box on the map to see details. Double-click to open the code.') }));
+      this.root.appendChild(
+        el('p', {
+          className: 'muted hint',
+          text: L(
+            'Bấm vào một ô trên bản đồ để xem chi tiết. Bấm đúp vào thư mục hoặc file để zoom vào, vào hàm để mở code.',
+            'Click a box on the map to see its details. Double-click a folder or file to zoom in, a function to open its code.',
+          ),
+        }),
+      );
       this.root.appendChild(this.legend());
       return;
     }
+    const crumbs = this.breadcrumb(node, graph);
+    if (crumbs) this.root.appendChild(crumbs);
     const header = el('div', { className: 'details-header' }, [
       el('span', { className: `badge badge-${node.kind}`, text: kindLabel(node.kind) }),
       el('h2', { text: node.qualifiedName }),
@@ -79,12 +89,13 @@ export class DetailsPanel {
     this.root.appendChild(header);
     const where = node.kind === 'folder' ? node.file : `${node.file}${node.startLine ? `:${node.startLine}-${node.endLine}` : ''}`;
     this.root.appendChild(el('p', { className: 'location', text: where }));
+    const actions: HTMLElement[] = [];
     if (node.kind !== 'folder') {
-      const open = el('button', { className: 'primary', text: L('Mở code', 'Open code') });
+      const open = el('button', { className: 'primary', text: L('Mở code', 'Open code'), title: L('Mở trong editor (Enter)', 'Open in the editor (Enter)') });
       open.addEventListener('click', () => this.callbacks.onOpen(node.id));
       const extract = el('button', { text: L('Trích xuất', 'Extract'), title: L('Tạo Markdown gồm code và liên kết (phím E)', 'Create Markdown with the code and its links (E key)') });
       extract.addEventListener('click', () => this.callbacks.onExtract(node.id));
-      this.root.appendChild(el('div', { className: 'details-actions' }, [open, extract]));
+      actions.push(open, extract);
     }
     const impact = el('button', { text: L('Sửa thì ảnh hưởng gì', 'Impact of a change'), title: L('Mọi nơi phụ thuộc vào mục này (phím I)', 'Everything that depends on this (I key)') });
     impact.addEventListener('click', () => this.callbacks.onImpact(node.id));
@@ -93,7 +104,8 @@ export class DetailsPanel {
         ? el('button', { className: 'primary', text: L('Chỉ đường tới đây', 'Route to here') })
         : el('button', { text: L('Chỉ đường từ đây', 'Route from here'), title: L('Chọn điểm đầu, sau đó chọn điểm cuối', 'Pick the start point, then the end point') });
     route.addEventListener('click', () => (this.routeStart && this.routeStart.id !== node.id ? this.callbacks.onRouteTo(node.id) : this.callbacks.onRouteFrom(node.id)));
-    this.root.appendChild(el('div', { className: 'details-actions' }, [impact, route]));
+    actions.push(impact, route);
+    this.root.appendChild(el('div', { className: 'details-actions' }, actions));
     if (node.doc) this.root.appendChild(el('pre', { className: 'doc', text: node.doc }));
     if (node.isTest) this.root.appendChild(el('p', { className: 'muted', text: L('Code test', 'Test code') }));
 
@@ -127,6 +139,26 @@ export class DetailsPanel {
     }
   }
 
+  /** Đường dẫn từ thư mục trên cùng tới node; mỗi cấp cha là một nút để nhảy lên. */
+  private breadcrumb(node: CodeNode, graph: CodeGraph): HTMLElement | undefined {
+    const chain: CodeNode[] = [];
+    let parentId = node.parentId;
+    while (parentId && parentId !== ROOT_ID && chain.length < 32) {
+      const parent = graph.node(parentId);
+      if (!parent) break;
+      chain.unshift(parent);
+      parentId = parent.parentId;
+    }
+    if (chain.length === 0) return undefined;
+    const list = el('ol', { className: 'crumbs' });
+    for (const c of chain) {
+      const b = el('button', { className: 'crumb', text: c.kind === 'file' || c.kind === 'folder' ? c.name : c.qualifiedName, title: L(`Lên ${c.file}`, `Go up to ${c.file}`) });
+      b.addEventListener('click', () => this.callbacks.onSelect(c.id));
+      list.appendChild(el('li', {}, [b]));
+    }
+    return el('nav', { className: 'crumbs-nav', attrs: { 'aria-label': L('Vị trí', 'Location') } }, [list]);
+  }
+
   private section(title: string, edges: readonly CodeEdge[], other: (e: CodeEdge) => string, graph: CodeGraph): void {
     if (edges.length === 0) return;
     const list = el('ul', { className: 'links' });
@@ -155,7 +187,7 @@ export class DetailsPanel {
       item('table', L('Bảng DB', 'DB tables')),
       item('file', L('File, thư mục', 'Files, folders')),
       el('li', { className: 'muted', text: L('Nét đứt: liên kết suy đoán', 'Dashed: inferred link') }),
-      el('li', { className: 'muted', text: L('Phím: + - zoom, mũi tên di chuyển, 0 xem toàn bộ', 'Keys: + - zoom, arrows pan, 0 fits everything') }),
+      el('li', { className: 'muted', text: L('Lăn chuột để zoom, kéo để di chuyển. Phím: + - zoom, mũi tên di chuyển, 0 xem toàn bộ', 'Scroll to zoom, drag to pan. Keys: + - zoom, arrows pan, 0 fits everything') }),
     ]);
   }
 

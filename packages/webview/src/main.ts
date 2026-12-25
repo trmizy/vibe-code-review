@@ -15,7 +15,7 @@ import {
 import { AnalysisView } from './analysis.js';
 import { DetailsPanel } from './details.js';
 import { ExtractDialog } from './extract.js';
-import { el } from './dom.js';
+import { el, icon, type IconName } from './dom.js';
 import { MapView } from './map.js';
 import { SearchBox } from './search.js';
 
@@ -32,13 +32,12 @@ const post = (m: ToExtensionMessage): void => vscode.postMessage(m);
 const app = document.getElementById('app') ?? document.body;
 const title = el('span', { className: 'title', text: 'CodeMap' });
 const status = el('span', { className: 'status', attrs: { role: 'status', 'aria-live': 'polite' } });
-const fitButton = el('button', { text: L('Xem toàn bộ', 'Fit'), title: L('Xem toàn bộ bản đồ (phím 0)', 'Show the whole map (0 key)') });
 const refreshButton = el('button', { text: L('Quét lại', 'Rescan'), title: L('Quét lại toàn bộ workspace', 'Rescan the whole workspace') });
 const changesButton = el('button', {
   text: L('Vừa sửa', 'Recent changes'),
   title: L('So code hiện tại với commit HEAD: AI đã đụng hàm nào, API và test nào cần thử lại', 'Compare the current code with commit HEAD: which functions the AI touched, which APIs and tests to retest'),
 });
-const toolbar = el('header', { className: 'toolbar' }, [title, status, el('span', { className: 'spacer' }), changesButton, fitButton, refreshButton]);
+const toolbar = el('header', { className: 'toolbar' }, [title, status, el('span', { className: 'spacer' }), changesButton, refreshButton]);
 const mapHost = el('div', { className: 'map-host' });
 let graph: CodeGraph | undefined;
 
@@ -68,11 +67,32 @@ const details = new DetailsPanel({
 const map = new MapView(mapHost, {
   onSelect: (id) => {
     details.show(id ? graph?.node(id) : undefined, graph);
+    updateControls();
     // Đang xem phân tích: chọn ô khác thì quay về bảng chi tiết, trừ khi đang chỉ đường.
     if (analysis.isOpen && analysisMode === 'impact' && id) closeAnalysis();
   },
   onOpen: (id) => post({ type: 'open', id }),
 });
+
+// Cụm nút zoom ở góc bản đồ: dùng được bằng chuột lẫn bàn phím, không phải nhớ phím tắt.
+function mapButton(name: IconName, label: string, onClick: () => void): HTMLButtonElement {
+  const b = el('button', { className: 'map-button', title: label, attrs: { 'aria-label': label } }, [icon(name)]);
+  b.addEventListener('click', () => onClick());
+  return b;
+}
+const upButton = mapButton('up', L('Lên một cấp: chọn ô cha', 'Up one level: select the parent box'), () => map.up());
+const controls = el('div', { className: 'map-controls', attrs: { role: 'toolbar', 'aria-label': L('Điều khiển bản đồ', 'Map controls') } }, [
+  mapButton('plus', L('Phóng to (phím +)', 'Zoom in (+ key)'), () => map.zoomBy(1.6)),
+  mapButton('minus', L('Thu nhỏ (phím -)', 'Zoom out (- key)'), () => map.zoomBy(1 / 1.6)),
+  el('span', { className: 'map-controls-sep', attrs: { 'aria-hidden': 'true' } }),
+  mapButton('fit', L('Xem toàn bộ bản đồ (phím 0)', 'Show the whole map (0 key)'), () => map.fit()),
+  upButton,
+]);
+mapHost.appendChild(controls);
+function updateControls(): void {
+  upButton.disabled = !map.selection;
+}
+updateControls();
 const search = new SearchBox({
   onPick: (id) => map.flyTo(id),
   onExtract: (id) => extractDialog.open(id, graph),
@@ -153,7 +173,6 @@ function rebuildSearch(): void {
   const options = { ...(lastGraph.terms ? { terms: lastGraph.terms } : {}), ...(dictionary ? { dictionary } : {}) };
   search.setIndex(new SearchIndex(lastGraph.nodes, lastGraph.edges, options), graph);
 }
-fitButton.addEventListener('click', () => map.fit());
 refreshButton.addEventListener('click', () => post({ type: 'refresh' }));
 
 function setStatus(text: string): void {

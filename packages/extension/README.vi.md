@@ -26,9 +26,10 @@ Cần VS Code 1.90 trở lên. Tính năng "Vừa sửa" cần cài `git`.
 
 ### 1. Xem bản đồ
 
-- Cuộn chuột để zoom, kéo để di chuyển, phím `0` để xem toàn bộ.
+- Cuộn chuột để zoom, kéo để di chuyển, hoặc dùng cụm nút ở góc dưới bên phải (phóng to, thu nhỏ, xem toàn bộ, lên một cấp). Phím `0` để xem toàn bộ.
 - Bấm một ô để xem chi tiết: ai gọi nó (đường cam), nó gọi gì (đường xanh), bảng DB nó đọc/ghi, test của nó. Nét đứt là liên kết **suy đoán**, nét liền là **chắc chắn**.
-- Bấm đúp hoặc nhấn `Enter` để mở code đúng dòng.
+- Bấm đúp vào thư mục hoặc file để zoom vào. Bấm đúp vào hàm, API hay bảng, hoặc nhấn `Enter`, để mở code đúng dòng.
+- Đường dẫn phía trên bảng chi tiết (ví dụ `src / app / routes`) bấm được: mỗi phần đưa bạn lên đúng cấp đó.
 - Trong editor, chuột phải rồi chọn **CodeMap: Hiện trên bản đồ** (`Ctrl+Alt+M`) để bay tới hàm đang đặt con trỏ.
 
 ### 2. Tìm

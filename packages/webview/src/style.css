@@ -23,26 +23,39 @@ body {
 .toolbar .title { font-weight: 600; white-space: nowrap; }
 .toolbar .status { color: var(--vscode-descriptionForeground); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .toolbar .spacer { flex: 1; }
+/* Nút theo cỡ của VS Code: cao 26px, đủ chỗ để bấm, đủ trạng thái. */
 button {
   font: inherit;
+  line-height: 18px;
+  min-height: 26px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
   color: var(--vscode-button-secondaryForeground, var(--vscode-foreground));
   background: var(--vscode-button-secondaryBackground, transparent);
   border: 1px solid var(--vscode-button-border, transparent);
   border-radius: 2px;
-  padding: 3px 10px;
+  padding: 3px 12px;
   cursor: pointer;
+  white-space: nowrap;
 }
 button:hover { background: var(--vscode-button-secondaryHoverBackground, var(--vscode-list-hoverBackground)); }
-button:focus-visible, .map-canvas:focus-visible, .details:focus-visible {
+button:active { filter: brightness(0.92); }
+button:disabled { opacity: 0.45; cursor: default; filter: none; }
+button:disabled:hover { background: var(--vscode-button-secondaryBackground, transparent); }
+button:focus-visible { outline: 1px solid var(--vscode-focusBorder); outline-offset: 2px; }
+.map-canvas:focus-visible, .details:focus-visible {
   outline: 1px solid var(--vscode-focusBorder);
   outline-offset: -1px;
 }
 button.primary {
   color: var(--vscode-button-foreground);
   background: var(--vscode-button-background);
-  margin: 4px 0 8px;
 }
 button.primary:hover { background: var(--vscode-button-hoverBackground); }
+.icon { width: 16px; height: 16px; flex-shrink: 0; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+::selection { background: var(--vscode-editor-selectionBackground, rgba(38, 79, 120, 0.6)); }
 .body { flex: 1; display: flex; min-height: 0; }
 .map-host { flex: 1; position: relative; min-width: 0; overflow: hidden; }
 .map-canvas { position: absolute; inset: 0; display: block; cursor: default; }
@@ -50,15 +63,15 @@ button.primary:hover { background: var(--vscode-button-hoverBackground); }
   width: 300px;
   flex-shrink: 0;
   overflow-y: auto;
-  padding: 10px 12px;
+  padding: 12px 14px 16px;
   border-left: 1px solid var(--vscode-panel-border, transparent);
   background: var(--vscode-sideBar-background, transparent);
 }
-.details h2 { font-size: 1.1em; margin: 4px 0; word-break: break-word; }
+.details h2 { font-size: 1.1em; margin: 6px 0 2px; word-break: break-word; line-height: 1.3; }
 .details h3 {
   font-size: 0.85em;
   font-weight: 600;
-  margin: 14px 0 4px;
+  margin: 18px 0 4px;
   color: var(--vscode-descriptionForeground);
 }
 .details .location { margin: 0 0 4px; color: var(--vscode-descriptionForeground); word-break: break-all; font-family: var(--vscode-editor-font-family); font-size: 0.9em; }
@@ -73,24 +86,47 @@ button.primary:hover { background: var(--vscode-button-hoverBackground); }
   color: var(--vscode-badge-foreground);
 }
 .links, .legend { list-style: none; margin: 0; padding: 0; }
-.legend li { display: flex; align-items: center; gap: 8px; padding: 2px 0; }
+.legend li { display: flex; align-items: center; gap: 8px; padding: 3px 0; }
+.hint { margin: 2px 0 0; line-height: 1.45; }
+
+/* Đường dẫn của mục đang chọn: mỗi cấp cha bấm được để nhảy lên. */
+.crumbs-nav { margin: 0 0 6px; }
+.crumbs { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; align-items: center; row-gap: 2px; }
+.crumbs li { display: inline-flex; align-items: center; min-width: 0; }
+.crumbs li + li::before { content: '/'; padding: 0 2px; color: var(--vscode-descriptionForeground); opacity: 0.7; }
+button.crumb {
+  min-height: 22px;
+  padding: 1px 4px;
+  border: none;
+  border-radius: 3px;
+  background: transparent;
+  color: var(--vscode-textLink-foreground);
+  font-size: 0.9em;
+  max-width: 180px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  display: inline-block;
+}
+button.crumb:hover { background: var(--vscode-list-hoverBackground); text-decoration: underline; text-underline-offset: 2px; }
 .legend { margin-top: 12px; }
 button.link {
   display: flex;
   align-items: center;
-  gap: 6px;
+  justify-content: flex-start;
+  gap: 8px;
   width: 100%;
   text-align: left;
   background: transparent;
   border: none;
-  padding: 3px 4px;
+  border-radius: 3px;
+  padding: 3px 6px;
   color: var(--vscode-foreground);
 }
 button.link:hover { background: var(--vscode-list-hoverBackground); }
 .link-name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--vscode-editor-font-family); font-size: 0.92em; }
 .link-kind { color: var(--vscode-descriptionForeground); font-size: 0.85em; }
 .inferred { font-size: 0.75em; color: var(--vscode-editorWarning-foreground, #cca700); }
-.dot { width: 9px; height: 9px; border-radius: 2px; flex-shrink: 0; border: 1px solid var(--vscode-descriptionForeground); }
+.dot { width: 10px; height: 10px; border-radius: 2px; flex-shrink: 0; border: 1px solid var(--vscode-descriptionForeground); }
 .dot-function, .dot-method, .dot-class { background: #ffffff; }
 .dot-route { background: #f59e0b; border-color: #f59e0b; }
 .dot-table { background: #3b82f6; border-color: #3b82f6; }
@@ -111,7 +147,8 @@ button.link:hover { background: var(--vscode-list-hoverBackground); }
 .search-input {
   width: 100%;
   font: inherit;
-  padding: 6px 8px;
+  min-height: 32px;
+  padding: 6px 10px;
   color: var(--vscode-input-foreground);
   background: var(--vscode-input-background);
   border: 1px solid var(--vscode-input-border, transparent);
@@ -123,10 +160,10 @@ button.link:hover { background: var(--vscode-list-hoverBackground); }
 .search.open .search-filters { display: flex; flex-wrap: wrap; gap: 4px; padding: 6px 8px 0; }
 .search.open .search-summary { display: block; padding: 4px 8px; font-size: 0.85em; }
 .search.open .search-results { display: block; }
-.chip { font-size: 0.85em; padding: 1px 8px; border-radius: 10px; }
+.chip { font-size: 0.85em; min-height: 24px; padding: 2px 10px; border-radius: 12px; }
 .chip[aria-pressed='true'] { color: var(--vscode-button-foreground); background: var(--vscode-button-background); }
 .search-results { list-style: none; margin: 0; padding: 0 0 4px; max-height: 50vh; overflow-y: auto; }
-.search-item { display: flex; align-items: flex-start; gap: 8px; padding: 4px 8px; cursor: pointer; }
+.search-item { display: flex; align-items: flex-start; gap: 8px; padding: 5px 10px; cursor: pointer; }
 .search-item .dot { margin-top: 4px; }
 .search-item:hover { background: var(--vscode-list-hoverBackground); }
 .search-item[aria-selected='true'] {
@@ -139,10 +176,10 @@ button.link:hover { background: var(--vscode-list-hoverBackground); }
 .search-where { font-size: 0.8em; opacity: 0.7; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .search-meta { font-size: 0.8em; opacity: 0.75; white-space: nowrap; }
 
-/* Nút trên kết quả tìm và bảng chi tiết */
-.details-actions { display: flex; gap: 6px; margin: 4px 0 8px; }
-.details-actions button.primary { margin: 0; }
-.search-extract { display: none; font-size: 0.8em; padding: 1px 6px; align-self: center; }
+/* Nút trên kết quả tìm và bảng chi tiết: lưới 2 cột, mọi nút cùng cỡ. */
+.details-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin: 10px 0 6px; }
+.details-actions button { min-width: 0; padding: 3px 8px; overflow: hidden; text-overflow: ellipsis; }
+.search-extract { display: none; font-size: 0.85em; min-height: 24px; padding: 1px 8px; align-self: center; }
 .search-item:hover .search-extract, .search-item[aria-selected='true'] .search-extract { display: inline-block; }
 
 /* Hộp trích xuất */
@@ -185,8 +222,9 @@ button.link:hover { background: var(--vscode-list-hoverBackground); }
 .extract-stats { margin: 0; color: var(--vscode-descriptionForeground); }
 .extract-warning:empty { display: none; }
 .extract-warning {
-  padding: 6px 10px;
-  border-left: 3px solid var(--vscode-editorWarning-foreground, #cca700);
+  padding: 8px 10px;
+  border: 1px solid var(--vscode-inputValidation-warningBorder, var(--vscode-editorWarning-foreground, #cca700));
+  border-radius: 4px;
   background: var(--vscode-inputValidation-warningBackground, rgba(204, 167, 0, 0.12));
 }
 .extract-warning ul { margin: 4px 0 0; padding-left: 18px; }
@@ -215,12 +253,14 @@ button.link:hover { background: var(--vscode-list-hoverBackground); }
 .analysis { width: 340px; }
 .analysis h2 { font-size: 1.05em; margin: 6px 0 8px; word-break: break-word; }
 .analysis h3.warn { color: var(--vscode-editorWarning-foreground, #cca700); }
-button.back { margin: 0 0 4px; padding: 2px 6px; background: transparent; border: none; color: var(--vscode-textLink-foreground); }
+button.back { margin: 0 0 6px -6px; padding: 3px 8px 3px 4px; gap: 4px; background: transparent; border: none; color: var(--vscode-textLink-foreground); }
+button.back:hover { background: var(--vscode-list-hoverBackground); }
 .analysis-summary { margin: 4px 0 8px; font-weight: 600; }
 .analysis-summary .muted, .analysis-summary div { font-weight: normal; }
 .analysis-note {
-  padding: 6px 10px;
-  border-left: 3px solid var(--vscode-focusBorder);
+  padding: 8px 10px;
+  border: 1px solid var(--vscode-textBlockQuote-border, var(--vscode-panel-border, rgba(127, 127, 127, 0.3)));
+  border-radius: 4px;
   background: var(--vscode-textBlockQuote-background, rgba(127, 127, 127, 0.1));
 }
 .via { font-size: 0.82em; color: var(--vscode-descriptionForeground); padding: 0 4px 4px 22px; word-break: break-word; }
@@ -252,3 +292,33 @@ button.back { margin: 0 0 4px; padding: 2px 6px; background: transparent; border
 .file-list { margin-top: 12px; }
 .file-list summary { cursor: pointer; color: var(--vscode-descriptionForeground); }
 .file-list li { font-size: 0.85em; padding: 1px 4px; word-break: break-all; }
+
+/* Cụm nút zoom ở góc dưới bên phải bản đồ */
+.map-controls {
+  position: absolute;
+  right: 12px;
+  bottom: 12px;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  padding: 3px;
+  gap: 2px;
+  background: var(--vscode-editorWidget-background, var(--vscode-editor-background));
+  border: 1px solid var(--vscode-editorWidget-border, var(--vscode-panel-border, transparent));
+  border-radius: 6px;
+  box-shadow: 0 2px 8px var(--vscode-widget-shadow, rgba(0, 0, 0, 0.3));
+}
+button.map-button {
+  width: 32px;
+  height: 32px;
+  min-height: 32px;
+  padding: 0;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--vscode-icon-foreground, var(--vscode-foreground));
+}
+button.map-button:hover { background: var(--vscode-toolbar-hoverBackground, var(--vscode-list-hoverBackground)); }
+button.map-button:disabled:hover { background: transparent; }
+button.map-button:focus-visible { outline-offset: -1px; }
+.map-controls-sep { height: 1px; margin: 2px 4px; background: var(--vscode-editorWidget-border, var(--vscode-panel-border, rgba(127, 127, 127, 0.3))); }

@@ -12,7 +12,7 @@ import {
   type ImpactEntry,
   type ImpactReport,
 } from '@codemap/core';
-import { clear, el } from './dom.js';
+import { clear, el, icon } from './dom.js';
 
 /**
  * Các màn hình phân tích ở cột bên phải: "Sửa thì ảnh hưởng gì", "Chỉ đường", "Vừa sửa".
@@ -264,7 +264,7 @@ export class AnalysisView {
   private begin(title: string): void {
     clear(this.root);
     this.root.hidden = false;
-    const back = el('button', { className: 'back', text: L('← Quay lại', '← Back'), title: L('Đóng phân tích (Esc)', 'Close the analysis (Esc)') });
+    const back = el('button', { className: 'back', title: L('Đóng phân tích (Esc)', 'Close the analysis (Esc)') }, [icon('back'), el('span', { text: L('Quay lại', 'Back') })]);
     back.addEventListener('click', () => this.callbacks.onClose());
     this.root.appendChild(back);
     this.root.appendChild(el('h2', { text: title }));
