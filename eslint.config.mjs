@@ -18,6 +18,16 @@ export default tseslint.config(
     },
   },
   {
+    // casemap is a separate tool: no VS Code API, and no CodeMap parser code.
+    files: ['packages/casemap/**/*.ts'],
+    rules: {
+      'no-restricted-imports': ['error', { paths: [
+        { name: 'vscode', message: 'casemap is not part of the extension (see AGENTS.md).' },
+        { name: '@codemap/core/node', message: 'casemap does not depend on the CodeMap indexer.' },
+      ] }],
+    },
+  },
+  {
     // Webview chạy trong sandbox trình duyệt: không dùng vscode, không innerHTML.
     files: ['packages/webview/**/*.ts'],
     rules: {

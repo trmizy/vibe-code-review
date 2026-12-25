@@ -1,0 +1,7 @@
+# Same demo after "fixing" chest pain in the prompt (prompts/system.v2.md).
+cases: cases
+repeats: 3
+target:
+  provider: replay
+  file: replay/v2.yaml
+  system: prompts/system.v2.md

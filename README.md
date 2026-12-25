@@ -78,6 +78,10 @@ The first CLI call parses the whole repository (about 100 files take under half 
 | Cross-service links (HTTP, queues) | inferred | no | no | no |
 | Impact and "what just changed" review | yes | partial | no | no |
 
+## Also in this repository: casemap (experimental)
+
+[casemap](packages/casemap/README.md) applies the same idea, "what does this change break", to AI behaviour. You keep a tree of cases (for example chest pain, leg pain after training, leg swelling), run them all after each prompt or harness change, and get a map of the cases that broke. It is a separate command-line tool, not part of the extension, and it does call the model you configure.
+
 ## Development
 
 ```sh

@@ -1,0 +1,12 @@
+# Demo config: replays recorded replies, so it runs offline and costs nothing.
+# For a real model, replace "target" (see the README), for example:
+#   target:
+#     provider: anthropic
+#     model: claude-opus-5-5
+#     system: prompts/system.md
+cases: cases
+repeats: 3
+target:
+  provider: replay
+  file: replay/v1.yaml
+  system: prompts/system.v1.md

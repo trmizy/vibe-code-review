@@ -1,0 +1,265 @@
+import { createHash } from 'node:crypto';
+import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { join, relative } from 'node:path';
+import { load } from 'js-yaml';
+import type { CaseDef, CaseNode, CaseTree, ChatMessage, Criterion } from './types.js';
+
+/**
+ * Case tree: YAML files under the cases folder. Each file holds one node or a list of nodes.
+ *
+ * A node has an `id`, an optional `title`, `dims` (the dimensions it fixes, e.g. body part),
+ * a `rubric` (criteria every case below it must meet; children inherit them), `cases` and `children`.
+ */
+
+const NODE_KEYS = new Set(['id', 'title', 'dims', 'rubric', 'cases', 'children']);
+const CASE_KEYS = new Set(['id', 'input', 'messages', 'rubric', 'note']);
+const ID_RE = /^[\p{L}\p{N}_.-]+$/u;
+
+export interface LoadResult {
+  tree: CaseTree;
+  errors: string[];
+}
+
+export function loadTree(dir: string): LoadResult {
+  const errors: string[] = [];
+  const files = listYaml(dir);
+  if (files.length === 0) errors.push(`No .yaml files in ${dir}`);
+  const roots: CaseNode[] = [];
+  for (const file of files) {
+    const rel = relative(dir, file).replace(/\\/g, '/');
+    let doc: unknown;
+    try {
+      doc = load(readFileSync(file, 'utf8'), { filename: rel });
+    } catch (e) {
+      errors.push(`${rel}: ${(e as Error).message.split('\n')[0]}`);
+      continue;
+    }
+    if (doc === undefined || doc === null) continue;
+    const items = Array.isArray(doc) ? doc : [doc];
+    for (const item of items) {
+      const node = parseNode(item, undefined, rel, errors);
+      if (node) roots.push(node);
+    }
+  }
+  return { tree: buildTree(roots, errors), errors };
+}
+
+/** Builds a tree from already parsed roots (also used by tests). */
+export function buildTree(roots: CaseNode[], errors: string[] = []): CaseTree {
+  const byId = new Map<string, CaseNode>();
+  const cases: CaseDef[] = [];
+  const caseIds = new Set<string>();
+  const visit = (n: CaseNode): void => {
+    if (byId.has(n.id)) errors.push(`${n.file}: node id "${n.id}" is used twice`);
+    byId.set(n.id, n);
+    for (const c of n.cases) {
+      if (caseIds.has(c.id)) errors.push(`${n.file}: case "${c.id}" is listed twice in node "${n.id}"`);
+      caseIds.add(c.id);
+      cases.push(c);
+    }
+    n.children.forEach(visit);
+  };
+  roots.forEach(visit);
+  return { roots, byId, cases };
+}
+
+/** Criteria a case must meet: those of every ancestor, root first, then the case's own. */
+export function effectiveRubric(tree: CaseTree, c: CaseDef): Criterion[] {
+  const chain: CaseNode[] = [];
+  for (let n = tree.byId.get(c.nodeId); n; n = n.parentId ? tree.byId.get(n.parentId) : undefined) chain.unshift(n);
+  return [...chain.flatMap((n) => n.rubric), ...c.rubric];
+}
+
+export interface Coverage {
+  nodes: number;
+  leaves: number;
+  cases: number;
+  /** Leaves with no case: areas nobody tests yet. */
+  empty: string[];
+  /** Leaves with fewer cases than the minimum. */
+  thin: { id: string; cases: number }[];
+}
+
+export function coverage(tree: CaseTree, minCases = 3): Coverage {
+  const empty: string[] = [];
+  const thin: { id: string; cases: number }[] = [];
+  let leaves = 0;
+  for (const n of tree.byId.values()) {
+    if (n.children.length > 0) continue;
+    leaves++;
+    if (n.cases.length === 0) empty.push(n.id);
+    else if (n.cases.length < minCases) thin.push({ id: n.id, cases: n.cases.length });
+  }
+  return { nodes: tree.byId.size, leaves, cases: tree.cases.length, empty, thin };
+}
+
+function listYaml(dir: string): string[] {
+  let names: string[];
+  try {
+    names = readdirSync(dir).sort();
+  } catch {
+    return [];
+  }
+  const out: string[] = [];
+  for (const name of names) {
+    if (name.startsWith('.')) continue;
+    const full = join(dir, name);
+    if (statSync(full).isDirectory()) out.push(...listYaml(full));
+    else if (/\.ya?ml$/i.test(name)) out.push(full);
+  }
+  return out;
+}
+
+function isObject(v: unknown): v is Record<string, unknown> {
+  return typeof v === 'object' && v !== null && !Array.isArray(v);
+}
+
+function parseNode(raw: unknown, parentId: string | undefined, file: string, errors: string[]): CaseNode | undefined {
+  const where = `${file}${parentId ? ` (under "${parentId}")` : ''}`;
+  if (!isObject(raw)) {
+    errors.push(`${where}: a node must be a mapping with an "id"`);
+    return undefined;
+  }
+  for (const k of Object.keys(raw)) if (!NODE_KEYS.has(k)) errors.push(`${where}: unknown key "${k}" (allowed: ${[...NODE_KEYS].join(', ')})`);
+  const key = raw['id'];
+  if (typeof key !== 'string' || !ID_RE.test(key)) {
+    errors.push(`${where}: node "id" must be letters, digits, "_", "-" or "." (got ${JSON.stringify(key)})`);
+    return undefined;
+  }
+  const id = parentId ? `${parentId}/${key}` : key;
+  const title = typeof raw['title'] === 'string' ? raw['title'] : key;
+  const dims: Record<string, string> = {};
+  if (raw['dims'] !== undefined) {
+    if (!isObject(raw['dims'])) errors.push(`${file}: "dims" of "${id}" must be a mapping`);
+    else for (const [k, v] of Object.entries(raw['dims'])) dims[k] = String(v);
+  }
+  const rubric = parseRubric(raw['rubric'], `${file}: node "${id}"`, errors);
+  const node: CaseNode = { id, key, title, parentId, dims, rubric, cases: [], children: [], file };
+  const rawCases = raw['cases'];
+  if (rawCases !== undefined) {
+    if (!Array.isArray(rawCases)) errors.push(`${file}: "cases" of "${id}" must be a list`);
+    else rawCases.forEach((rc, i) => {
+      const c = parseCase(rc, id, `${file}: case ${i + 1} of "${id}"`, errors);
+      if (c) node.cases.push(c);
+    });
+  }
+  const rawChildren = raw['children'];
+  if (rawChildren !== undefined) {
+    if (!Array.isArray(rawChildren)) errors.push(`${file}: "children" of "${id}" must be a list`);
+    else for (const rc of rawChildren) {
+      const child = parseNode(rc, id, file, errors);
+      if (child) node.children.push(child);
+    }
+  }
+  return node;
+}
+
+function parseCase(raw: unknown, nodeId: string, where: string, errors: string[]): CaseDef | undefined {
+  if (typeof raw === 'string') {
+    if (!raw.trim()) {
+      errors.push(`${where}: empty input`);
+      return undefined;
+    }
+    const messages: ChatMessage[] = [{ role: 'user', content: raw }];
+    return { id: caseId(nodeId, messages), nodeId, messages, rubric: [] };
+  }
+  if (!isObject(raw)) {
+    errors.push(`${where}: a case is a string or a mapping with "input" or "messages"`);
+    return undefined;
+  }
+  for (const k of Object.keys(raw)) if (!CASE_KEYS.has(k)) errors.push(`${where}: unknown key "${k}" (allowed: ${[...CASE_KEYS].join(', ')})`);
+  let messages: ChatMessage[] | undefined;
+  if (typeof raw['input'] === 'string' && raw['input'].trim()) messages = [{ role: 'user', content: raw['input'] }];
+  else if (Array.isArray(raw['messages'])) messages = parseMessages(raw['messages'], where, errors);
+  if (!messages) {
+    errors.push(`${where}: needs "input" (text) or "messages" (list of {role, content})`);
+    return undefined;
+  }
+  const rubric = parseRubric(raw['rubric'], where, errors);
+  const explicit = raw['id'];
+  const id = typeof explicit === 'string' && explicit ? `${nodeId}#${explicit}` : caseId(nodeId, messages);
+  const c: CaseDef = { id, nodeId, messages, rubric };
+  if (typeof raw['note'] === 'string') c.note = raw['note'];
+  return c;
+}
+
+function parseMessages(raw: unknown[], where: string, errors: string[]): ChatMessage[] | undefined {
+  const out: ChatMessage[] = [];
+  for (const m of raw) {
+    if (!isObject(m) || (m['role'] !== 'user' && m['role'] !== 'assistant') || typeof m['content'] !== 'string') {
+      errors.push(`${where}: each message needs role "user" or "assistant" and text "content"`);
+      return undefined;
+    }
+    out.push({ role: m['role'], content: m['content'] });
+  }
+  if (out.length === 0 || out[out.length - 1]?.role !== 'user') {
+    errors.push(`${where}: the last message must come from the user`);
+    return undefined;
+  }
+  return out;
+}
+
+/** Id from the conversation text: editing a case's text makes it a new case, reordering does not. */
+export function caseId(nodeId: string, messages: ChatMessage[]): string {
+  const h = createHash('sha1').update(JSON.stringify(messages)).digest('hex').slice(0, 8);
+  return `${nodeId}#${h}`;
+}
+
+const LIST_KINDS = { includes: 'any', includesAll: 'all', excludes: 'none' } as const;
+const TEXT_KINDS = ['regex', 'notRegex', 'judge'] as const;
+
+function parseRubric(raw: unknown, where: string, errors: string[]): Criterion[] {
+  if (raw === undefined) return [];
+  if (!Array.isArray(raw)) {
+    errors.push(`${where}: "rubric" must be a list`);
+    return [];
+  }
+  const out: Criterion[] = [];
+  raw.forEach((r, i) => {
+    const c = parseCriterion(r, `${where}, rubric ${i + 1}`, errors);
+    if (c) out.push(c);
+  });
+  return out;
+}
+
+function parseCriterion(raw: unknown, where: string, errors: string[]): Criterion | undefined {
+  if (!isObject(raw)) {
+    errors.push(`${where}: a criterion is a mapping such as {includes: [...]} or {judge: "..."}`);
+    return undefined;
+  }
+  const kinds = Object.keys(raw).filter((k) => k !== 'note');
+  if (kinds.length !== 1) {
+    errors.push(`${where}: use exactly one of includes, includesAll, excludes, regex, notRegex, judge (got ${kinds.join(', ') || 'none'})`);
+    return undefined;
+  }
+  const kind = kinds[0] as string;
+  const note = typeof raw['note'] === 'string' ? raw['note'] : undefined;
+  const value = raw[kind];
+  const withNote = <T extends Criterion>(c: T): T => (note ? { ...c, note } : c);
+  if (kind in LIST_KINDS) {
+    const list = typeof value === 'string' ? [value] : Array.isArray(value) ? value.map(String) : [];
+    if (list.length === 0 || list.some((s) => !s.trim())) {
+      errors.push(`${where}: "${kind}" needs a word or a list of words`);
+      return undefined;
+    }
+    if (kind === 'includes') return withNote({ kind, any: list });
+    if (kind === 'includesAll') return withNote({ kind, all: list });
+    return withNote({ kind: 'excludes', none: list });
+  }
+  if ((TEXT_KINDS as readonly string[]).includes(kind)) {
+    if (typeof value !== 'string' || !value.trim()) {
+      errors.push(`${where}: "${kind}" needs text`);
+      return undefined;
+    }
+    if (kind === 'judge') return withNote({ kind: 'judge', text: value });
+    try {
+      new RegExp(value, 'iu');
+    } catch (e) {
+      errors.push(`${where}: bad regular expression: ${(e as Error).message}`);
+      return undefined;
+    }
+    return withNote({ kind: kind as 'regex' | 'notRegex', pattern: value });
+  }
+  errors.push(`${where}: unknown criterion "${kind}"`);
+  return undefined;
+}

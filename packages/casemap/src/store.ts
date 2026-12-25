@@ -1,0 +1,42 @@
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import type { RunFile } from './types.js';
+
+/** Saves a run as `<runs dir>/<run id>.json` and returns the path. */
+export function saveRun(dir: string, run: RunFile): string {
+  mkdirSync(dir, { recursive: true });
+  let path = join(dir, `${run.id}.json`);
+  for (let i = 2; existsSync(path); i++) path = join(dir, `${run.id}-${i}.json`);
+  writeFileSync(path, JSON.stringify(run, null, 2) + '\n', 'utf8');
+  return path;
+}
+
+/** Run files, oldest first (ids start with a timestamp). */
+export function listRuns(dir: string): string[] {
+  if (!existsSync(dir)) return [];
+  return readdirSync(dir).filter((f) => f.endsWith('.json')).sort().map((f) => join(dir, f));
+}
+
+export function readRun(path: string): RunFile {
+  const data = JSON.parse(readFileSync(path, 'utf8')) as Partial<RunFile>;
+  if (data.format !== 'casemap-run' || data.version !== 1) throw new Error(`${path} is not a casemap run file`);
+  return data as RunFile;
+}
+
+/**
+ * Finds a run from what the user typed: "last", "prev" (the one before last),
+ * a path, a run id, or the start of a run id.
+ */
+export function resolveRun(dir: string, ref: string): string {
+  const runs = listRuns(dir);
+  if (ref === 'last' || ref === 'prev') {
+    const path = runs[runs.length - (ref === 'last' ? 1 : 2)];
+    if (!path) throw new Error(ref === 'last' ? `No runs in ${dir} yet` : 'Need at least two runs to compare');
+    return path;
+  }
+  if (existsSync(ref)) return resolve(ref);
+  const matches = runs.filter((p) => p.slice(dir.length + 1).startsWith(ref));
+  if (matches.length === 1) return matches[0] as string;
+  if (matches.length > 1) throw new Error(`"${ref}" matches ${matches.length} runs; give more of the id`);
+  throw new Error(`No run "${ref}" in ${dir}`);
+}

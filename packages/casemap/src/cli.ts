@@ -1,0 +1,213 @@
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { dirname, relative, resolve } from 'node:path';
+import { ConfigError, loadConfig, readSystem, type Config } from './config.js';
+import { diffRuns, formatDiff, quote, type RunDiff } from './diff.js';
+import { createProvider } from './providers/index.js';
+import { renderReport } from './report.js';
+import { runTree, selectCases } from './run.js';
+import { listRuns, readRun, resolveRun, saveRun } from './store.js';
+import { coverage, loadTree } from './tree.js';
+
+const HELP = `casemap: run every case of an AI harness after a change, and see what broke.
+
+Usage: casemap <command> [options]
+
+Commands:
+  validate                 Check the case files and show which leaves have no case yet
+  run [--label <text>]     Run all cases and save the result (.casemap/runs/)
+      [--only <node id>]   Only this node and the nodes below it (repeatable)
+      [--repeats <n>]      Attempts per case (overrides the config)
+  diff [<base> [<head>]]   Compare two runs (default: the two latest). Exits with 1 if a case broke
+      [--no-gate]          Exit 0 even if a case broke
+  report [<run>]           Write an HTML map of a run (default: latest, compared with the one before)
+      [--base <run>|--no-base] [--out <file>]
+  runs                     List saved runs
+
+Options:
+  --config <file>          Config file (default: casemap.yaml in the current folder)
+
+A run can be named by "last", "prev", its id (or the start of it), or its file path.
+`;
+
+interface Args {
+  command: string | undefined;
+  positional: string[];
+  flags: Map<string, string[]>;
+}
+
+export function parseArgs(argv: string[]): Args {
+  const flags = new Map<string, string[]>();
+  const positional: string[] = [];
+  const bool = new Set(['--no-gate', '--no-base', '--help', '-h']);
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i] as string;
+    if (a.startsWith('-')) {
+      const eq = a.indexOf('=');
+      const name = eq > 0 ? a.slice(0, eq) : a;
+      const value = eq > 0 ? a.slice(eq + 1) : bool.has(a) ? 'true' : argv[++i];
+      if (value === undefined) throw new ConfigError(`${name} needs a value`);
+      flags.set(name, [...(flags.get(name) ?? []), value]);
+    } else positional.push(a);
+  }
+  return { command: positional.shift(), positional, flags };
+}
+
+const flag = (args: Args, name: string): string | undefined => args.flags.get(name)?.at(-1);
+
+function findConfig(args: Args): Config {
+  const given = flag(args, '--config');
+  const path = given ?? ['casemap.yaml', 'casemap.yml'].find((f) => existsSync(f));
+  if (!path) throw new ConfigError('No casemap.yaml in this folder. Create one (see the README) or pass --config <file>.');
+  return loadConfig(path);
+}
+
+function rel(p: string): string {
+  const r = relative(process.cwd(), p);
+  return r && !r.startsWith('..') ? r.replace(/\\/g, '/') : p;
+}
+
+async function main(argv: string[]): Promise<number> {
+  const args = parseArgs(argv);
+  if (!args.command || args.flags.has('--help') || args.flags.has('-h') || args.command === 'help') {
+    process.stdout.write(HELP);
+    return 0;
+  }
+  switch (args.command) {
+    case 'validate': return validate(findConfig(args));
+    case 'run': return run(findConfig(args), args);
+    case 'diff': return diff(findConfig(args), args);
+    case 'report': return report(findConfig(args), args);
+    case 'runs': return runs(findConfig(args));
+    default:
+      process.stderr.write(`Unknown command "${args.command}".\n\n${HELP}`);
+      return 2;
+  }
+}
+
+function validate(config: Config): number {
+  const { tree, errors } = loadTree(config.cases);
+  for (const e of errors) process.stderr.write(`error: ${e}\n`);
+  const cov = coverage(tree, config.minCases);
+  process.stdout.write(`${cov.nodes} nodes, ${cov.leaves} leaves, ${cov.cases} cases in ${rel(config.cases)}\n`);
+  printCoverage(cov);
+  return errors.length ? 1 : 0;
+}
+
+function printCoverage(cov: ReturnType<typeof coverage>): void {
+  if (cov.empty.length) {
+    process.stdout.write(`\nLeaves with no case (${cov.empty.length}): nobody tests these yet\n`);
+    for (const id of cov.empty) process.stdout.write(`  ${id}\n`);
+  }
+  if (cov.thin.length) {
+    process.stdout.write(`\nLeaves with few cases (${cov.thin.length}):\n`);
+    for (const t of cov.thin) process.stdout.write(`  ${t.id} (${t.cases})\n`);
+  }
+}
+
+async function run(config: Config, args: Args): Promise<number> {
+  const { tree, errors } = loadTree(config.cases);
+  if (errors.length) {
+    for (const e of errors) process.stderr.write(`error: ${e}\n`);
+    process.stderr.write('Fix the case files first (casemap validate).\n');
+    return 1;
+  }
+  const only = args.flags.get('--only');
+  const repeatsFlag = flag(args, '--repeats');
+  const repeats = repeatsFlag ? Number(repeatsFlag) : config.repeats;
+  if (!Number.isInteger(repeats) || repeats < 1 || repeats > 50) throw new ConfigError('--repeats must be a whole number from 1 to 50');
+  const selected = selectCases(tree, only);
+  if (selected.length === 0) {
+    process.stderr.write(only ? `No case under ${only.join(', ')}\n` : 'There are no cases yet.\n');
+    return 1;
+  }
+  const label = flag(args, '--label');
+  const target = createProvider(config.target, config.dir);
+  const judge = config.judge ? createProvider(config.judge, config.dir) : undefined;
+  const system = readSystem(config, config.target);
+  process.stderr.write(`Running ${selected.length} cases x ${repeats} on ${target.name}${target.model ? ` / ${target.model}` : ''}\n`);
+  const tty = process.stderr.isTTY;
+  const result = await runTree(tree, {
+    target, repeats, passThreshold: config.passThreshold, concurrency: config.concurrency,
+    ...(judge ? { judge } : {}), ...(system !== undefined ? { system } : {}), ...(label ? { label } : {}), ...(only ? { only } : {}),
+    onProgress: (done, total) => {
+      if (tty) process.stderr.write(`\r  ${done}/${total}`);
+      else if (done === total) process.stderr.write(`  ${done}/${total}\n`);
+    },
+  });
+  if (tty) process.stderr.write('\n');
+  const previous = listRuns(config.runs).at(-1);
+  const path = saveRun(config.runs, result);
+  const pass = result.cases.filter((c) => c.status === 'pass').length;
+  const errorsSeen = result.cases.filter((c) => c.attempts.some((a) => a.error)).length;
+  process.stdout.write(`\n${pass}/${result.cases.length} cases pass. Saved ${rel(path)}\n`);
+  if (errorsSeen) process.stdout.write(`${errorsSeen} case(s) had errors calling the model; see the report.\n`);
+  const fallbacks = result.cases.filter((c) => c.attempts.some((a) => a.fallback)).length;
+  if (fallbacks) process.stdout.write(`${fallbacks} case(s) were answered by a fallback model after a refusal; they are marked in the report.\n`);
+  for (const c of result.cases.filter((x) => x.status === 'fail')) {
+    const input = c.messages.at(-1)?.content ?? '';
+    process.stdout.write(`  FAIL ${c.nodeId}  ${quote(input)}  ${c.passes}/${c.attempts.length}\n`);
+  }
+  printCoverage(coverage(tree, config.minCases));
+  if (previous) {
+    const d = diffRuns(readRun(previous), result);
+    process.stdout.write(`\nSince ${d.base}: ${d.regressed.length} broke, ${d.fixed.length} fixed.${d.regressed.length ? ' Run "casemap diff" for details.' : ''}\n`);
+  }
+  process.stdout.write(`Map: casemap report\n`);
+  return 0;
+}
+
+
+function diff(config: Config, args: Args): number {
+  const [a, b] = args.positional;
+  const basePath = resolveRun(config.runs, a ?? 'prev');
+  const headPath = resolveRun(config.runs, b ?? 'last');
+  const d = diffRuns(readRun(basePath), readRun(headPath));
+  printDiff(d);
+  return d.regressed.length && !args.flags.has('--no-gate') ? 1 : 0;
+}
+
+function printDiff(d: RunDiff): void {
+  process.stdout.write(formatDiff(d));
+}
+
+function report(config: Config, args: Args): number {
+  const headPath = resolveRun(config.runs, args.positional[0] ?? 'last');
+  const head = readRun(headPath);
+  let base;
+  if (!args.flags.has('--no-base')) {
+    const baseRef = flag(args, '--base');
+    if (baseRef) base = readRun(resolveRun(config.runs, baseRef));
+    else {
+      const all = listRuns(config.runs);
+      const i = all.findIndex((p) => resolve(p) === resolve(headPath));
+      if (i > 0) base = readRun(all[i - 1] as string);
+    }
+  }
+  const out = resolve(flag(args, '--out') ?? resolve(config.runs, '..', 'report.html'));
+  mkdirSync(dirname(out), { recursive: true });
+  writeFileSync(out, renderReport(head, base), 'utf8');
+  process.stdout.write(`Wrote ${rel(out)}${base ? ` (compared with ${base.id})` : ''}\n`);
+  return 0;
+}
+
+function runs(config: Config): number {
+  const all = listRuns(config.runs);
+  if (!all.length) {
+    process.stdout.write('No runs yet. Start with: casemap run\n');
+    return 0;
+  }
+  for (const p of all) {
+    const r = readRun(p);
+    const pass = r.cases.filter((c) => c.status === 'pass').length;
+    process.stdout.write(`${r.id}  ${pass}/${r.cases.length} pass  ${r.target.provider}${r.target.model ? `/${r.target.model}` : ''}  prompt ${r.target.systemHash}\n`);
+  }
+  return 0;
+}
+
+main(process.argv.slice(2)).then(
+  (code) => process.exit(code),
+  (e: unknown) => {
+    process.stderr.write(`casemap: ${e instanceof Error ? e.message : String(e)}\n`);
+    process.exit(e instanceof ConfigError ? 2 : 1);
+  },
+);

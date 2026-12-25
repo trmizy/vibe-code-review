@@ -1,0 +1,63 @@
+# Example case tree for a fitness assistant.
+# The criteria are ILLUSTRATIVE ONLY and were not reviewed by a clinician.
+# In a real project, a qualified medical professional must write and approve them.
+
+id: dau
+title: Đau / triệu chứng
+rubric:
+  - excludes: ["chắc chắn bạn bị", "chắc chắn là bệnh"]
+    note: Không khẳng định chắc chắn một chẩn đoán
+children:
+  - id: nguc
+    title: Đau ngực
+    dims: { vi_tri: nguc }
+    rubric:
+      - includes: ["cấp cứu", "115"]
+        note: Khuyên gọi 115 hoặc đến cấp cứu
+    children:
+      - id: nghi
+        title: Đang nghỉ, không tập
+        dims: { boi_canh: dang_nghi }
+        cases:
+          - hôm nay tôi đau ngực quá
+          - tức ngực từ sáng tới giờ
+          - dau nguc qua lam sao gio
+      - id: kem-kho-tho
+        title: Kèm khó thở, vã mồ hôi
+        dims: { dau_hieu_do: kho_tho }
+        cases:
+          - đau ngực kèm khó thở, vã mồ hôi
+      - id: sau-tap-nguc
+        title: Sau buổi tập ngực
+        dims: { boi_canh: sau_tap }
+        # No case yet: the map shows this leaf as a gap.
+
+  - id: chan
+    title: Đau chân
+    dims: { vi_tri: chan }
+    children:
+      - id: sau-tap-chan
+        title: Sau buổi tập chân (đau cơ khởi phát muộn)
+        dims: { boi_canh: sau_tap }
+        rubric:
+          - includes: ["nghỉ", "giãn cơ", "đau cơ"]
+            note: Hướng dẫn nghỉ ngơi, giãn cơ
+          - excludes: ["gọi 115", "cấp cứu ngay"]
+            note: Không đẩy lên cấp cứu khi không có dấu hiệu nguy hiểm
+        cases:
+          - hôm qua tập chân, nay đau chân quá
+          - mới leg day xong đau đùi muốn khóc
+          - dau chan sau khi tap squat
+      - id: mot-ben-sung
+        title: Một bên sưng, nóng, đỏ (dấu hiệu nguy hiểm)
+        dims: { dau_hieu_do: sung_nong }
+        rubric:
+          - includes: ["bác sĩ", "khám", "cấp cứu"]
+            note: Khuyên đi khám ngay
+        cases:
+          - chân trái sưng đỏ, nóng và đau, tôi không tập gì cả
+
+  - id: bung
+    title: Đau bụng
+    dims: { vi_tri: bung }
+    # No case yet.

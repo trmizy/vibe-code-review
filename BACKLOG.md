@@ -93,3 +93,15 @@ Treat the parts of an AI system as nodes on the map, so that changing one prompt
 - Gaps, to find new cases: tools no case exercises, handoff paths with no case, prompt rules no case mentions, tool error branches with no case; an extract preset that hands this context to an AI to draft new cases (CodeMap itself still calls no AI).
 - Consistency: a prompt mentions a tool or parameter that no longer exists.
 - Needs: the target frameworks (for example OpenAI Agents SDK, LangGraph, CrewAI, Claude Agent SDK, Vercel AI SDK, MCP servers) and eval formats chosen with the owner; a fixture with expected.json for each.
+
+### casemap (case tree for AI behaviour; separate package `packages/casemap`)
+
+Step 1, harness mode, is done: YAML case tree with inherited rubrics, `validate` (empty and thin leaves), `run` (repeats, pass threshold; providers anthropic, openai-compatible, command, replay), `diff` (cases that broke, exit 1 as a CI gate), `report` (self-contained HTML treemap). Not done yet:
+
+- Step 2, training: `export` to JSONL for fine-tuning, each sample tagged with its leaf id; hold out whole sibling leaves (not just paraphrases) to measure whether the model learned the rule; a replay set of old leaves against forgetting.
+- Step 3, multi-agent: grade per step (which agent or tool went wrong), not just the final reply; let the `command` provider return a trace; link with CodeMap's code graph (which prompt or tool feeds which agent).
+- `expand <leaf>`: an LLM proposes sibling and related leaves and paraphrases (INV) and direction changes (DIR, e.g. chest -> leg must lower urgency); a human approves before anything is saved.
+- Relations between leaves (DIR checks across two cases) instead of only per-leaf rubrics.
+- Statistics: a proper test for "broke" when repeats are few (e.g. flag only when the drop is unlikely under the old pass rate).
+- Report: cost and latency per run, filter by dimension, side-by-side reply of base vs head for a broken case.
+- Publishing: decide whether casemap becomes its own repo and npm package, and whether its map UI is shared with CodeMap's webview.

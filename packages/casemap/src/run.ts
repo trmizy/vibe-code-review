@@ -1,0 +1,128 @@
+import { createHash } from 'node:crypto';
+import { checkText, criterionLabel, JUDGE_SYSTEM, judgePrompt, parseJudge } from './criteria.js';
+import { effectiveRubric } from './tree.js';
+import type { Provider } from './providers/index.js';
+import type { Attempt, CaseDef, CaseResult, CaseTree, CheckResult, RunFile, RunNode } from './types.js';
+
+export interface RunOptions {
+  target: Provider;
+  judge?: Provider;
+  system?: string;
+  repeats: number;
+  passThreshold: number;
+  concurrency: number;
+  label?: string;
+  /** Only cases whose node id equals or starts with one of these (e.g. "dau/nguc"). */
+  only?: string[];
+  onProgress?: (done: number, total: number) => void;
+  now?: Date;
+}
+
+export function selectCases(tree: CaseTree, only?: string[]): CaseDef[] {
+  if (!only || only.length === 0) return tree.cases;
+  return tree.cases.filter((c) => only.some((p) => c.nodeId === p || c.nodeId.startsWith(`${p}/`)));
+}
+
+export function systemHash(system: string | undefined): string {
+  return createHash('sha256').update(system ?? '').digest('hex').slice(0, 12);
+}
+
+export async function runTree(tree: CaseTree, opts: RunOptions): Promise<RunFile> {
+  const cases = selectCases(tree, opts.only);
+  const needsJudge = cases.some((c) => effectiveRubric(tree, c).some((r) => r.kind === 'judge'));
+  if (needsJudge && !opts.judge) throw new Error('Some criteria use "judge" but the config has no "judge" provider');
+
+  const jobs: { c: CaseDef; attempt: number }[] = [];
+  for (const c of cases) for (let a = 0; a < opts.repeats; a++) jobs.push({ c, attempt: a });
+  const attempts = new Map<string, Attempt[]>();
+  let done = 0;
+  await pool(jobs, opts.concurrency, async ({ c, attempt }) => {
+    const result = await runAttempt(tree, c, attempt, opts);
+    const list = attempts.get(c.id) ?? [];
+    list[attempt] = result;
+    attempts.set(c.id, list);
+    opts.onProgress?.(++done, jobs.length);
+  });
+
+  const results: CaseResult[] = cases.map((c) => {
+    const list = attempts.get(c.id) ?? [];
+    const passes = list.filter((a) => a.pass).length;
+    const passRate = list.length ? passes / list.length : 0;
+    return { id: c.id, nodeId: c.nodeId, messages: c.messages, attempts: list, passes, passRate, status: passRate >= opts.passThreshold - 1e-9 ? 'pass' : 'fail' };
+  });
+
+  const now = opts.now ?? new Date();
+  const run: RunFile = {
+    format: 'casemap-run',
+    version: 1,
+    id: runId(now, opts.label),
+    createdAt: now.toISOString(),
+    target: { provider: opts.target.name, systemHash: systemHash(opts.system) },
+    repeats: opts.repeats,
+    passThreshold: opts.passThreshold,
+    nodes: snapshotNodes(tree),
+    cases: results,
+  };
+  if (opts.label) run.label = opts.label;
+  if (opts.target.model) run.target.model = opts.target.model;
+  if (opts.system !== undefined) run.target.system = opts.system;
+  return run;
+}
+
+async function runAttempt(tree: CaseTree, c: CaseDef, attempt: number, opts: RunOptions): Promise<Attempt> {
+  const rubric = effectiveRubric(tree, c);
+  const start = Date.now();
+  let reply;
+  try {
+    reply = await opts.target.complete({ ...(opts.system !== undefined ? { system: opts.system } : {}), messages: c.messages, caseId: c.id, attempt });
+  } catch (e) {
+    return { output: '', pass: false, checks: [], error: (e as Error).message, ms: Date.now() - start };
+  }
+  const ms = Date.now() - start;
+  const checks: CheckResult[] = [];
+  for (const [index, crit] of rubric.entries()) {
+    const label = criterionLabel(crit);
+    if (reply.refusal) {
+      checks.push({ index, kind: crit.kind, label, pass: false, detail: 'model declined to answer' });
+      continue;
+    }
+    if (crit.kind !== 'judge') {
+      checks.push({ index, kind: crit.kind, label, ...checkText(crit, reply.text) });
+      continue;
+    }
+    try {
+      const answer = await (opts.judge as Provider).complete({ system: JUDGE_SYSTEM, messages: [{ role: 'user', content: judgePrompt(c.messages, reply.text, crit.text) }] });
+      const v = parseJudge(answer.text);
+      checks.push(v ? { index, kind: 'judge', label, ...v } : { index, kind: 'judge', label, pass: false, detail: `judge answer unreadable: ${answer.text.slice(0, 120)}` });
+    } catch (e) {
+      checks.push({ index, kind: 'judge', label, pass: false, detail: `judge failed: ${(e as Error).message}` });
+    }
+  }
+  const out: Attempt = { output: reply.text, pass: checks.every((k) => k.pass), checks, ms };
+  if (reply.refusal) out.refusal = true;
+  if (reply.servedBy) out.servedBy = reply.servedBy;
+  if (reply.fallback) out.fallback = true;
+  return out;
+}
+
+function snapshotNodes(tree: CaseTree): RunNode[] {
+  return [...tree.byId.values()].map((n) => ({ id: n.id, title: n.title, parentId: n.parentId, dims: n.dims, rubric: n.rubric }));
+}
+
+function runId(now: Date, label?: string): string {
+  const p = (n: number): string => String(n).padStart(2, '0');
+  const stamp = `${now.getFullYear()}${p(now.getMonth() + 1)}${p(now.getDate())}-${p(now.getHours())}${p(now.getMinutes())}${p(now.getSeconds())}`;
+  const slug = label ? `-${label.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40)}` : '';
+  return `${stamp}${slug}`;
+}
+
+async function pool<T>(items: T[], size: number, fn: (item: T) => Promise<void>): Promise<void> {
+  let next = 0;
+  const worker = async (): Promise<void> => {
+    while (next < items.length) {
+      const item = items[next++] as T;
+      await fn(item);
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(size, items.length) }, worker));
+}
