@@ -8,7 +8,7 @@ How to run the CLI (needs Node 18+):
 {{CLI}} <command> <repo> ...
 ```
 
-`<repo>` is the project root (usually `.`). Every call rescans the whole repository: about 100 files take under half a second, about 3000 files take around 11 seconds. Batch your questions instead of calling it repeatedly for nothing.
+`<repo>` is the project root (usually `.`). The first call parses the whole repository (about 100 files take under half a second, about 3000 files around 11 seconds). Later calls re-parse only files whose size or modification time changed, using a cache kept in the user's cache folder (never inside the repository), so they usually take about a second. Add `--no-cache` to force a full scan. Still batch your questions instead of calling it repeatedly for nothing.
 
 Each command prints the scan time to stderr and, if any, the number of files with syntax errors. When you see "Lưu ý: N file có lỗi cú pháp" (N files have syntax errors), results may miss code in those files: run `inspect` to see which files, and do not conclude that something "does not exist" from CodeMap alone. Human-readable output is in Vietnamese; use `--json` for machine-readable results.
 

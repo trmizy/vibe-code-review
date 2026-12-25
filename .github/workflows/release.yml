@@ -2,6 +2,7 @@
 # Luôn tạo GitHub Release kèm file .vsix và gói npm .tgz.
 # Chỉ đăng lên VS Code Marketplace / Open VSX / npm khi đã thêm secret tương ứng
 # (VSCE_PAT, OVSX_PAT, NPM_TOKEN) trong Settings > Secrets and variables > Actions. Thiếu secret nào thì bỏ qua bước đó.
+# Chạy lại được (Re-run jobs): Release đã có thì chỉ tải lại file, bản đã đăng thì bỏ qua.
 name: Release
 
 on:
@@ -56,18 +57,29 @@ jobs:
       - name: GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" packages/extension/codemap-*.vsix out/trmizy-codemap-*.tgz --title "$GITHUB_REF_NAME" --generate-notes
+        run: |
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" packages/extension/codemap-*.vsix out/trmizy-codemap-*.tgz --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" packages/extension/codemap-*.vsix out/trmizy-codemap-*.tgz --title "$GITHUB_REF_NAME" --generate-notes
+          fi
 
       - name: Publish to VS Code Marketplace
         if: env.VSCE_PAT != ''
-        run: npx --yes @vscode/vsce@3.9.2 publish --packagePath packages/extension/codemap-*.vsix
+        run: npx --yes @vscode/vsce@3.9.2 publish --skip-duplicate --packagePath packages/extension/codemap-*.vsix
 
       - name: Publish to Open VSX
         if: env.OVSX_PAT != ''
-        run: npx --yes ovsx@1.5.0 publish packages/extension/codemap-*.vsix -p "$OVSX_PAT"
+        run: npx --yes ovsx@1.5.0 publish packages/extension/codemap-*.vsix --skip-duplicate -p "$OVSX_PAT"
 
       - name: Publish CLI to npm
         if: env.NPM_TOKEN != ''
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
-        run: npm publish ./out/npm --access public --provenance
+        run: |
+          v=$(node -p "require('./out/npm/package.json').version")
+          if npm view "@trmizy/codemap@$v" version >/dev/null 2>&1; then
+            echo "@trmizy/codemap@$v đã có trên npm, bỏ qua."
+          else
+            npm publish ./out/npm --access public --provenance
+          fi

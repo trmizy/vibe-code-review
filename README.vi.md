@@ -64,7 +64,7 @@ Lưu ý:
 - Với `--repo`, CLI được chép vào `<repo>/.codemap/bin`, thư mục này tự bỏ qua trong git (có `.gitignore` riêng). Người khác clone repo cần chạy lại lệnh cài, nếu không file hướng dẫn sẽ trỏ tới CLI không có.
 - Với `AGENTS.md`, `copilot-instructions.md`, `GEMINI.md` có sẵn, script chỉ chèn hoặc thay khối giữa `<!-- codemap:start -->` và `<!-- codemap:end -->`, phần còn lại giữ nguyên.
 - Bản CLI cài cho agent được minify, nên khi CodeMap quét repo nó tự bỏ qua chính mình.
-- Mỗi lần gọi CLI quét lại cả repo: repo khoảng 100 file mất dưới nửa giây, repo khoảng 3000 file mất cỡ 11 giây.
+- Lần gọi CLI đầu tiên phân tích cả repo (khoảng 100 file mất dưới nửa giây, khoảng 3000 file cỡ 11 giây). Các lần sau chỉ phân tích lại file đã đổi: repo 917 file giảm từ 6.8 s xuống 1.2 s. Cache nằm trong thư mục cache của người dùng (`%LOCALAPPDATA%\codemap\cache`, `~/Library/Caches/codemap` hoặc `~/.cache/codemap`), không ghi vào repo; đổi chỗ bằng `CODEMAP_CACHE_DIR`, tắt bằng `--no-cache` hoặc `CODEMAP_NO_CACHE=1`. Cache không dùng quá 30 ngày sẽ tự xoá.
 
 ## Phát triển
 

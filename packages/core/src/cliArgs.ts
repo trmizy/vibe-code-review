@@ -6,7 +6,7 @@ export function arg(args: string[], name: string): string | undefined {
 }
 
 /** Cờ bật/tắt, không có giá trị đi kèm. Các cờ còn lại (--limit, --scope...) lấy token kế tiếp làm giá trị. */
-const BOOLEAN_FLAGS = new Set(['--json', '--no-callers', '--no-schema']);
+const BOOLEAN_FLAGS = new Set(['--json', '--no-callers', '--no-schema', '--no-cache']);
 
 export function positional(args: string[]): string[] {
   const out: string[] = [];

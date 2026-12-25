@@ -1,8 +1,9 @@
 /* CLI của CodeMap. Chỉ đọc repo, không chạy code trong đó, không gửi dữ liệu ra ngoài. */
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { CodeGraph } from './graph.js';
-import { buildIndex, Indexer, type RepoIndex } from './indexer.js';
+import { buildIndex, Indexer, type RepoIndex, type RepoState } from './indexer.js';
+import { defaultCacheDir, readCachedState, reusedCount, writeCachedState, type CliCache } from './cliCache.js';
 import type { CodeEdge, CodeNode } from './model.js';
 import { SearchIndex, type SearchFilter } from './search/search.js';
 import { extract, type ExtractOptions } from './extract.js';
@@ -12,6 +13,7 @@ import { analyzeChanges } from './changes.js';
 import { arg, positional, restoreMsysPath } from './cliArgs.js';
 
 declare const __dirname: string | undefined;
+declare const __filename: string | undefined;
 
 function wasmDir(): string | undefined {
   // Bản bundle: WASM nằm cạnh file CLI. Chạy từ mã nguồn: để Indexer tự tìm trong node_modules.
@@ -31,7 +33,10 @@ function usage(): never {
   codemap impact <repo> <id hoặc từ khóa...> [--json]
       Sửa mục này thì ảnh hưởng tới API, code, test nào (tách phần dựa trên liên kết suy đoán)
   codemap changes <repo> [--json]
-      So với git HEAD: hàm bị sửa/thêm/xoá, hàm bị xoá còn bị gọi, API nên thử lại, test nên chạy`);
+      So với git HEAD: hàm bị sửa/thêm/xoá, hàm bị xoá còn bị gọi, API nên thử lại, test nên chạy
+
+  Lần quét sau chỉ đọc lại file đã đổi: kết quả parse được cache trong ${defaultCacheDir()}
+  (không ghi vào repo). Tắt bằng --no-cache hoặc biến môi trường CODEMAP_NO_CACHE=1; đổi chỗ bằng CODEMAP_CACHE_DIR.`);
   process.exit(1);
 }
 
@@ -66,12 +71,38 @@ function countBy<T>(items: readonly T[], key: (t: T) => string): string {
   return [...m.entries()].sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k}=${v}`).join(', ');
 }
 
-async function load(root: string): Promise<RepoIndex> {
+/**
+ * Cache bật khi chạy bản bundle (biết được bản build qua kích thước + thời gian sửa của chính file CLI),
+ * trừ khi có --no-cache hoặc CODEMAP_NO_CACHE. Chạy từ mã nguồn thì không cache.
+ */
+function cliCache(args: string[]): CliCache | undefined {
+  if (args.includes('--no-cache') || process.env.CODEMAP_NO_CACHE) return undefined;
+  if (typeof __filename !== 'string') return undefined;
+  try {
+    const s = statSync(__filename);
+    return { dir: defaultCacheDir(), toolVersion: `cli:${s.size}:${Math.round(s.mtimeMs)}` };
+  } catch {
+    return undefined;
+  }
+}
+
+/** Quét repo, dùng lại phần đã parse trong cache nếu có. */
+async function scanWithCache(indexer: Indexer, root: string, args: string[]): Promise<{ state: RepoState; reused: number }> {
+  const cache = cliCache(args);
+  const previous = cache ? readCachedState(cache, root) : undefined;
+  const state = await indexer.scan(root, previous ? { previous } : {});
+  if (cache) writeCachedState(cache, state);
+  return { state, reused: reusedCount(previous, state) };
+}
+
+async function load(root: string, args: string[]): Promise<RepoIndex> {
   const dir = wasmDir();
   const indexer = new Indexer(dir ? { wasmDir: dir } : {});
   try {
-    const index = await indexer.indexRepo(root);
-    reportScan(index);
+    const started = performance.now();
+    const { state, reused } = await scanWithCache(indexer, root, args);
+    const index = { ...buildIndex(state), durationMs: performance.now() - started };
+    reportScan(index, reused);
     return index;
   } finally {
     indexer.dispose();
@@ -82,10 +113,10 @@ async function load(root: string): Promise<RepoIndex> {
  * In ra stderr (để không lẫn vào JSON trên stdout): thời gian quét thật và số file có lỗi cú pháp.
  * Thiếu dòng này thì người dùng (hay agent) không biết kết quả có thể thiếu phần trong các file đó.
  */
-function reportScan(index: RepoIndex): void {
+function reportScan(index: RepoIndex, reused = 0): void {
   const files = index.nodes.filter((n) => n.kind === 'file').length;
   const seconds = (index.durationMs / 1000).toFixed(1);
-  console.error(`Quét ${files} file trong ${seconds} s.`);
+  console.error(`Quét ${files} file trong ${seconds} s${reused > 0 ? ` (${reused} file không đổi lấy từ cache)` : ''}.`);
   if (index.problems.length > 0) {
     const crashed = index.problems.filter((p) => p.kind === 'crash').length;
     console.error(
@@ -101,7 +132,7 @@ async function inspect(args: string[]): Promise<void> {
   const root = resolve(target);
   const sample = Number(arg(args, '--sample') ?? 20);
   const seed = Number(arg(args, '--seed') ?? Date.now() % 100000);
-  const index = await load(root);
+  const index = await load(root, args);
   const graph = new CodeGraph(index.nodes, index.edges);
   const inferred = index.edges.filter((e) => e.confidence === 'inferred');
 
@@ -150,7 +181,7 @@ async function search(args: string[]): Promise<void> {
   const root = resolve(target);
   const filter = (arg(args, '--filter') ?? 'all') as SearchFilter;
   const limit = Number(arg(args, '--limit') ?? 10);
-  const index = await load(root);
+  const index = await load(root, args);
   const started = performance.now();
   const searchIndex = new SearchIndex(index.nodes, index.edges, { terms: index.terms });
   const results = searchIndex.search(words.join(' '), { filter, limit });
@@ -228,7 +259,7 @@ async function impactCommand(args: string[]): Promise<void> {
   const [target, ...rawWords] = positional(args);
   const words = rawWords.map(restoreMsysPath);
   if (!target || words.length === 0) usage();
-  const index = await load(resolve(target));
+  const index = await load(resolve(target), args);
   const graph = new CodeGraph(index.nodes, index.edges);
   const id = resolveTarget(index, graph, words.join(' '));
   const report = impactReport(graph, [id]);
@@ -248,8 +279,10 @@ async function changesCommand(args: string[]): Promise<void> {
   const dir = wasmDir();
   const indexer = new Indexer(dir ? { wasmDir: dir } : {});
   try {
-    const state = await indexer.scan(root);
-    const index = buildIndex(state);
+    const started = performance.now();
+    const { state, reused } = await scanWithCache(indexer, root, args);
+    const index = { ...buildIndex(state), durationMs: performance.now() - started };
+    reportScan(index, reused);
     const graph = new CodeGraph(index.nodes, index.edges);
     const changes = await analyzeChanges(indexer, state, root);
     const report = impactReport(graph, changes.changed.map((c) => c.id));
@@ -290,7 +323,7 @@ async function extractCommand(args: string[]): Promise<void> {
   const words = rawWords.map(restoreMsysPath);
   if (!target || words.length === 0) usage();
   const root = resolve(target);
-  const index = await load(root);
+  const index = await load(root, args);
   const graph = new CodeGraph(index.nodes, index.edges);
   const query = words.join(' ');
   let id = graph.node(query) ? query : undefined;

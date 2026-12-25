@@ -55,7 +55,7 @@ npm run agent:install -- --claude                                  # Claude Code
 
 The CLI is copied to `<your repo>/.codemap/bin` (git-ignored by its own `.gitignore`). Existing instruction files keep their content: only the block between `<!-- codemap:start -->` and `<!-- codemap:end -->` is inserted or replaced. The agent instructions live in [agents/codemap.md](agents/codemap.md).
 
-Each CLI call rescans the repository: about 100 files take under half a second, about 3000 files around 11 seconds.
+The first CLI call parses the whole repository (about 100 files take under half a second, about 3000 files around 11 seconds). Later calls re-parse only changed files: on a 917-file repo the second call drops from 6.8 s to 1.2 s. The cache lives in your user cache folder (`%LOCALAPPDATA%\codemap\cache`, `~/Library/Caches/codemap` or `~/.cache/codemap`), never in the repository; set `CODEMAP_CACHE_DIR` to move it, and use `--no-cache` or `CODEMAP_NO_CACHE=1` to turn it off. Entries unused for 30 days are deleted.
 
 ## How it compares
 

@@ -56,7 +56,6 @@
 
 ## Từ phần skill cho agent
 
-- CLI quét lại cả repo mỗi lần gọi (django: khoảng 11 s). Nên có cache trên đĩa (ngoài repo, ví dụ thư mục cache của người dùng) dùng lại file chưa đổi theo size + mtime, như extension đang làm trong bộ nhớ.
 - MCP server bọc các lệnh search/extract/impact/changes để agent gọi như tool, giữ index trong bộ nhớ giữa các lần gọi (cần thêm dependency `@modelcontextprotocol/sdk`).
 
 ## Từ lần chạy thử trên repo thật (Gymini, 4.239 file)
