@@ -26,6 +26,12 @@ export interface ProviderConfig {
   effort?: 'low' | 'medium' | 'high' | 'xhigh' | 'max';
   /** anthropic: server-side fallback on refusal (default true; the answer is then marked as a fallback). */
   fallbacks?: boolean;
+  /**
+   * Files or folders of the harness (relative to the config file). Their content is hashed into
+   * each run, so `diff` can say the harness changed even when casemap cannot see the prompt
+   * (for example with the command provider).
+   */
+  fingerprint?: string[];
 }
 
 export interface Config {
@@ -48,7 +54,7 @@ export interface Config {
 const PROVIDERS: ProviderName[] = ['anthropic', 'openai', 'command', 'replay'];
 const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'];
 const TOP_KEYS = new Set(['cases', 'runs', 'repeats', 'passThreshold', 'concurrency', 'minCases', 'target', 'judge']);
-const PROVIDER_KEYS = new Set(['provider', 'model', 'system', 'systemText', 'baseUrl', 'apiKeyEnv', 'command', 'timeoutSeconds', 'file', 'maxTokens', 'effort', 'fallbacks']);
+const PROVIDER_KEYS = new Set(['provider', 'model', 'system', 'systemText', 'baseUrl', 'apiKeyEnv', 'command', 'timeoutSeconds', 'file', 'maxTokens', 'effort', 'fallbacks', 'fingerprint']);
 
 export class ConfigError extends Error {}
 
@@ -108,6 +114,11 @@ function parseProvider(raw: unknown, where: string): ProviderConfig {
     const c = r['command'];
     if (!Array.isArray(c) || c.length === 0 || c.some((x) => typeof x !== 'string')) throw new ConfigError(`${where}: "command" must be a list such as ["python", "agent.py"]`);
     out.command = c as string[];
+  }
+  if (r['fingerprint'] !== undefined) {
+    const f = r['fingerprint'];
+    if (!Array.isArray(f) || f.length === 0 || f.some((x) => typeof x !== 'string' || !x)) throw new ConfigError(`${where}: "fingerprint" must be a list of files or folders`);
+    out.fingerprint = f as string[];
   }
   for (const k of ['timeoutSeconds', 'maxTokens'] as const) {
     const v = r[k];

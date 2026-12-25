@@ -1,14 +1,16 @@
 import type { CaseResult, RunFile, RunNode } from './types.js';
 
-export type Change = 'regressed' | 'fixed' | 'stillFailing' | 'stillPassing';
+/** "notCompared": the case errored in one of the runs, so nothing can be said about it. */
+export type Change = 'regressed' | 'fixed' | 'stillFailing' | 'stillPassing' | 'notCompared';
 
 export interface CaseChange {
   id: string;
   nodeId: string;
   input: string;
   change: Change;
-  before: { passes: number; attempts: number };
-  after: { passes: number; attempts: number };
+  /** Attempts that got a reply, and how many of them passed. */
+  before: { passes: number; attempts: number; errors: number };
+  after: { passes: number; attempts: number; errors: number };
   /** Some attempts passed and some failed in one of the runs: the change may be noise. */
   unstable: boolean;
 }
@@ -18,7 +20,7 @@ export interface NodeChange {
   title: string;
   regressed: number;
   fixed: number;
-  /** Cases compared in this node and below. */
+  /** Cases compared in this node and below (errored cases excluded). */
   compared: number;
   passBefore: number;
   passAfter: number;
@@ -28,10 +30,17 @@ export interface RunDiff {
   base: string;
   head: string;
   systemChanged: boolean;
+  /** Both runs hashed the harness files (target.fingerprint). */
+  harnessTracked: boolean;
+  harnessChanged: boolean;
+  /** casemap saw neither a system prompt nor harness files: it cannot tell whether anything changed. */
+  changeUnknown: boolean;
   modelChanged: boolean;
   cases: CaseChange[];
   regressed: CaseChange[];
   fixed: CaseChange[];
+  /** Cases that errored in either run. */
+  notCompared: CaseChange[];
   /** Ids only in the base run (removed or skipped with --only). */
   onlyInBase: string[];
   /** Ids only in the head run (new cases). */
@@ -47,34 +56,48 @@ export function diffRuns(base: RunFile, head: RunFile): RunDiff {
   for (const h of head.cases) {
     const b = baseById.get(h.id);
     if (!b) continue;
-    const change: Change = b.status === 'pass' ? (h.status === 'pass' ? 'stillPassing' : 'regressed') : h.status === 'pass' ? 'fixed' : 'stillFailing';
+    let change: Change;
+    if (b.status === 'error' || h.status === 'error') change = 'notCompared';
+    else if (b.status === 'pass') change = h.status === 'pass' ? 'stillPassing' : 'regressed';
+    else change = h.status === 'pass' ? 'fixed' : 'stillFailing';
     cases.push({
       id: h.id,
       nodeId: h.nodeId,
       input: lastUser(h),
       change,
-      before: { passes: b.passes, attempts: b.attempts.length },
-      after: { passes: h.passes, attempts: h.attempts.length },
+      before: counts(b),
+      after: counts(h),
       unstable: isUnstable(b) || isUnstable(h),
     });
   }
-  const nodes = nodeChanges(cases, head.nodes);
+  const harnessTracked = Boolean(base.target.harnessHash && head.target.harnessHash);
+  const sawSystem = base.target.system !== undefined || head.target.system !== undefined;
   return {
     base: base.id,
     head: head.id,
     systemChanged: base.target.systemHash !== head.target.systemHash,
+    harnessTracked,
+    harnessChanged: harnessTracked && base.target.harnessHash !== head.target.harnessHash,
+    changeUnknown: !sawSystem && !harnessTracked,
     modelChanged: base.target.provider !== head.target.provider || base.target.model !== head.target.model,
     cases,
     regressed: cases.filter((c) => c.change === 'regressed'),
     fixed: cases.filter((c) => c.change === 'fixed'),
+    notCompared: cases.filter((c) => c.change === 'notCompared'),
     onlyInBase: base.cases.filter((c) => !headIds.has(c.id)).map((c) => c.id),
     onlyInHead: head.cases.filter((c) => !baseById.has(c.id)).map((c) => c.id),
-    nodes,
+    nodes: nodeChanges(cases, head.nodes),
   };
 }
 
+function counts(c: CaseResult): CaseChange['before'] {
+  const errors = c.errors ?? 0;
+  return { passes: c.passes, attempts: c.attempts.length - errors, errors };
+}
+
 function isUnstable(c: CaseResult): boolean {
-  return c.passes > 0 && c.passes < c.attempts.length;
+  const replied = c.attempts.length - (c.errors ?? 0);
+  return c.passes > 0 && c.passes < replied;
 }
 
 function lastUser(c: CaseResult): string {
@@ -85,6 +108,7 @@ function nodeChanges(cases: CaseChange[], nodes: RunNode[]): NodeChange[] {
   const byId = new Map(nodes.map((n) => [n.id, n]));
   const acc = new Map<string, NodeChange>();
   for (const c of cases) {
+    if (c.change === 'notCompared') continue;
     // Count the case in its node and every ancestor, so a parent shows what happened below it.
     for (let id: string | undefined = c.nodeId; id; id = byId.get(id)?.parentId ?? parentOf(id)) {
       let n = acc.get(id);
@@ -111,10 +135,17 @@ function parentOf(id: string): string | undefined {
 export function formatDiff(d: RunDiff): string {
   const lines: string[] = [];
   lines.push(`Base ${d.base}  ->  head ${d.head}`);
-  lines.push(`${d.systemChanged ? 'Prompt changed' : 'Same prompt'}, ${d.modelChanged ? 'model changed' : 'same model'}.`);
+  const what: string[] = [];
+  if (!d.changeUnknown) what.push(d.systemChanged ? 'Prompt changed' : 'Same prompt');
+  if (d.harnessTracked) what.push(d.harnessChanged ? 'harness code changed' : 'same harness code');
+  what.push(d.modelChanged ? 'model changed' : 'same model');
+  lines.push(`${what.join(', ').replace(/^./, (c) => c.toUpperCase())}.`);
+  if (d.changeUnknown) {
+    lines.push('casemap cannot see the prompt or the harness code of this target; add target.fingerprint to the config to track them.');
+  }
   const count = (k: string): number => d.cases.filter((c) => c.change === k).length;
-  lines.push(`Broke: ${d.regressed.length}   Fixed: ${d.fixed.length}   Still failing: ${count('stillFailing')}   Still passing: ${count('stillPassing')}`);
-  const row = (c: RunDiff['cases'][number]): string =>
+  lines.push(`Broke: ${d.regressed.length}   Fixed: ${d.fixed.length}   Still failing: ${count('stillFailing')}   Still passing: ${count('stillPassing')}${d.notCompared.length ? `   Not compared (errors): ${d.notCompared.length}` : ''}`);
+  const row = (c: CaseChange): string =>
     `  ${c.nodeId}  ${quote(c.input)}  ${c.before.passes}/${c.before.attempts} -> ${c.after.passes}/${c.after.attempts}${c.unstable ? '  (unstable: passes only sometimes, may be noise)' : ''}`;
   if (d.regressed.length) {
     lines.push('', 'BROKE (passed before, fails now):');
@@ -123,6 +154,10 @@ export function formatDiff(d: RunDiff): string {
   if (d.fixed.length) {
     lines.push('', 'Fixed:');
     d.fixed.forEach((c) => lines.push(row(c)));
+  }
+  if (d.notCompared.length) {
+    lines.push('', 'Not compared (no reply in one of the runs; fix the error and run again):');
+    d.notCompared.forEach((c) => lines.push(`  ${c.nodeId}  ${quote(c.input)}  errors ${c.before.errors} -> ${c.after.errors}`));
   }
   const touched = d.nodes.filter((n) => n.regressed || n.fixed);
   if (touched.length) {

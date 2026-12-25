@@ -1,6 +1,8 @@
+import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { loadConfig, readSystem } from '../src/config.js';
+import { hashPaths } from '../src/fingerprint.js';
 import { diffRuns, formatDiff } from '../src/diff.js';
 import { createProvider, type Provider } from '../src/providers/index.js';
 import { renderReport, buildReportData, scriptJson, squarify } from '../src/report.js';
@@ -167,5 +169,83 @@ describe('report helpers', () => {
     const s = scriptJson({ t: '</script><img src=x onerror=alert(1)>' });
     expect(s).not.toContain('</script>');
     expect(JSON.parse(s)).toEqual({ t: '</script><img src=x onerror=alert(1)>' });
+  });
+});
+
+describe('errors are not failures', () => {
+  const tree = loadTree(tempDir({ 'a.yaml': 'id: n\nrubric:\n  - includes: ok\ncases: [q1, q2]\n' })).tree;
+
+  it('a case with no reply is ERROR and stays out of the pass rate', async () => {
+    const down: Provider = { name: 'down', complete: (req) => (req.messages[0]?.content === 'q1' ? Promise.reject(new Error('HTTP 429')) : Promise.resolve({ text: 'ok' })) };
+    const run = await runTree(tree, { target: down, repeats: 2, passThreshold: 1, concurrency: 1 });
+    const [q1, q2] = run.cases;
+    expect(q1).toMatchObject({ status: 'error', errors: 2, passes: 0 });
+    expect(q2).toMatchObject({ status: 'pass', errors: 0, passes: 2 });
+    const data = buildReportData(run);
+    expect(data.totals).toMatchObject({ errors: 1, passing: 1, failing: 0 });
+    expect(data.boxes.find((b) => b.id === 'n')).toMatchObject({ status: 'pass', errors: 1 });
+  });
+
+  it('partial errors: the pass rate uses the attempts that got a reply', async () => {
+    let n = 0;
+    const flaky: Provider = { name: 'f', complete: () => (++n % 2 ? Promise.reject(new Error('timeout')) : Promise.resolve({ text: 'ok' })) };
+    const run = await runTree(tree, { target: flaky, repeats: 2, passThreshold: 1, concurrency: 1, only: ['n'] });
+    expect(run.cases[0]).toMatchObject({ status: 'pass', errors: 1, passes: 1, passRate: 1 });
+  });
+
+  it('diff does not call an errored case broken or fixed', async () => {
+    const ok: Provider = { name: 'p', complete: () => Promise.resolve({ text: 'ok' }) };
+    const down: Provider = { name: 'p', complete: () => Promise.reject(new Error('HTTP 429')) };
+    const before = await runTree(tree, { target: ok, repeats: 1, passThreshold: 1, concurrency: 1 });
+    const after = await runTree(tree, { target: down, repeats: 1, passThreshold: 1, concurrency: 1 });
+    const d = diffRuns(before, after);
+    expect(d.regressed).toEqual([]);
+    expect(d.notCompared).toHaveLength(2);
+    expect(formatDiff(d)).toContain('Not compared (errors): 2');
+    expect(d.nodes).toEqual([]);
+  });
+
+  it('reads runs saved before the error status existed', async () => {
+    const down: Provider = { name: 'p', complete: () => Promise.reject(new Error('HTTP 429')) };
+    const run = await runTree(tree, { target: down, repeats: 1, passThreshold: 1, concurrency: 1 });
+    const legacy = JSON.parse(JSON.stringify(run)) as RunFile;
+    for (const c of legacy.cases) {
+      delete (c as Partial<typeof c>).errors;
+      c.status = 'fail';
+    }
+    const dir = tempDir({});
+    const back = readRun(saveRun(dir, legacy));
+    expect(back.cases.map((c) => [c.status, c.errors])).toEqual([['error', 1], ['error', 1]]);
+  });
+});
+
+describe('harness fingerprint', () => {
+  it('diff says the harness changed when the fingerprinted files changed', async () => {
+    const dir = tempDir({ 'app/prompt_builder.ts': 'v1', 'app/node_modules/x.js': 'ignored' });
+    const before = hashPaths(dir, ['app']);
+    writeFileSync(join(dir, 'app/node_modules/x.js'), 'still ignored');
+    expect(hashPaths(dir, ['app'])).toBe(before);
+    writeFileSync(join(dir, 'app/prompt_builder.ts'), 'v2');
+    const after = hashPaths(dir, ['app']);
+    expect(after).not.toBe(before);
+    expect(() => hashPaths(dir, ['missing'])).toThrow('does not exist');
+
+    const tree = loadTree(tempDir({ 'a.yaml': 'id: n\ncases: [q]\n' })).tree;
+    const p: Provider = { name: 'command', complete: () => Promise.resolve({ text: 'x' }) };
+    const r1 = await runTree(tree, { target: p, repeats: 1, passThreshold: 1, concurrency: 1, harness: { hash: before, paths: ['app'] } });
+    const r2 = await runTree(tree, { target: p, repeats: 1, passThreshold: 1, concurrency: 1, harness: { hash: after, paths: ['app'] } });
+    const d = diffRuns(r1, r2);
+    expect(d).toMatchObject({ harnessTracked: true, harnessChanged: true, changeUnknown: false });
+    expect(formatDiff(d)).toContain('Same prompt, harness code changed, same model.');
+  });
+
+  it('without a prompt or fingerprint, diff says it cannot tell what changed', async () => {
+    const tree = loadTree(tempDir({ 'a.yaml': 'id: n\ncases: [q]\n' })).tree;
+    const p: Provider = { name: 'command', complete: () => Promise.resolve({ text: 'x' }) };
+    const r1 = await runTree(tree, { target: p, repeats: 1, passThreshold: 1, concurrency: 1 });
+    const r2 = await runTree(tree, { target: p, repeats: 1, passThreshold: 1, concurrency: 1 });
+    const text = formatDiff(diffRuns(r1, r2));
+    expect(text).not.toContain('Same prompt');
+    expect(text).toContain('add target.fingerprint');
   });
 });

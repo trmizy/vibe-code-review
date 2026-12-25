@@ -2,6 +2,7 @@ import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, relative, resolve } from 'node:path';
 import { ConfigError, loadConfig, readSystem, type Config } from './config.js';
 import { diffRuns, formatDiff, quote, type RunDiff } from './diff.js';
+import { hashPaths } from './fingerprint.js';
 import { createProvider } from './providers/index.js';
 import { renderReport } from './report.js';
 import { runTree, selectCases } from './run.js';
@@ -14,7 +15,8 @@ Usage: casemap <command> [options]
 
 Commands:
   validate                 Check the case files and show which leaves have no case yet
-  run [--label <text>]     Run all cases and save the result (.casemap/runs/)
+  run [--label <text>]     Run all cases and save the result (.casemap/runs/).
+                           Exits with 1 if some case got no reply (ERROR)
       [--only <node id>]   Only this node and the nodes below it (repeatable)
       [--repeats <n>]      Attempts per case (overrides the config)
   diff [<base> [<head>]]   Compare two runs (default: the two latest). Exits with 1 if a case broke
@@ -124,11 +126,13 @@ async function run(config: Config, args: Args): Promise<number> {
   const target = createProvider(config.target, config.dir);
   const judge = config.judge ? createProvider(config.judge, config.dir) : undefined;
   const system = readSystem(config, config.target);
+  const fingerprint = config.target.fingerprint;
+  const harness = fingerprint ? { hash: hashPaths(config.dir, fingerprint), paths: fingerprint } : undefined;
   process.stderr.write(`Running ${selected.length} cases x ${repeats} on ${target.name}${target.model ? ` / ${target.model}` : ''}\n`);
   const tty = process.stderr.isTTY;
   const result = await runTree(tree, {
     target, repeats, passThreshold: config.passThreshold, concurrency: config.concurrency,
-    ...(judge ? { judge } : {}), ...(system !== undefined ? { system } : {}), ...(label ? { label } : {}), ...(only ? { only } : {}),
+    ...(judge ? { judge } : {}), ...(system !== undefined ? { system } : {}), ...(label ? { label } : {}), ...(only ? { only } : {}), ...(harness ? { harness } : {}),
     onProgress: (done, total) => {
       if (tty) process.stderr.write(`\r  ${done}/${total}`);
       else if (done === total) process.stderr.write(`  ${done}/${total}\n`);
@@ -138,14 +142,22 @@ async function run(config: Config, args: Args): Promise<number> {
   const previous = listRuns(config.runs).at(-1);
   const path = saveRun(config.runs, result);
   const pass = result.cases.filter((c) => c.status === 'pass').length;
-  const errorsSeen = result.cases.filter((c) => c.attempts.some((a) => a.error)).length;
-  process.stdout.write(`\n${pass}/${result.cases.length} cases pass. Saved ${rel(path)}\n`);
-  if (errorsSeen) process.stdout.write(`${errorsSeen} case(s) had errors calling the model; see the report.\n`);
+  const errored = result.cases.filter((c) => c.status === 'error');
+  const graded = result.cases.length - errored.length;
+  process.stdout.write(`\n${pass}/${graded} cases pass${errored.length ? `, ${errored.length} could not run (ERROR)` : ''}. Saved ${rel(path)}\n`);
+  const partial = result.cases.filter((c) => c.status !== 'error' && c.errors > 0).length;
+  if (partial) process.stdout.write(`${partial} case(s) lost some attempts to errors; their pass rate uses the attempts that got a reply.\n`);
   const fallbacks = result.cases.filter((c) => c.attempts.some((a) => a.fallback)).length;
   if (fallbacks) process.stdout.write(`${fallbacks} case(s) were answered by a fallback model after a refusal; they are marked in the report.\n`);
   for (const c of result.cases.filter((x) => x.status === 'fail')) {
     const input = c.messages.at(-1)?.content ?? '';
-    process.stdout.write(`  FAIL ${c.nodeId}  ${quote(input)}  ${c.passes}/${c.attempts.length}\n`);
+    process.stdout.write(`  FAIL ${c.nodeId}  ${quote(input)}  ${c.passes}/${c.attempts.length - c.errors}\n`);
+  }
+  if (errored.length) {
+    const reasons = new Map<string, number>();
+    for (const c of errored) for (const a of c.attempts) if (a.error) reasons.set(a.error.slice(0, 120), (reasons.get(a.error.slice(0, 120)) ?? 0) + 1);
+    process.stdout.write(`\nERROR: ${errored.length} case(s) got no reply, so they say nothing about the system (not counted as pass or fail). Most common errors:\n`);
+    for (const [msg, n] of [...reasons.entries()].sort((a, b) => b[1] - a[1]).slice(0, 3)) process.stdout.write(`  ${n} x ${msg}\n`);
   }
   printCoverage(coverage(tree, config.minCases));
   if (previous) {
@@ -153,7 +165,8 @@ async function run(config: Config, args: Args): Promise<number> {
     process.stdout.write(`\nSince ${d.base}: ${d.regressed.length} broke, ${d.fixed.length} fixed.${d.regressed.length ? ' Run "casemap diff" for details.' : ''}\n`);
   }
   process.stdout.write(`Map: casemap report\n`);
-  return 0;
+  // Exit 1 when cases could not run: a CI job must not look green because the system was unreachable.
+  return errored.length ? 1 : 0;
 }
 
 
@@ -199,7 +212,9 @@ function runs(config: Config): number {
   for (const p of all) {
     const r = readRun(p);
     const pass = r.cases.filter((c) => c.status === 'pass').length;
-    process.stdout.write(`${r.id}  ${pass}/${r.cases.length} pass  ${r.target.provider}${r.target.model ? `/${r.target.model}` : ''}  prompt ${r.target.systemHash}\n`);
+    const err = r.cases.filter((c) => c.status === 'error').length;
+    const graded = r.cases.length - err;
+    process.stdout.write(`${r.id}  ${pass}/${graded} pass${err ? `  ${err} error` : ''}  ${r.target.provider}${r.target.model ? `/${r.target.model}` : ''}  prompt ${r.target.systemHash}${r.target.harnessHash ? `  harness ${r.target.harnessHash}` : ''}\n`);
   }
   return 0;
 }

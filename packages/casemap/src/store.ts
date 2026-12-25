@@ -20,7 +20,18 @@ export function listRuns(dir: string): string[] {
 export function readRun(path: string): RunFile {
   const data = JSON.parse(readFileSync(path, 'utf8')) as Partial<RunFile>;
   if (data.format !== 'casemap-run' || data.version !== 1) throw new Error(`${path} is not a casemap run file`);
-  return data as RunFile;
+  const run = data as RunFile;
+  // Runs saved before the "error" status existed: count errors so old and new runs compare fairly.
+  for (const c of run.cases) {
+    if (typeof c.errors === 'number') continue;
+    const replied = c.attempts.filter((a) => !a.error);
+    c.errors = c.attempts.length - replied.length;
+    c.passes = replied.filter((a) => a.pass).length;
+    c.passRate = replied.length ? c.passes / replied.length : 0;
+    if (replied.length === 0) c.status = 'error';
+    else c.status = c.passRate >= run.passThreshold - 1e-9 ? 'pass' : 'fail';
+  }
+  return run;
 }
 
 /**

@@ -9,7 +9,7 @@ import type { CaseResult, RunFile, RunNode } from './types.js';
  * No network loads; data goes into the page as JSON and onto the screen with textContent.
  */
 
-export type BoxStatus = 'pass' | 'fail' | 'unstable' | 'empty';
+export type BoxStatus = 'pass' | 'fail' | 'unstable' | 'empty' | 'error';
 
 export interface ReportBox {
   id: string;
@@ -24,14 +24,16 @@ export interface ReportBox {
   status: BoxStatus;
   total: number;
   passing: number;
+  /** Cases with no reply (not counted as pass or fail). */
+  errors: number;
   regressed: number;
   fixed: number;
 }
 
 export interface ReportData {
-  run: { id: string; label?: string; createdAt: string; provider: string; model?: string; systemHash: string; repeats: number; passThreshold: number };
-  base?: { id: string; systemChanged: boolean; modelChanged: boolean; regressed: number; fixed: number; onlyInBase: number; onlyInHead: number };
-  totals: { cases: number; passing: number; failing: number; unstable: number; emptyLeaves: string[] };
+  run: { id: string; label?: string; createdAt: string; provider: string; model?: string; systemHash: string; harnessHash?: string; repeats: number; passThreshold: number };
+  base?: { id: string; systemChanged: boolean; harnessChanged: boolean; changeUnknown: boolean; modelChanged: boolean; regressed: number; fixed: number; notCompared: number; onlyInBase: number; onlyInHead: number };
+  totals: { cases: number; passing: number; failing: number; errors: number; unstable: number; emptyLeaves: string[] };
   boxes: ReportBox[];
   nodes: Record<string, { title: string; parentId: string | null; dims: Record<string, string>; rubric: string[] }>;
   cases: ReportCase[];
@@ -41,7 +43,7 @@ export interface ReportCase {
   id: string;
   nodeId: string;
   messages: { role: string; content: string }[];
-  status: 'pass' | 'fail';
+  status: 'pass' | 'fail' | 'error';
   passes: number;
   attempts: { output: string; pass: boolean; error?: string; refusal?: boolean; servedBy?: string; fallback?: boolean; checks: { label: string; pass: boolean; detail?: string }[] }[];
   change?: Change;
@@ -66,14 +68,15 @@ export function buildReportData(head: RunFile, base?: RunFile): ReportData {
     casesByNode.set(c.nodeId, list);
   }
 
-  interface Agg { total: number; passing: number; unstable: number; regressed: number; fixed: number; weight: number }
+  interface Agg { total: number; passing: number; errors: number; unstable: number; regressed: number; fixed: number; weight: number }
   const agg = new Map<string, Agg>();
   const aggregate = (n: RunNode): Agg => {
-    const a: Agg = { total: 0, passing: 0, unstable: 0, regressed: 0, fixed: 0, weight: 0 };
+    const a: Agg = { total: 0, passing: 0, errors: 0, unstable: 0, regressed: 0, fixed: 0, weight: 0 };
     for (const c of casesByNode.get(n.id) ?? []) {
       a.total++;
       if (c.status === 'pass') a.passing++;
-      if (c.passes > 0 && c.passes < c.attempts.length) a.unstable++;
+      if (c.status === 'error') a.errors++;
+      if (isUnstable(c)) a.unstable++;
       const ch = changeById.get(c.id);
       if (ch === 'regressed') a.regressed++;
       if (ch === 'fixed') a.fixed++;
@@ -83,6 +86,7 @@ export function buildReportData(head: RunFile, base?: RunFile): ReportData {
       const ka = aggregate(k);
       a.total += ka.total;
       a.passing += ka.passing;
+      a.errors += ka.errors;
       a.unstable += ka.unstable;
       a.regressed += ka.regressed;
       a.fixed += ka.fixed;
@@ -103,11 +107,12 @@ export function buildReportData(head: RunFile, base?: RunFile): ReportData {
       const n = item.n;
       const a = agg.get(n.id) as Agg;
       const kids = children.get(n.id) ?? [];
-      const status: BoxStatus = a.total === 0 ? 'empty' : a.passing < a.total ? 'fail' : a.unstable > 0 ? 'unstable' : 'pass';
+      const graded = a.total - a.errors;
+      const status: BoxStatus = a.total === 0 ? 'empty' : graded === 0 ? 'error' : a.passing < graded ? 'fail' : a.unstable > 0 ? 'unstable' : 'pass';
       boxes.push({
         id: n.id, title: n.title, depth, leaf: kids.length === 0,
         x: (r.x / W) * 100, y: (r.y / H) * 100, w: (r.w / W) * 100, h: (r.h / H) * 100,
-        status, total: a.total, passing: a.passing, regressed: a.regressed, fixed: a.fixed,
+        status, total: a.total, passing: a.passing, errors: a.errors, regressed: a.regressed, fixed: a.fixed,
       });
       if (kids.length > 0) {
         const header = Math.min(28, r.h * 0.3);
@@ -126,12 +131,14 @@ export function buildReportData(head: RunFile, base?: RunFile): ReportData {
       repeats: head.repeats, passThreshold: head.passThreshold,
       ...(head.label ? { label: head.label } : {}),
       ...(head.target.model ? { model: head.target.model } : {}),
+      ...(head.target.harnessHash ? { harnessHash: head.target.harnessHash } : {}),
     },
     totals: {
       cases: head.cases.length,
       passing: head.cases.filter((c) => c.status === 'pass').length,
       failing: head.cases.filter((c) => c.status === 'fail').length,
-      unstable: head.cases.filter((c) => c.passes > 0 && c.passes < c.attempts.length).length,
+      errors: head.cases.filter((c) => c.status === 'error').length,
+      unstable: head.cases.filter(isUnstable).length,
       emptyLeaves,
     },
     boxes,
@@ -155,11 +162,16 @@ export function buildReportData(head: RunFile, base?: RunFile): ReportData {
   };
   if (diff) {
     data.base = {
-      id: diff.base, systemChanged: diff.systemChanged, modelChanged: diff.modelChanged,
-      regressed: diff.regressed.length, fixed: diff.fixed.length, onlyInBase: diff.onlyInBase.length, onlyInHead: diff.onlyInHead.length,
+      id: diff.base, systemChanged: diff.systemChanged, harnessChanged: diff.harnessChanged, changeUnknown: diff.changeUnknown, modelChanged: diff.modelChanged,
+      regressed: diff.regressed.length, fixed: diff.fixed.length, notCompared: diff.notCompared.length, onlyInBase: diff.onlyInBase.length, onlyInHead: diff.onlyInHead.length,
     };
   }
   return data;
+}
+
+function isUnstable(c: CaseResult): boolean {
+  const replied = c.attempts.length - (c.errors ?? 0);
+  return c.passes > 0 && c.passes < replied;
 }
 
 interface Rect { x: number; y: number; w: number; h: number }
@@ -241,9 +253,9 @@ export function renderReport(head: RunFile, base?: RunFile): string {
 
 const CSS = `
 :root { color-scheme: light dark; --bg: #f7f7f5; --fg: #1d1d1b; --muted: #6b6b66; --line: #d9d9d4; --card: #fff;
-  --pass: #2f8f5b; --fail: #c8463d; --unstable: #c98a14; --empty: #9a9a94; --focus: #2563eb; }
+  --pass: #2f8f5b; --fail: #c8463d; --unstable: #c98a14; --empty: #9a9a94; --error: #7c5cc4; --focus: #2563eb; }
 @media (prefers-color-scheme: dark) { :root { --bg: #161615; --fg: #ececea; --muted: #a3a39d; --line: #34342f; --card: #1f1f1d;
-  --pass: #3fae74; --fail: #e0645a; --unstable: #e0a83a; --empty: #74746e; --focus: #6d9bff; } }
+  --pass: #3fae74; --fail: #e0645a; --unstable: #e0a83a; --empty: #74746e; --error: #a68be8; --focus: #6d9bff; } }
 * { box-sizing: border-box; }
 body { margin: 0; font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; background: var(--bg); color: var(--fg); }
 header { padding: 14px 20px 10px; border-bottom: 1px solid var(--line); }
@@ -251,7 +263,7 @@ header h1 { font-size: 16px; margin: 0 0 4px; }
 .meta { color: var(--muted); font-size: 12.5px; }
 .stats { display: flex; flex-wrap: wrap; gap: 6px 14px; margin-top: 8px; }
 .stat b { font-variant-numeric: tabular-nums; }
-.stat.bad b { color: var(--fail); } .stat.good b { color: var(--pass); } .stat.warn b { color: var(--unstable); }
+.stat.bad b { color: var(--fail); } .stat.good b { color: var(--pass); } .stat.warn b { color: var(--unstable); } .stat.err b { color: var(--error); }
 main { display: grid; grid-template-columns: minmax(0, 1fr) 420px; gap: 16px; padding: 16px 20px; align-items: start; }
 @media (max-width: 960px) { main { grid-template-columns: 1fr; } }
 #map { position: relative; width: 100%; aspect-ratio: ${W} / ${H}; background: var(--card); border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
@@ -261,6 +273,7 @@ main { display: grid; grid-template-columns: minmax(0, 1fr) 420px; gap: 16px; pa
 .box.leaf.pass { background: color-mix(in srgb, var(--pass) 30%, var(--card)); }
 .box.leaf.fail { background: color-mix(in srgb, var(--fail) 32%, var(--card)); }
 .box.leaf.unstable { background: color-mix(in srgb, var(--unstable) 32%, var(--card)); }
+.box.leaf.error { background: color-mix(in srgb, var(--error) 28%, var(--card)); }
 .box.leaf.empty { background: repeating-linear-gradient(135deg, var(--card) 0 6px, color-mix(in srgb, var(--empty) 18%, var(--card)) 6px 12px); color: var(--muted); }
 .box.regressed { box-shadow: inset 0 0 0 3px var(--fail); }
 .box.selected { box-shadow: inset 0 0 0 2px var(--focus); }
@@ -273,7 +286,7 @@ main { display: grid; grid-template-columns: minmax(0, 1fr) 420px; gap: 16px; pa
 .box.parent .n { margin-left: 8px; font-size: 11.5px; }
 #legend { color: var(--muted); font-size: 12px; margin: 8px 2px 0; display: flex; flex-wrap: wrap; gap: 4px 14px; }
 .sw { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 5px; vertical-align: -1px; }
-.sw.pass { background: var(--pass); } .sw.fail { background: var(--fail); } .sw.unstable { background: var(--unstable); } .sw.empty { background: var(--empty); }
+.sw.pass { background: var(--pass); } .sw.fail { background: var(--fail); } .sw.unstable { background: var(--unstable); } .sw.empty { background: var(--empty); } .sw.error { background: var(--error); }
 .sw.reg { background: transparent; box-shadow: inset 0 0 0 2px var(--fail); }
 #panel { background: var(--card); border: 1px solid var(--line); border-radius: 6px; padding: 14px 16px; max-height: calc(100vh - 140px); overflow: auto; }
 #panel h2 { font-size: 15px; margin: 0 0 2px; }
@@ -288,6 +301,8 @@ ul.plain li { margin: 3px 0; }
 .chip { font-size: 11.5px; border: 1px solid var(--line); border-radius: 10px; padding: 1px 8px; color: var(--muted); }
 .case { border: 1px solid var(--line); border-radius: 5px; padding: 8px 10px; margin: 8px 0; }
 .case.fail { border-color: color-mix(in srgb, var(--fail) 55%, var(--line)); }
+.case.error { border-color: color-mix(in srgb, var(--error) 55%, var(--line)); }
+.tag.error { color: var(--error); }
 .case .q { font-weight: 600; white-space: pre-wrap; }
 .case .tag { font-size: 11.5px; font-weight: 600; margin-left: 6px; }
 .tag.regressed, .tag.fail { color: var(--fail); } .tag.fixed, .tag.pass { color: var(--pass); }
@@ -329,12 +344,13 @@ const APP = `
   var top = document.getElementById('top');
   var r = data.run;
   top.appendChild(el('h1', null, 'casemap: ' + (r.label || r.id)));
-  var meta = r.provider + (r.model ? ' / ' + r.model : '') + ' \\u00b7 prompt ' + r.systemHash + ' \\u00b7 ' + r.repeats + ' attempt(s) per case \\u00b7 ' + new Date(r.createdAt).toLocaleString();
-  if (data.base) meta += ' \\u00b7 compared with ' + data.base.id + (data.base.systemChanged ? ' (prompt changed)' : '') + (data.base.modelChanged ? ' (model changed)' : '');
+  var meta = r.provider + (r.model ? ' / ' + r.model : '') + ' \\u00b7 prompt ' + r.systemHash + (r.harnessHash ? ' \\u00b7 harness ' + r.harnessHash : '') + ' \\u00b7 ' + r.repeats + ' attempt(s) per case \\u00b7 ' + new Date(r.createdAt).toLocaleString();
+  if (data.base) meta += ' \\u00b7 compared with ' + data.base.id + (!data.base.changeUnknown && data.base.systemChanged ? ' (prompt changed)' : '') + (data.base.harnessChanged ? ' (harness code changed)' : '') + (data.base.modelChanged ? ' (model changed)' : '');
   top.appendChild(el('div', 'meta', meta));
   var stats = el('div', 'stats');
-  stats.appendChild(stat('passing', data.totals.passing + '/' + data.totals.cases, 'good'));
+  stats.appendChild(stat('passing', data.totals.passing + '/' + (data.totals.cases - data.totals.errors), 'good'));
   stats.appendChild(stat('failing', data.totals.failing, data.totals.failing ? 'bad' : ''));
+  if (data.totals.errors) stats.appendChild(stat('could not run (error)', data.totals.errors, 'err'));
   stats.appendChild(stat('unstable', data.totals.unstable, data.totals.unstable ? 'warn' : ''));
   stats.appendChild(stat('leaves with no case', data.totals.emptyLeaves.length, data.totals.emptyLeaves.length ? 'warn' : ''));
   if (data.base) {
@@ -345,7 +361,7 @@ const APP = `
 
   // Legend
   var legend = document.getElementById('legend');
-  [['pass', 'all cases pass'], ['fail', 'some case fails'], ['unstable', 'passes only sometimes'], ['empty', 'no case yet'], ['reg', 'broke since the compared run']].forEach(function (p) {
+  [['pass', 'all cases pass'], ['fail', 'some case fails'], ['unstable', 'passes only sometimes'], ['error', 'no reply (error)'], ['empty', 'no case yet'], ['reg', 'broke since the compared run']].forEach(function (p) {
     var s = el('span');
     s.appendChild(el('span', 'sw ' + p[0]));
     s.appendChild(document.createTextNode(p[1]));
@@ -358,13 +374,14 @@ const APP = `
     d.style.left = b.x + '%'; d.style.top = b.y + '%'; d.style.width = b.w + '%'; d.style.height = b.h + '%';
     d.tabIndex = 0;
     d.setAttribute('role', 'treeitem');
-    var label = b.title + ': ' + (b.total ? b.passing + ' of ' + b.total + ' passing' : 'no case') + (b.regressed ? ', ' + b.regressed + ' broke' : '');
+    var graded = b.total - b.errors;
+    var label = b.title + ': ' + (b.total ? b.passing + ' of ' + graded + ' passing' + (b.errors ? ', ' + b.errors + ' error' : '') : 'no case') + (b.regressed ? ', ' + b.regressed + ' broke' : '');
     d.setAttribute('aria-label', label);
     d.title = label;
     var t = el('span', 't', b.title);
     if (b.regressed) { t.appendChild(document.createTextNode(' ')); t.appendChild(el('span', 'flag', '\\u2193' + b.regressed)); }
     d.appendChild(t);
-    d.appendChild(el('span', 'n', b.total ? b.passing + '/' + b.total : 'no case'));
+    d.appendChild(el('span', 'n', b.total ? b.passing + '/' + graded + (b.errors ? ' \\u00b7 ' + b.errors + ' err' : '') : 'no case'));
     d.addEventListener('click', function (ev) { ev.stopPropagation(); show(b.id); });
     d.addEventListener('keydown', function (ev) { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); show(b.id); } });
     boxEls[b.id] = d;
@@ -380,8 +397,9 @@ const APP = `
     var q = el('div', 'q', lastUser(c));
     card.appendChild(q);
     var line = el('div', 'muted');
-    line.appendChild(document.createTextNode(c.nodeId + ' \\u00b7 ' + c.passes + '/' + c.attempts.length + ' attempts pass'));
-    line.appendChild(el('span', 'tag ' + c.status, c.status === 'pass' ? 'PASS' : 'FAIL'));
+    var errs = c.attempts.filter(function (a) { return a.error; }).length;
+    line.appendChild(document.createTextNode(c.nodeId + ' \\u00b7 ' + c.passes + '/' + (c.attempts.length - errs) + ' attempts pass' + (errs ? ', ' + errs + ' error' : '')));
+    line.appendChild(el('span', 'tag ' + c.status, c.status.toUpperCase()));
     if (c.change === 'regressed') line.appendChild(el('span', 'tag regressed', 'BROKE'));
     if (c.change === 'fixed') line.appendChild(el('span', 'tag fixed', 'FIXED'));
     card.appendChild(line);
@@ -432,7 +450,7 @@ const APP = `
     if (!cs.length) panel.appendChild(el('p', 'muted', 'No case here yet. Add a few ways a user might say this so the area is covered.'));
     sorted.forEach(function (c) { panel.appendChild(caseCard(c)); });
   }
-  function rank(c) { return c.change === 'regressed' ? 0 : c.status === 'fail' ? 1 : c.change === 'fixed' ? 2 : 3; }
+  function rank(c) { return c.change === 'regressed' ? 0 : c.status === 'fail' ? 1 : c.status === 'error' ? 2 : c.change === 'fixed' ? 3 : 4; }
 
   function overview() {
     panel.appendChild(el('h2', null, 'Overview'));
@@ -450,6 +468,8 @@ const APP = `
     }
     var fail = data.cases.filter(function (c) { return c.status === 'fail' && c.change !== 'regressed'; });
     list('Failing', fail.map(function (c) { return { id: c.nodeId, label: data.nodes[c.nodeId].title + ': ' + lastUser(c) }; }), 'No failing case.');
+    var err = data.cases.filter(function (c) { return c.status === 'error'; });
+    if (err.length) list('Could not run (no reply; not counted as pass or fail)', err.map(function (c) { return { id: c.nodeId, label: data.nodes[c.nodeId].title + ': ' + lastUser(c) }; }), '');
     list('Leaves with no case', data.totals.emptyLeaves.map(function (id) { return { id: id, label: data.nodes[id].title }; }), 'Every leaf has at least one case.');
   }
 

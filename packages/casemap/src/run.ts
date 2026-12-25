@@ -12,6 +12,8 @@ export interface RunOptions {
   passThreshold: number;
   concurrency: number;
   label?: string;
+  /** Hash of the harness files (target.fingerprint), recorded so diff can tell the harness changed. */
+  harness?: { hash: string; paths: string[] };
   /** Only cases whose node id equals or starts with one of these (e.g. "dau/nguc"). */
   only?: string[];
   onProgress?: (done: number, total: number) => void;
@@ -44,12 +46,7 @@ export async function runTree(tree: CaseTree, opts: RunOptions): Promise<RunFile
     opts.onProgress?.(++done, jobs.length);
   });
 
-  const results: CaseResult[] = cases.map((c) => {
-    const list = attempts.get(c.id) ?? [];
-    const passes = list.filter((a) => a.pass).length;
-    const passRate = list.length ? passes / list.length : 0;
-    return { id: c.id, nodeId: c.nodeId, messages: c.messages, attempts: list, passes, passRate, status: passRate >= opts.passThreshold - 1e-9 ? 'pass' : 'fail' };
-  });
+  const results: CaseResult[] = cases.map((c) => summarize(c.id, c.nodeId, c.messages, attempts.get(c.id) ?? [], opts.passThreshold));
 
   const now = opts.now ?? new Date();
   const run: RunFile = {
@@ -66,7 +63,24 @@ export async function runTree(tree: CaseTree, opts: RunOptions): Promise<RunFile
   if (opts.label) run.label = opts.label;
   if (opts.target.model) run.target.model = opts.target.model;
   if (opts.system !== undefined) run.target.system = opts.system;
+  if (opts.harness) {
+    run.target.harnessHash = opts.harness.hash;
+    run.target.fingerprint = opts.harness.paths;
+  }
   return run;
+}
+
+/**
+ * Pass rate over the attempts that got a reply. Attempts that errored (rate limit, network,
+ * crash) count neither way; a case with no reply at all is "error", not "fail".
+ */
+export function summarize(id: string, nodeId: string, messages: CaseResult['messages'], list: Attempt[], passThreshold: number): CaseResult {
+  const replied = list.filter((a) => !a.error);
+  const passes = replied.filter((a) => a.pass).length;
+  const errors = list.length - replied.length;
+  const passRate = replied.length ? passes / replied.length : 0;
+  const status: CaseResult['status'] = replied.length === 0 ? 'error' : passRate >= passThreshold - 1e-9 ? 'pass' : 'fail';
+  return { id, nodeId, messages, attempts: list, passes, errors, passRate, status };
 }
 
 async function runAttempt(tree: CaseTree, c: CaseDef, attempt: number, opts: RunOptions): Promise<Attempt> {

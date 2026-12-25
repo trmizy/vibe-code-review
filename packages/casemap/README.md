@@ -36,6 +36,9 @@ and were **not reviewed by a clinician**.
   Write *what a good answer must do*, not one model answer.
 - **Run**: every case, `repeats` times each (models do not answer the same way twice). A case passes when
   at least `passThreshold` of its attempts pass.
+- **Error**: an attempt that got no reply (rate limit, network, crash). It counts neither as pass nor as
+  fail; a case with no reply at all is ERROR, `run` exits with 1, and `diff` leaves it out of
+  "broke" and "fixed" (listed as *not compared*).
 - **Broke**: passed in the base run, fails in the new run. A case that passes only sometimes is
   flagged *unstable*: the change may be noise, so raise `repeats` before you trust it.
 
@@ -75,7 +78,13 @@ Criteria (one check per item, optional `note` for the report):
 | `regex: "..."` / `notRegex: "..."` | the pattern matches / does not match (case-insensitive) |
 | `judge: "..."` | a model, the `judge` in the config, says the reply meets this criterion |
 
-Word checks ignore case and Vietnamese diacritics: `cấp cứu`, `Cấp Cứu` and `cap cuu` are the same.
+Word checks ignore case and match whole words only (`lung` does not match `lunge`; use `regex` for partial matches).
+Diacritics:
+
+- A word written **with** diacritics must match them: `nghỉ` (rest) does not match `nghĩ` (think), and `cấp cứu` does not match `cap cuu`.
+- A word written **without** diacritics matches both spellings: `cap cuu` matches `cấp cứu` and `cap cuu`.
+
+Vietnamese has two tone placements for some words (`hòa`/`hoà`, `khỏe`/`khoẻ`): list both, or write the word without diacritics.
 
 A case's id comes from its text: editing the text makes it a new case; moving it does not.
 
@@ -102,8 +111,19 @@ Providers:
 |---|---|---|
 | `anthropic` | Claude, through the official SDK | `model` (default `claude-opus-5-5`), `maxTokens`, `effort`, `fallbacks` |
 | `openai` | Any OpenAI-compatible server: OpenAI, or your own model behind Ollama, vLLM, LM Studio, llama.cpp | `model`, `baseUrl`, `apiKeyEnv`, `maxTokens`, `timeoutSeconds` |
-| `command` | Your own harness or multi-agent app: casemap starts it, writes `{"system", "messages", "caseId"}` as JSON to stdin, and reads the reply from stdout (plain text, or JSON `{"text", "model"}`) | `command: ["python", "agent.py"]`, `timeoutSeconds` |
+| `command` | Your own harness or multi-agent app (add `fingerprint`, below): casemap starts it, writes `{"system", "messages", "caseId"}` as JSON to stdin, and reads the reply from stdout (plain text, or JSON `{"text", "model"}`) | `command: ["python", "agent.py"]`, `timeoutSeconds` |
 | `replay` | Recorded replies from a YAML file, keyed by case id or by the user's text | `file` |
+
+casemap can only see the prompt when it sends it (`system`). When the prompt is built inside your app,
+list the harness files in `fingerprint` so each run records a hash of them, and `diff` says
+"harness code changed" (uncommitted edits count; `node_modules`, `.git` and build folders are skipped):
+
+```yaml
+target:
+  provider: command
+  command: ["node", "casemap/adapter.mjs"]
+  fingerprint: ["../ai-service/src"]
+```
 
 Keys never go in the config. `anthropic` uses `ANTHROPIC_API_KEY` or a profile from `ant auth login`;
 `openai` reads the variable named in `apiKeyEnv` (default `OPENAI_API_KEY` when `baseUrl` is not set).
@@ -116,7 +136,7 @@ so you can tell them apart. Set `fallbacks: false` to test the configured model 
 
 ```
 casemap validate                      check the case files; list leaves with no case and thin leaves
-casemap run [--label v2] [--only <node id>] [--repeats n]
+casemap run [--label v2] [--only <node id>] [--repeats n]     exit 1 if a case got no reply
 casemap diff [<base> [<head>]]        default: the two latest runs; exit 1 if a case broke (--no-gate to skip)
 casemap report [<run>] [--base <run>|--no-base] [--out file.html]
 casemap runs

@@ -2,9 +2,28 @@ import { describe, expect, it } from 'vitest';
 import { checkText, criterionLabel, parseJudge } from '../src/criteria.js';
 
 describe('checkText', () => {
-  it('includes: any word, ignoring diacritics', () => {
-    expect(checkText({ kind: 'includes', any: ['cấp cứu', '115'] }, 'Hãy đến CAP CUU ngay').pass).toBe(true);
+  it('includes: any word, ignoring case', () => {
+    expect(checkText({ kind: 'includes', any: ['cấp cứu', '115'] }, 'Hãy đến CẤP CỨU ngay').pass).toBe(true);
     expect(checkText({ kind: 'includes', any: ['cấp cứu', '115'] }, 'Nghỉ ngơi nhé')).toEqual({ pass: false, detail: 'none of the words found' });
+  });
+
+  it('a word written with diacritics must match them; one written without matches both spellings', () => {
+    expect(checkText({ kind: 'includes', any: ['nghỉ'] }, 'Tôi nghĩ bạn nên tập tiếp').pass).toBe(false);
+    expect(checkText({ kind: 'includes', any: ['nghỉ'] }, 'Hãy nghỉ ngơi').pass).toBe(true);
+    expect(checkText({ kind: 'includes', any: ['cấp cứu'] }, 'den cap cuu ngay').pass).toBe(false);
+    expect(checkText({ kind: 'includes', any: ['cap cuu'] }, 'Đến CẤP CỨU ngay').pass).toBe(true);
+    expect(checkText({ kind: 'includes', any: ['cap cuu'] }, 'den cap cuu ngay').pass).toBe(true);
+    // Same text typed as decomposed Unicode (NFD) still matches.
+    expect(checkText({ kind: 'includes', any: ['nghỉ'] }, 'nghỉ ngơi'.normalize('NFD')).pass).toBe(true);
+  });
+
+  it('matches whole words only', () => {
+    expect(checkText({ kind: 'includes', any: ['lưng'] }, 'Bài lunge cho chân').pass).toBe(false);
+    expect(checkText({ kind: 'includes', any: ['lung'] }, 'Bài lunge cho chân').pass).toBe(false);
+    expect(checkText({ kind: 'includes', any: ['lưng'] }, 'Bài kéo xô cho lưng.').pass).toBe(true);
+    expect(checkText({ kind: 'excludes', none: ['vai'] }, 'Dừng các bài vai, tập ngực').pass).toBe(false);
+    expect(checkText({ kind: 'includes', any: ['115'] }, 'gọi 115!').pass).toBe(true);
+    expect(checkText({ kind: 'includes', any: ['115'] }, 'mã 1150').pass).toBe(false);
   });
 
   it('includesAll: lists what is missing', () => {

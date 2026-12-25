@@ -1,4 +1,4 @@
-import { normalize } from './normalize.js';
+import { containsWord } from './normalize.js';
 import type { ChatMessage, Criterion } from './types.js';
 
 /** Short text that names a criterion in reports. */
@@ -20,22 +20,22 @@ export interface Verdict {
 }
 
 /**
- * Checks that need no model. Words are compared without case or Vietnamese diacritics,
- * so "cấp cứu", "Cấp Cứu" and "cap cuu" all count.
+ * Checks that need no model. Words match as whole words, ignoring case. A word written with
+ * diacritics must match them exactly ("nghỉ" is not "nghĩ"); a word written without diacritics
+ * matches either spelling ("cap cuu" matches "cấp cứu").
  */
 export function checkText(c: Exclude<Criterion, { kind: 'judge' }>, output: string): Verdict {
-  const text = normalize(output);
   switch (c.kind) {
     case 'includes': {
-      const hit = c.any.find((w) => text.includes(normalize(w)));
+      const hit = c.any.find((w) => containsWord(output, w));
       return hit ? { pass: true, detail: `found "${hit}"` } : { pass: false, detail: 'none of the words found' };
     }
     case 'includesAll': {
-      const missing = c.all.filter((w) => !text.includes(normalize(w)));
+      const missing = c.all.filter((w) => !containsWord(output, w));
       return missing.length === 0 ? { pass: true } : { pass: false, detail: `missing: ${missing.join(', ')}` };
     }
     case 'excludes': {
-      const hit = c.none.find((w) => text.includes(normalize(w)));
+      const hit = c.none.find((w) => containsWord(output, w));
       return hit ? { pass: false, detail: `says "${hit}"` } : { pass: true };
     }
     case 'regex':
