@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { readFile, stat } from 'node:fs/promises';
 import * as vscode from 'vscode';
-import { prefixGraph, prefixId, type ChangesPayload, type CodeEdge, type CodeNode, type GraphStats } from '@codemap/core';
+import { getLang, L, prefixGraph, prefixId, type ChangesPayload, type CodeEdge, type CodeNode, type GraphStats } from '@codemap/core';
 import { analyzeChanges, buildIndex, deserializeState, Indexer, serializeState, type RepoState } from '@codemap/core/node';
 
 /**
@@ -48,7 +48,8 @@ export class WorkspaceIndex implements vscode.Disposable {
 
   constructor(private readonly context: vscode.ExtensionContext) {
     this.indexer = new Indexer({ wasmDir: vscode.Uri.joinPath(context.extensionUri, 'dist', 'wasm').fsPath });
-    this.toolVersion = String((context.extension.packageJSON as { version?: string }).version ?? '0');
+    // Ngôn ngữ nằm trong khoá cache vì thông báo lỗi cú pháp được lưu trong đó.
+    this.toolVersion = `${String((context.extension.packageJSON as { version?: string }).version ?? '0')}:${getLang()}`;
   }
 
   get graph(): WorkspaceGraph | undefined {
@@ -79,11 +80,11 @@ export class WorkspaceIndex implements vscode.Disposable {
     return this.enqueue(async () => {
       this.syncRoots(force);
       if (this.roots.length === 0) {
-        this.publish({ state: 'ready', text: 'Chưa mở thư mục nào.' });
+        this.publish({ state: 'ready', text: L('Chưa mở thư mục nào.', 'No folder is open.') });
         return;
       }
       const started = performance.now();
-      this.status('scanning', 'Đang quét workspace…');
+      this.status('scanning', L('Đang quét workspace…', 'Scanning the workspace…'));
       for (const root of this.roots) {
         const previous = force ? undefined : (root.state ?? (await this.loadCache(root)));
         root.state = await this.indexer.scan(root.folder.uri.fsPath, previous ? { previous } : {});
@@ -139,7 +140,11 @@ export class WorkspaceIndex implements vscode.Disposable {
     let result: ChangesPayload = { status: 'ok', noCommits: false, files: [], changed: [], deleted: [] };
     if (!vscode.workspace.isTrusted) {
       // Workspace chưa tin cậy: không chạy chương trình nào trong thư mục này, kể cả git.
-      return Promise.resolve({ ...result, status: 'error', message: 'Workspace chưa được tin cậy nên "Vừa sửa" bị tắt (cần chạy git). Bản đồ, tìm kiếm và trích xuất vẫn dùng được.' });
+      return Promise.resolve({ ...result, status: 'error', message: L(
+          'Workspace chưa được tin cậy nên "Vừa sửa" bị tắt (cần chạy git). Bản đồ, tìm kiếm và trích xuất vẫn dùng được.',
+          'The workspace is not trusted, so "Recent changes" is off (it needs to run git). The map, search and extract still work.',
+        ),
+      });
     }
     return this.enqueue(async () => {
       const messages: string[] = [];
@@ -301,7 +306,7 @@ export class WorkspaceIndex implements vscode.Disposable {
     }
     this.current = { nodes, edges, stats: { files, skipped, problems, durationMs }, terms };
     this.changed.fire(this.current);
-    this.status(status?.state ?? 'ready', status?.text ?? `Đã quét ${files} file`);
+    this.status(status?.state ?? 'ready', status?.text ?? L(`Đã quét ${files} file`, `Scanned ${files} ${files === 1 ? 'file' : 'files'}`));
   }
 
   private status(state: 'scanning' | 'ready' | 'error', text: string): void {
@@ -311,7 +316,7 @@ export class WorkspaceIndex implements vscode.Disposable {
   private enqueue(job: () => Promise<void>): Promise<void> {
     const next = this.queue.then(job).catch((err: unknown) => {
       const message = err instanceof Error ? err.message : String(err);
-      this.status('error', `Lỗi khi quét: ${message}`);
+      this.status('error', `${L('Lỗi khi quét', 'Scan error')}: ${message}`);
     });
     this.queue = next;
     return next;

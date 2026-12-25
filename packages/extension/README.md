@@ -6,15 +6,17 @@ Everything runs on your machine: no server, no account, no AI calls, no telemetr
 
 [Tiếng Việt](README.vi.md)
 
-> **Note:** the user interface is currently in Vietnamese (command names, map panel, dialogs). This README explains each command in English. An English UI is planned.
+![CodeMap: search a function, see what a change would break, then review what an AI agent just changed](media/demo.gif)
+
+The interface is in English or Vietnamese: it follows VS Code's display language, or set `codemap.language` to `en` or `vi`.
 
 ## Install
 
-- **VS Code:** search for "CodeMap: Code Graph & AI Context" in the Extensions view.
-- **Cursor, Windsurf, VSCodium:** install from [Open VSX](https://open-vsx.org/).
+- **VS Code:** search for "CodeMap: Code Graph & AI Context" in the Extensions view, or open it on the [Visual Studio Marketplace](https://marketplace.visualstudio.com/items?itemName=trmizy.codemap-ai-context).
+- **Cursor, Windsurf, VSCodium:** use the `.vsix` from GitHub Releases below (an Open VSX listing is on the way).
 - **Manual:** download the `.vsix` from [GitHub Releases](https://github.com/trmizy/vibe-code-review/releases), then in the Extensions view click `...` and choose **Install from VSIX...**.
 
-Open a project folder, press `Ctrl+Shift+P` and run **CodeMap: Mở bản đồ** (Open map).
+Open a project folder, press `Ctrl+Shift+P` and run **CodeMap: Open Map**.
 
 The first scan reads the whole repository (a few hundred files take under a second, a few thousand take a few seconds). After that only changed files are re-read, and the map updates when you save. Requires VS Code 1.90+. The "Recently changed" view needs `git`.
 
@@ -25,11 +27,11 @@ The first scan reads the whole repository (a few hundred files take under a seco
 - Scroll to zoom, drag to pan, press `0` to fit everything.
 - Click a box to see its details: callers (orange lines), callees (blue lines), tables it reads or writes, and its tests. A solid line is a **certain** link; a dashed line is an **inferred** one.
 - Double-click or press `Enter` to open the code at that line.
-- In the editor, right-click and choose **CodeMap: Hiện trên bản đồ** (Show on map, `Ctrl+Alt+M`) to jump to the function under the cursor.
+- In the editor, right-click and choose **CodeMap: Reveal in Map** (`Ctrl+Alt+M`) to jump to the function under the cursor.
 
 ### 2. Search
 
-- The search box sits on top of the map. Press `/` or `Ctrl+F` in the map, or run **CodeMap: Tìm** (Search, `Ctrl+Alt+F`).
+- The search box sits on top of the map. Press `/` or `Ctrl+F` in the map, or run **CodeMap: Search** (`Ctrl+Alt+F`).
 - Type a function name, a route path, a table name, or a description in English or Vietnamese (with or without accents): `change password`, `POST /orders`, `đăng nhập`, `hoan tien`.
 - Filters: All, API, DB tables, Functions, Most used. Arrow keys select, `Enter` jumps, `Esc` clears.
 - Add your own Vietnamese → English terms with the `codemap.dictionary` setting:
@@ -38,26 +40,34 @@ The first scan reads the whole repository (a few hundred files take under a seco
   "codemap.dictionary": { "chuyển khoản": ["transfer", "bank"] }
   ```
 
+![Searching in Vietnamese finds createArticle](media/screenshots/search.png)
+
 ### 3. Extract context for AI
 
-- Click **Trích xuất** (Extract) in the details panel or on a search result, press `E`, or right-click in the editor and choose **CodeMap: Trích xuất**.
+- Click **Extract** in the details panel or on a search result, press `E`, or right-click in the editor and choose **CodeMap: Extract**.
 - Choose the scope: just this item, plus the code it calls directly (default), or plus every dependency in the repository. Callers and table schemas can be toggled.
-- Two presets: **For AI** (starts with an empty request line for you to fill in) and **For a manager** (summary of links first, code last).
+- Two presets: **For AI** (starts with an empty request line for you to fill in) and **For a reviewer** (summary of links first, code last).
 - Code is copied verbatim, including unsaved editor changes. The dialog shows line count and an **estimated** token count, and warns about strings that look like secrets before you copy or save.
+
+![Extract dialog with the For AI preset](media/screenshots/extract.png)
 
 ### 4. Impact and directions
 
 - **Impact** (`I` in the details panel): counts the API routes, code locations and tests that depend on an item, colors the map by distance, and shows the call chain for each one. Anything reachable only through inferred links is listed separately.
 - **Directions**: pick a start, pick an end, and CodeMap numbers each hop on the map with the line of code that proves it. You can extract the whole path. If there is no path, it says so and tries the reverse direction.
 
+![Impact of changing createArticle](media/screenshots/impact.png)
+
 ### 5. Recently changed (review after an AI edit)
 
-Run **CodeMap: Vừa sửa (so với HEAD)** (Changes since HEAD). CodeMap compares the working tree with `HEAD`, including untracked files, and shows:
+Run **CodeMap: Recent Changes (vs HEAD)**, or click **Recent changes** in the map toolbar. CodeMap compares the working tree with `HEAD`, including untracked files, and shows:
 
 - which functions were touched, grouped by file, so you can spot edits outside the requested scope;
 - functions that were deleted or renamed but are still called somewhere (with the exact line);
 - API routes worth re-testing and tests worth running;
 - other affected code.
+
+![Recent changes: a deleted function that is still called, and the API to retest](media/screenshots/changes.png)
 
 ## Supported languages and frameworks
 
@@ -102,13 +112,20 @@ This is checked in the code, not just promised:
 
 ## Commands
 
-| Command | Meaning | Shortcut |
-|---|---|---|
-| CodeMap: Mở bản đồ | Open map | |
-| CodeMap: Tìm | Search | `Ctrl+Alt+F` (Mac: `Cmd+Alt+Shift+F`) |
-| CodeMap: Vừa sửa (so với HEAD) | Changes since HEAD | |
-| CodeMap: Hiện trên bản đồ | Show on map | `Ctrl+Alt+M` (Mac: `Cmd+Alt+M`) |
-| CodeMap: Trích xuất | Extract | |
+| Command | Shortcut |
+|---|---|
+| CodeMap: Open Map | |
+| CodeMap: Search | `Ctrl+Alt+F` (Mac: `Cmd+Alt+Shift+F`) |
+| CodeMap: Recent Changes (vs HEAD) | |
+| CodeMap: Reveal in Map | `Ctrl+Alt+M` (Mac: `Cmd+Alt+M`) |
+| CodeMap: Extract | |
+
+In Vietnamese the commands are named Mở bản đồ, Tìm, Vừa sửa (so với HEAD), Hiện trên bản đồ and Trích xuất.
+
+| Setting | Meaning |
+|---|---|
+| `codemap.language` | `auto` (follow VS Code), `en` or `vi`. Also sets the language of extracts. |
+| `codemap.dictionary` | Extra Vietnamese → English search terms. |
 
 Keys inside the map: `+`/`-` zoom, arrows pan, `0` fit, `Enter` open code, `E` extract, `I` impact, `/` search, `Esc` close.
 

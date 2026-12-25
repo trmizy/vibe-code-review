@@ -1,4 +1,5 @@
 import type { CodeGraph } from './graph.js';
+import { L } from './l10n.js';
 import type { CodeEdge, CodeNode, EdgeKind } from './model.js';
 
 /**
@@ -74,21 +75,24 @@ const LANGUAGE_BY_EXT: Record<string, string> = {
   prisma: 'prisma',
 };
 
-const SCOPE_LABEL: Record<ExtractScope, string> = {
-  self: 'chỉ đoạn này',
-  direct: 'kèm code nó gọi trực tiếp',
-  all: 'kèm toàn bộ phụ thuộc trong repo',
-};
+// Hàm (không phải hằng) để đọc ngôn ngữ lúc gọi, không phải lúc nạp module.
+const scopeLabel = (scope: ExtractScope): string =>
+  ({
+    self: L('chỉ đoạn này', 'this code only'),
+    direct: L('kèm code nó gọi trực tiếp', 'with the code it calls directly'),
+    all: L('kèm toàn bộ phụ thuộc trong repo', 'with every dependency in the repo'),
+  })[scope];
 
-const KIND_LABEL: Record<string, string> = {
-  folder: 'thư mục',
-  file: 'file',
-  class: 'class',
-  function: 'hàm',
-  method: 'method',
-  route: 'API',
-  table: 'bảng DB',
-};
+const kindLabel = (kind: string): string =>
+  ({
+    folder: L('thư mục', 'folder'),
+    file: 'file',
+    class: 'class',
+    function: L('hàm', 'function'),
+    method: 'method',
+    route: 'API',
+    table: L('bảng DB', 'DB table'),
+  })[kind] ?? kind;
 
 export function extract(graph: CodeGraph, id: string, options: ExtractOptions, ctx: ExtractContext): ExtractResult | undefined {
   return extractNodes(graph, [id], options, ctx);
@@ -104,7 +108,7 @@ export function extractRoute(graph: CodeGraph, steps: readonly CodeEdge[], optio
   };
   const lines = steps.map(
     (e, i) =>
-      `${i + 1}. \`${label(e.from)}\` --${e.kind}--> \`${label(e.to)}\` (tại \`${e.evidence.file}:${e.evidence.line}\`${e.confidence === 'inferred' ? ', suy đoán' : ''})`,
+      `${i + 1}. \`${label(e.from)}\` --${e.kind}--> \`${label(e.to)}\` (${L('tại', 'at')} \`${e.evidence.file}:${e.evidence.line}\`${e.confidence === 'inferred' ? L(', suy đoán', ', inferred') : ''})`,
   );
   return extractNodes(graph, ids, options, ctx, { title: `${label(ids[0] ?? '')} → ${label(ids[ids.length - 1] ?? '')}`, steps: lines });
 }
@@ -155,7 +159,7 @@ function extractNodes(graph: CodeGraph, ids: readonly string[], options: Extract
       const t = graph.node(e.to);
       if (!t || t.kind !== 'table') continue;
       const entry = tables.get(t.id) ?? { node: t, ops: new Set<string>() };
-      entry.ops.add(e.kind === 'writes' ? 'ghi' : e.kind === 'reads' ? 'đọc' : 'dùng');
+      entry.ops.add(e.kind === 'writes' ? L('ghi', 'writes') : e.kind === 'reads' ? L('đọc', 'reads') : L('dùng', 'uses'));
       tables.set(t.id, entry);
     }
   }
@@ -348,11 +352,11 @@ export function estimateTokens(text: string): number {
 
 function statsLine(lines: number, tokens: number): string {
   const t = tokens >= 1000 ? `${(tokens / 1000).toFixed(1)}k` : String(tokens);
-  return `${lines} dòng code, khoảng ${t} token (ước lượng: số ký tự / 4)`;
+  return L(`${lines} dòng code, khoảng ${t} token (ước lượng: số ký tự / 4)`, `${lines} lines of code, about ${t} tokens (estimate: characters / 4)`);
 }
 
-const SECRET_PATTERNS: { kind: string; re: RegExp }[] = [
-  { kind: 'Khóa riêng (private key)', re: /-----BEGIN (?:RSA |EC |DSA |OPENSSH |PGP )?PRIVATE KEY/ },
+const SECRET_PATTERNS: { kind: string | [vi: string, en: string]; re: RegExp }[] = [
+  { kind: ['Khóa riêng (private key)', 'Private key'], re: /-----BEGIN (?:RSA |EC |DSA |OPENSSH |PGP )?PRIVATE KEY/ },
   { kind: 'AWS access key', re: /\b(?:AKIA|ASIA)[0-9A-Z]{16}\b/ },
   { kind: 'GitHub token', re: /\b(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{36,}\b|\bgithub_pat_[A-Za-z0-9_]{40,}\b/ },
   { kind: 'Slack token', re: /\bxox[abprs]-[A-Za-z0-9-]{10,}\b/ },
@@ -360,9 +364,9 @@ const SECRET_PATTERNS: { kind: string; re: RegExp }[] = [
   { kind: 'Stripe key', re: /\b[sr]k_(?:live|test)_[A-Za-z0-9]{16,}\b/ },
   { kind: 'API key (sk-...)', re: /\bsk-[A-Za-z0-9_-]{20,}\b/ },
   { kind: 'JWT', re: /\beyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}/ },
-  { kind: 'Chuỗi kết nối có mật khẩu', re: /\b[a-z][a-z0-9+.-]*:\/\/[^\s:/@'"]+:[^\s@'"]{3,}@[^\s'"]+/i },
+  { kind: ['Chuỗi kết nối có mật khẩu', 'Connection string with a password'], re: /\b[a-z][a-z0-9+.-]*:\/\/[^\s:/@'"]+:[^\s@'"]{3,}@[^\s'"]+/i },
   {
-    kind: 'Mật khẩu/khóa gán cứng',
+    kind: ['Mật khẩu/khóa gán cứng', 'Hard-coded password or key'],
     re: /\b[A-Za-z0-9_]*(?:password|passwd|pwd|secret|api_?key|apikey|access_?token|auth_?token|private_?key|client_?secret)[A-Za-z0-9_]*["']?\s*[:=]\s*["'][^"'\s]{8,}["']/i,
   },
 ];
@@ -373,7 +377,7 @@ export function findSecrets(section: ExtractSection): SecretHit[] {
   section.code.split('\n').forEach((text, i) => {
     for (const { kind, re } of SECRET_PATTERNS) {
       if (re.test(text) && !/process\.env|os\.environ|getenv|example|placeholder|changeme|xxx+|<[^>]+>/i.test(text)) {
-        out.push({ file: section.file, line: section.startLine + i, kind });
+        out.push({ file: section.file, line: section.startLine + i, kind: typeof kind === 'string' ? kind : L(...kind) });
         break;
       }
     }
@@ -407,7 +411,7 @@ function codeBlocks(sections: readonly ExtractSection[], level: string): string[
   for (const s of sections) {
     const ext = s.file.slice(s.file.lastIndexOf('.') + 1).toLowerCase();
     const fence = fenceFor(s.code);
-    out.push(`${level} ${s.file} (dòng ${s.startLine}-${s.endLine})`, '', `${fence}${LANGUAGE_BY_EXT[ext] ?? ''}`, s.code, fence, '');
+    out.push(`${level} ${s.file} (${L('dòng', 'lines')} ${s.startLine}-${s.endLine})`, '', `${fence}${LANGUAGE_BY_EXT[ext] ?? ''}`, s.code, fence, '');
   }
   return out;
 }
@@ -416,52 +420,58 @@ function render(input: RenderInput): string {
   const { target, options, ctx, apis, callers, callees, tables, sections, schemaSections, missing, truncated, stats, route } = input;
   const out: string[] = [];
   const title = route ? route.title : target.kind === 'file' ? target.file : target.qualifiedName;
-  const routeSection = route ? [`## Đường đi (${route.steps.length} chặng)`, '', ...route.steps, ''] : [];
+  const routeSection = route ? [L(`## Đường đi (${route.steps.length} chặng)`, `## Route (${route.steps.length} steps)`), '', ...route.steps, ''] : [];
   const meta = [
-    `- Vị trí: \`${where(target)}\``,
-    `- Loại: ${KIND_LABEL[target.kind] ?? target.kind}`,
+    `- ${L('Vị trí', 'Location')}: \`${where(target)}\``,
+    `- ${L('Loại', 'Kind')}: ${kindLabel(target.kind)}`,
     ctx.branch || ctx.commit
-      ? `- Nhánh: ${ctx.branch ? `\`${ctx.branch}\`` : '(không rõ)'}${ctx.commit ? ` · commit \`${ctx.commit.slice(0, 12)}\`` : ''}`
-      : '- Nhánh: (không phải git repo)',
-    `- Phạm vi: ${SCOPE_LABEL[options.scope]}`,
-    `- Kích thước: ${stats}`,
+      ? `- ${L('Nhánh', 'Branch')}: ${ctx.branch ? `\`${ctx.branch}\`` : L('(không rõ)', '(unknown)')}${ctx.commit ? ` · commit \`${ctx.commit.slice(0, 12)}\`` : ''}`
+      : L('- Nhánh: (không phải git repo)', '- Branch: (not a git repository)'),
+    `- ${L('Phạm vi', 'Scope')}: ${scopeLabel(options.scope)}`,
+    `- ${L('Kích thước', 'Size')}: ${stats}`,
   ];
   const apiLines = apis.map((a) => `- \`${a.qualifiedName}\` (${where(a)})`);
   const callerLines = callers.map(
     ({ node, edge }) =>
-      `- \`${node.kind === 'file' ? node.file : node.qualifiedName}\` ${edge.kind === 'reads' ? 'đọc' : edge.kind === 'writes' ? 'ghi' : 'gọi'} ở \`${edge.evidence.file}:${edge.evidence.line}\`${node.isTest ? ' (test)' : ''}${edge.confidence === 'inferred' ? ' (suy đoán)' : ''}`,
+      `- \`${node.kind === 'file' ? node.file : node.qualifiedName}\` ${edge.kind === 'reads' ? L('đọc', 'reads') : edge.kind === 'writes' ? L('ghi', 'writes') : L('gọi', 'calls')} ${L('ở', 'at')} \`${edge.evidence.file}:${edge.evidence.line}\`${node.isTest ? ' (test)' : ''}${edge.confidence === 'inferred' ? L(' (suy đoán)', ' (inferred)') : ''}`,
   );
   const calleeLines = callees.map((c) => `- \`${c.qualifiedName}\` (${where(c)})`);
   const tableLines = tables.map(({ node, ops }) => `- \`${node.name}\`${ops.size ? ` (${[...ops].join(', ')})` : ''} — ${where(node)}`);
   const notes: string[] = [];
-  if (truncated) notes.push(`> Lưu ý: có hơn ${MAX_DEPENDENCIES} phụ thuộc, chỉ lấy ${MAX_DEPENDENCIES} cái đầu.`);
-  if (missing.length) notes.push(`> Lưu ý: không đọc được ${missing.map((m) => `\`${m}\``).join(', ')}.`);
+  if (truncated) notes.push(L(`> Lưu ý: có hơn ${MAX_DEPENDENCIES} phụ thuộc, chỉ lấy ${MAX_DEPENDENCIES} cái đầu.`, `> Note: more than ${MAX_DEPENDENCIES} dependencies, only the first ${MAX_DEPENDENCIES} are included.`));
+  if (missing.length) notes.push(`${L('> Lưu ý: không đọc được', '> Note: could not read')} ${missing.map((m) => `\`${m}\``).join(', ')}.`);
 
   const section = (heading: string, lines: string[]) => (lines.length ? [`## ${heading}`, '', ...lines, ''] : []);
 
   if (options.preset === 'boss') {
-    out.push(`# Tóm tắt: ${title}`, '', ...meta, '', ...routeSection);
-    out.push(...section(`API liên quan (${apis.length})`, apiLines.length ? apiLines : ['- Không có API nào dẫn tới đây.']));
-    if (options.includeCallers) out.push(...section(`Được gọi bởi (${callers.length})`, callerLines.length ? callerLines : ['- Không thấy nơi gọi trong repo.']));
-    if (calleeLines.length) out.push(...section(`Gọi tới (${callees.length})`, calleeLines));
-    if (tableLines.length) out.push(...section(`Bảng DB (${tables.length})`, tableLines));
+    out.push(`# ${L('Tóm tắt', 'Summary')}: ${title}`, '', ...meta, '', ...routeSection);
+    out.push(...section(`${L('API liên quan', 'Related APIs')} (${apis.length})`, apiLines.length ? apiLines : [L('- Không có API nào dẫn tới đây.', '- No API leads here.')]));
+    if (options.includeCallers) out.push(...section(`${L('Được gọi bởi', 'Called by')} (${callers.length})`, callerLines.length ? callerLines : [L('- Không thấy nơi gọi trong repo.', '- No callers found in the repo.')]));
+    if (calleeLines.length) out.push(...section(`${L('Gọi tới', 'Calls')} (${callees.length})`, calleeLines));
+    if (tableLines.length) out.push(...section(`${L('Bảng DB', 'DB tables')} (${tables.length})`, tableLines));
     out.push(...notes, ...(notes.length ? [''] : []));
-    out.push('## Phụ lục: code', '', ...codeBlocks(sections, '###'));
-    if (schemaSections.length) out.push('## Phụ lục: schema bảng DB', '', ...codeBlocks(schemaSections, '###'));
+    out.push(L('## Phụ lục: code', '## Appendix: code'), '', ...codeBlocks(sections, '###'));
+    if (schemaSections.length) out.push(L('## Phụ lục: schema bảng DB', '## Appendix: DB table schemas'), '', ...codeBlocks(schemaSections, '###'));
     return finish(out);
   }
 
   if (options.preset === 'ai') {
-    out.push('## Yêu cầu', '', '', '', '---', '');
-    out.push(`Dưới đây là code liên quan tới \`${title}\` trong repo, kèm nơi gọi và bảng DB. Code giữ nguyên, có số dòng ở tiêu đề mỗi đoạn.`, '');
+    out.push(L('## Yêu cầu', '## Request'), '', '', '', '---', '');
+    out.push(
+      L(
+        `Dưới đây là code liên quan tới \`${title}\` trong repo, kèm nơi gọi và bảng DB. Code giữ nguyên, có số dòng ở tiêu đề mỗi đoạn.`,
+        `Below is the code related to \`${title}\` in the repo, with its callers and DB tables. The code is unchanged; each block's heading gives its line numbers.`,
+      ),
+      '',
+    );
   }
-  out.push(`# ${route ? 'Đường đi' : 'Trích xuất'}: ${title}`, '', ...meta, '', ...routeSection);
-  out.push(...section(`API liên quan (${apis.length})`, apiLines));
-  if (options.includeCallers) out.push(...section(`Nơi gọi (${callers.length})`, callerLines.length ? callerLines : ['- Không thấy nơi gọi trong repo.']));
-  if (tableLines.length) out.push(...section('Bảng DB liên quan', tableLines));
+  out.push(`# ${route ? L('Đường đi', 'Route') : L('Trích xuất', 'Extract')}: ${title}`, '', ...meta, '', ...routeSection);
+  out.push(...section(`${L('API liên quan', 'Related APIs')} (${apis.length})`, apiLines));
+  if (options.includeCallers) out.push(...section(`${L('Nơi gọi', 'Callers')} (${callers.length})`, callerLines.length ? callerLines : [L('- Không thấy nơi gọi trong repo.', '- No callers found in the repo.')]));
+  if (tableLines.length) out.push(...section(L('Bảng DB liên quan', 'Related DB tables'), tableLines));
   out.push(...notes, ...(notes.length ? [''] : []));
   if (sections.length) out.push('## Code', '', ...codeBlocks(sections, '###'));
-  if (schemaSections.length) out.push('## Schema bảng DB', '', ...codeBlocks(schemaSections, '###'));
+  if (schemaSections.length) out.push(L('## Schema bảng DB', '## DB table schemas'), '', ...codeBlocks(schemaSections, '###'));
   return finish(out);
 }
 

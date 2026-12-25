@@ -79,6 +79,5 @@
 
 ## Từ đợt chuẩn bị phát hành
 
-- Giao diện tiếng Anh: lệnh và setting qua `package.nls.json` / `package.nls.vi.json`, chuỗi trong webview và thông báo của extension qua `vscode.l10n`, CLI in tiếng Anh khi `LANG` không phải `vi`. Hiện README tiếng Anh phải giải nghĩa tên lệnh tiếng Việt.
+- Còn vài chuỗi tiếng Việt nằm trong dữ liệu chỉ mục, chưa dịch: mô tả bảng suy ra (`resolver.ts`: "Bảng mặc định theo DbSet", "Collection/bảng ... nhận theo nơi dùng") và lỗi nội bộ của tree-sitter.
 - Ý tưởng cho bản trả phí hoặc GitHub Action (chỉ làm khi đã có người dùng): so sánh bản đồ giữa hai commit/nhánh (PR này đổi những luồng nào) và bình luận vào pull request; xuất sơ đồ kiến trúc ra Markdown/Mermaid/PDF; quy tắc kiến trúc (ví dụ controller không gọi thẳng DB) và báo vi phạm.
-- GIF demo cho README và trang Marketplace.

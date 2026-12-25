@@ -1,0 +1,10 @@
+{
+  "codemap.openMap.title": "Mở bản đồ",
+  "codemap.search.title": "Tìm",
+  "codemap.changes.title": "Vừa sửa (so với HEAD)",
+  "codemap.revealInMap.title": "Hiện trên bản đồ",
+  "codemap.extract.title": "Trích xuất",
+  "codemap.dictionary.description": "Từ điển Việt → Anh riêng cho ô tìm kiếm, thêm vào từ điển có sẵn. Ví dụ: `{ \"chuyển khoản\": [\"transfer\", \"bank\"] }`. Viết có dấu hay không đều được.",
+  "codemap.language.description": "Ngôn ngữ giao diện CodeMap và nội dung trích xuất. `auto` theo ngôn ngữ hiển thị của VS Code.",
+  "codemap.language.auto": "Theo ngôn ngữ hiển thị của VS Code"
+}

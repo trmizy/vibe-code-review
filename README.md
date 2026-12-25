@@ -4,7 +4,16 @@
 
 <p align="center"><b>Google Maps for your source code.</b> One graph of functions, API routes and database tables, for you in VS Code and for your AI coding agent on the command line.</p>
 
+<p align="center">
+  <a href="https://marketplace.visualstudio.com/items?itemName=trmizy.codemap-ai-context"><img src="https://img.shields.io/visual-studio-marketplace/v/trmizy.codemap-ai-context?label=VS%20Code%20Marketplace" alt="VS Code Marketplace version"></a>
+  <a href="https://marketplace.visualstudio.com/items?itemName=trmizy.codemap-ai-context"><img src="https://img.shields.io/visual-studio-marketplace/i/trmizy.codemap-ai-context?label=installs" alt="Installs"></a>
+  <a href="https://github.com/trmizy/vibe-code-review/actions/workflows/ci.yml"><img src="https://github.com/trmizy/vibe-code-review/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-AGPL--3.0-blue" alt="License: AGPL-3.0"></a>
+</p>
+
 <p align="center"><a href="README.vi.md">Tiếng Việt</a></p>
+
+<p align="center"><img src="packages/extension/media/demo.gif" width="900" alt="CodeMap: search a function, see what a change would break, then review what an AI agent just changed"></p>
 
 CodeMap reads a repository statically and links everything it can prove: who calls a function, which route a handler serves, which tables a query reads or writes, which tests cover what, and which HTTP calls or queue messages reach another service. Then it lets you:
 
@@ -19,9 +28,9 @@ It never runs your code and never sends anything over the network.
 
 ## VS Code extension
 
-Install "CodeMap: Code Graph & AI Context" from the VS Code Marketplace, or from [Open VSX](https://open-vsx.org/) for Cursor, Windsurf and VSCodium, or grab the `.vsix` from [Releases](https://github.com/trmizy/vibe-code-review/releases). Then run **CodeMap: Mở bản đồ** (Open map) from the command palette.
+Install "CodeMap: Code Graph & AI Context" from the [VS Code Marketplace](https://marketplace.visualstudio.com/items?itemName=trmizy.codemap-ai-context). For Cursor, Windsurf and VSCodium, grab the `.vsix` from [Releases](https://github.com/trmizy/vibe-code-review/releases) (an Open VSX listing is on the way). Then run **CodeMap: Open Map** from the command palette.
 
-The extension UI is currently in Vietnamese; the [extension README](packages/extension/README.md) explains every command in English.
+The interface is in English or Vietnamese, following VS Code's display language (or the `codemap.language` setting). The [extension README](packages/extension/README.md) explains every command.
 
 ## Use it from AI coding agents
 

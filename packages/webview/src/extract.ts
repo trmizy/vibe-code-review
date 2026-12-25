@@ -1,4 +1,4 @@
-import { DEFAULT_EXTRACT_OPTIONS, type CodeGraph, type ExtractAction, type ExtractOptions, type ExtractPreview } from '@codemap/core';
+import { DEFAULT_EXTRACT_OPTIONS, L, plural, type CodeGraph, type ExtractAction, type ExtractOptions, type ExtractPreview } from '@codemap/core';
 import { clear, el } from './dom.js';
 
 /**
@@ -11,16 +11,16 @@ export interface ExtractDialogCallbacks {
   onClose(): void;
 }
 
-const SCOPES: { id: ExtractOptions['scope']; label: string }[] = [
-  { id: 'self', label: 'Chỉ đoạn này' },
-  { id: 'direct', label: 'Kèm code nó gọi trực tiếp' },
-  { id: 'all', label: 'Kèm toàn bộ phụ thuộc trong repo' },
+const scopes = (): { id: ExtractOptions['scope']; label: string }[] => [
+  { id: 'self', label: L('Chỉ đoạn này', 'This code only') },
+  { id: 'direct', label: L('Kèm code nó gọi trực tiếp', 'With the code it calls directly') },
+  { id: 'all', label: L('Kèm toàn bộ phụ thuộc trong repo', 'With every dependency in the repo') },
 ];
 
-const PRESETS: { id: ExtractOptions['preset']; label: string }[] = [
-  { id: 'default', label: 'Mặc định' },
-  { id: 'ai', label: 'Cho AI (kèm dòng yêu cầu để trống)' },
-  { id: 'boss', label: 'Cho sếp (tóm tắt liên kết trước, code để cuối)' },
+const presets = (): { id: ExtractOptions['preset']; label: string }[] => [
+  { id: 'default', label: L('Mặc định', 'Default') },
+  { id: 'ai', label: L('Cho AI (kèm dòng yêu cầu để trống)', 'For AI (with an empty request line)') },
+  { id: 'boss', label: L('Cho sếp (tóm tắt liên kết trước, code để cuối)', 'For a reviewer (summary of links first, code last)') },
 ];
 
 export class ExtractDialog {
@@ -45,8 +45,8 @@ export class ExtractDialog {
 
   constructor(private readonly callbacks: ExtractDialogCallbacks) {
     this.heading = el('h2', { attrs: { id: 'codemap-extract-title' } });
-    const scopeGroup = el('fieldset', { className: 'extract-scope' }, [el('legend', { text: 'Phạm vi' })]);
-    for (const s of SCOPES) {
+    const scopeGroup = el('fieldset', { className: 'extract-scope' }, [el('legend', { text: L('Phạm vi', 'Scope') })]);
+    for (const s of scopes()) {
       const input = el('input', { attrs: { type: 'radio', name: 'codemap-scope', value: s.id } }) as HTMLInputElement;
       input.addEventListener('change', () => this.update({ scope: s.id }));
       this.scopeInputs.set(s.id, input);
@@ -57,17 +57,17 @@ export class ExtractDialog {
     this.schemaBox = el('input', { attrs: { type: 'checkbox' } }) as HTMLInputElement;
     this.schemaBox.addEventListener('change', () => this.update({ includeSchema: this.schemaBox.checked }));
     this.presetSelect = el('select', { attrs: { 'aria-label': 'Preset' } }) as HTMLSelectElement;
-    for (const p of PRESETS) this.presetSelect.appendChild(el('option', { text: p.label, attrs: { value: p.id } }));
+    for (const p of presets()) this.presetSelect.appendChild(el('option', { text: p.label, attrs: { value: p.id } }));
     this.presetSelect.addEventListener('change', () => this.update({ preset: this.presetSelect.value as ExtractOptions['preset'] }));
 
     const toggles = el('div', { className: 'extract-toggles' }, [
-      el('label', {}, [this.callersBox, el('span', { text: 'Danh sách nơi gọi' })]),
-      el('label', {}, [this.schemaBox, el('span', { text: 'Schema bảng DB liên quan' })]),
+      el('label', {}, [this.callersBox, el('span', { text: L('Danh sách nơi gọi', 'List of callers') })]),
+      el('label', {}, [this.schemaBox, el('span', { text: L('Schema bảng DB liên quan', 'Schemas of related DB tables') })]),
       el('label', { className: 'extract-preset' }, [el('span', { text: 'Preset' }), this.presetSelect]),
     ]);
     this.stats = el('p', { className: 'extract-stats', attrs: { 'aria-live': 'polite' } });
     this.warning = el('div', { className: 'extract-warning', attrs: { role: 'alert' } });
-    this.preview = el('pre', { className: 'extract-preview', attrs: { tabindex: '0', 'aria-label': 'Xem trước Markdown' } });
+    this.preview = el('pre', { className: 'extract-preview', attrs: { tabindex: '0', 'aria-label': L('Xem trước Markdown', 'Markdown preview') } });
     this.status = el('p', { className: 'extract-status', attrs: { role: 'status', 'aria-live': 'polite' } });
     const button = (text: string, action: ExtractAction | 'close', primary = false) => {
       const b = el('button', { text, className: primary ? 'primary' : '' });
@@ -75,11 +75,11 @@ export class ExtractDialog {
       return b;
     };
     const actions = el('div', { className: 'extract-actions' }, [
-      button('Sao chép', 'copy', true),
-      button('Lưu file .md', 'save'),
-      button('Mở trong tab mới', 'open'),
+      button(L('Sao chép', 'Copy'), 'copy', true),
+      button(L('Lưu file .md', 'Save .md file'), 'save'),
+      button(L('Mở trong tab mới', 'Open in new tab'), 'open'),
       el('span', { className: 'spacer' }),
-      button('Đóng', 'close'),
+      button(L('Đóng', 'Close'), 'close'),
     ]);
     this.box = el(
       'div',
@@ -105,10 +105,10 @@ export class ExtractDialog {
     this.id = id;
     this.routeTo = routeTo;
     this.returnFocus = document.activeElement as HTMLElement | null;
-    this.heading.textContent = routeTo ? `Trích xuất đường đi: ${name(id)} → ${name(routeTo)}` : `Trích xuất: ${name(id)}`;
+    this.heading.textContent = routeTo ? `${L('Trích xuất đường đi', 'Extract route')}: ${name(id)} → ${name(routeTo)}` : `${L('Trích xuất', 'Extract')}: ${name(id)}`;
     this.sync();
     clear(this.warning);
-    this.preview.textContent = 'Đang tạo…';
+    this.preview.textContent = L('Đang tạo…', 'Generating…');
     this.stats.textContent = '';
     this.status.textContent = '';
     this.root.hidden = false;
@@ -128,17 +128,20 @@ export class ExtractDialog {
   showPreview(requestId: number, p: ExtractPreview): void {
     if (requestId !== this.latestPreview || p.id !== this.id) return;
     const tokens = p.estimatedTokens >= 1000 ? `${(p.estimatedTokens / 1000).toFixed(1)}k` : String(p.estimatedTokens);
-    this.stats.textContent = `${p.lines} dòng code · ${p.files.length} file · khoảng ${tokens} token (ước lượng)${p.truncated ? ' · đã cắt bớt phụ thuộc' : ''}`;
+    this.stats.textContent = L(
+      `${p.lines} dòng code · ${p.files.length} file · khoảng ${tokens} token (ước lượng)${p.truncated ? ' · đã cắt bớt phụ thuộc' : ''}`,
+      `${plural(p.lines, 'line')} of code · ${plural(p.files.length, 'file')} · about ${tokens} tokens (estimate)${p.truncated ? ' · dependencies trimmed' : ''}`,
+    );
     clear(this.warning);
     if (p.secrets.length > 0) {
-      this.warning.appendChild(el('strong', { text: `Có ${p.secrets.length} chỗ trông giống khóa bí mật:` }));
+      this.warning.appendChild(el('strong', { text: L(`Có ${p.secrets.length} chỗ trông giống khóa bí mật:`, `${p.secrets.length} places look like secrets:`) }));
       const list = el('ul');
       for (const s of p.secrets.slice(0, 8)) list.appendChild(el('li', { text: `${s.file}:${s.line} — ${s.kind}` }));
-      if (p.secrets.length > 8) list.appendChild(el('li', { text: `… và ${p.secrets.length - 8} chỗ khác` }));
+      if (p.secrets.length > 8) list.appendChild(el('li', { text: L(`… và ${p.secrets.length - 8} chỗ khác`, `… and ${p.secrets.length - 8} more`) }));
       this.warning.appendChild(list);
     }
-    if (p.missing.length > 0) this.warning.appendChild(el('p', { text: `Không đọc được: ${p.missing.join(', ')}` }));
-    this.preview.textContent = p.previewTruncated ? `${p.preview}\n\n… (chỉ xem trước phần đầu; Sao chép/Lưu sẽ lấy đủ)` : p.preview;
+    if (p.missing.length > 0) this.warning.appendChild(el('p', { text: `${L('Không đọc được', 'Could not read')}: ${p.missing.join(', ')}` }));
+    this.preview.textContent = p.previewTruncated ? `${p.preview}\n\n${L('… (chỉ xem trước phần đầu; Sao chép/Lưu sẽ lấy đủ)', '… (preview shows only the beginning; Copy/Save take everything)')}` : p.preview;
   }
 
   showDone(ok: boolean, text: string): void {
@@ -169,7 +172,7 @@ export class ExtractDialog {
 
   private act(action: ExtractAction): void {
     if (!this.id) return;
-    this.status.textContent = 'Đang xử lý…';
+    this.status.textContent = L('Đang xử lý…', 'Working…');
     this.status.classList.remove('error');
     this.callbacks.request(this.nextRequest++, this.id, this.options, action, this.routeTo);
   }

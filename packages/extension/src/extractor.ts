@@ -1,6 +1,6 @@
 import { dirname } from 'node:path';
 import * as vscode from 'vscode';
-import { CodeGraph, extract, extractRoute, findRoute, type ExtractAction, type ExtractOptions, type ExtractPreview, type ExtractResult } from '@codemap/core';
+import { CodeGraph, L, extract, extractRoute, findRoute, type ExtractAction, type ExtractOptions, type ExtractPreview, type ExtractResult } from '@codemap/core';
 import { gitInfo } from '@codemap/core/node';
 import type { WorkspaceIndex } from './workspaceIndex';
 
@@ -18,39 +18,39 @@ export class Extractor {
   async run(id: string, options: ExtractOptions, action: ExtractAction, routeTo?: string): Promise<ExtractReply> {
     let result = await this.build(id, options, routeTo);
     if (!result) {
-      return { done: { ok: false, text: routeTo ? 'Không có đường đi giữa hai điểm này.' : 'Không tìm thấy mục này trên bản đồ (có thể vừa bị xoá).' } };
+      return { done: { ok: false, text: routeTo ? L('Không có đường đi giữa hai điểm này.', 'There is no route between these two points.') : L('Không tìm thấy mục này trên bản đồ (có thể vừa bị xoá).', 'This item is not on the map (it may have just been deleted).') } };
     }
     // Index cũ hơn nội dung hiện tại thì quét lại các file liên quan rồi làm lại.
     if (await this.index.ensureFresh([...result.files, this.index.graph?.nodes.find((n) => n.id === id)?.file ?? ''])) {
       result = (await this.build(id, options, routeTo)) ?? result;
     }
     const node = this.index.graph?.nodes.find((n) => n.id === id);
-    const name = node ? (node.kind === 'file' ? node.file.split('/').pop() ?? 'trich-xuat' : node.qualifiedName) : 'trich-xuat';
+    const name = node ? (node.kind === 'file' ? node.file.split('/').pop() ?? L('trich-xuat', 'extract') : node.qualifiedName) : L('trich-xuat', 'extract');
     if (action === 'preview') return { preview: toPreview(id, result) };
     if (action === 'open') {
       const doc = await vscode.workspace.openTextDocument({ language: 'markdown', content: result.markdown });
       await vscode.window.showTextDocument(doc, { viewColumn: vscode.ViewColumn.Beside, preview: false });
-      return { done: { ok: true, text: 'Đã mở trong tab mới.' } };
+      return { done: { ok: true, text: L('Đã mở trong tab mới.', 'Opened in a new tab.') } };
     }
     if (result.secrets.length > 0 && !(await confirmSecrets(result, action))) {
-      return { done: { ok: false, text: 'Đã huỷ vì có chuỗi giống khóa bí mật.' } };
+      return { done: { ok: false, text: L('Đã huỷ vì có chuỗi giống khóa bí mật.', 'Cancelled because some text looks like a secret.') } };
     }
     if (action === 'copy') {
       await vscode.env.clipboard.writeText(result.markdown);
-      return { done: { ok: true, text: `Đã sao chép ${result.lines} dòng code (khoảng ${result.estimatedTokens} token, ước lượng).` } };
+      return { done: { ok: true, text: L(`Đã sao chép ${result.lines} dòng code (khoảng ${result.estimatedTokens} token, ước lượng).`, `Copied ${result.lines} lines of code (about ${result.estimatedTokens} tokens, estimate).`) } };
     }
     // Gợi ý lưu cạnh file nguồn; người dùng chọn chỗ khác trong hộp thoại.
     const sourceUri = node ? this.index.uriFor(node.file) : undefined;
     const base = sourceUri ? vscode.Uri.file(dirname(sourceUri.fsPath)) : vscode.workspace.workspaceFolders?.[0]?.uri;
-    const fileName = `${name.replace(/[^\p{L}\p{N}._-]+/gu, '-').slice(0, 80) || 'trich-xuat'}.md`;
+    const fileName = `${name.replace(/[^\p{L}\p{N}._-]+/gu, '-').slice(0, 80) || L('trich-xuat', 'extract')}.md`;
     const target = await vscode.window.showSaveDialog({
       ...(base ? { defaultUri: vscode.Uri.joinPath(base, fileName) } : {}),
       filters: { Markdown: ['md'] },
-      saveLabel: 'Lưu trích xuất',
+      saveLabel: L('Lưu trích xuất', 'Save extract'),
     });
-    if (!target) return { done: { ok: false, text: 'Đã huỷ lưu.' } };
+    if (!target) return { done: { ok: false, text: L('Đã huỷ lưu.', 'Save cancelled.') } };
     await vscode.workspace.fs.writeFile(target, new TextEncoder().encode(result.markdown));
-    return { done: { ok: true, text: `Đã lưu ${vscode.workspace.asRelativePath(target)}.` } };
+    return { done: { ok: true, text: `${L('Đã lưu', 'Saved')} ${vscode.workspace.asRelativePath(target)}.` } };
   }
 
   private async build(id: string, options: ExtractOptions, routeTo?: string): Promise<ExtractResult | undefined> {
@@ -93,10 +93,13 @@ async function confirmSecrets(r: ExtractResult, action: ExtractAction): Promise<
     .slice(0, 5)
     .map((s) => `${s.file}:${s.line} (${s.kind})`)
     .join('\n');
-  const more = r.secrets.length > 5 ? `\n... và ${r.secrets.length - 5} chỗ khác` : '';
-  const go = action === 'copy' ? 'Vẫn sao chép' : 'Vẫn lưu';
+  const more = r.secrets.length > 5 ? L(`\n... và ${r.secrets.length - 5} chỗ khác`, `\n... and ${r.secrets.length - 5} more`) : '';
+  const go = action === 'copy' ? L('Vẫn sao chép', 'Copy anyway') : L('Vẫn lưu', 'Save anyway');
   const pick = await vscode.window.showWarningMessage(
-    `Đoạn trích có ${r.secrets.length} chỗ trông giống khóa bí mật. Kiểm tra trước khi gửi cho người khác hoặc dán vào AI.`,
+    L(
+      `Đoạn trích có ${r.secrets.length} chỗ trông giống khóa bí mật. Kiểm tra trước khi gửi cho người khác hoặc dán vào AI.`,
+      `The extract has ${r.secrets.length} places that look like secrets. Check them before sending it to anyone or pasting it into an AI.`,
+    ),
     { modal: true, detail: `${list}${more}` },
     go,
   );

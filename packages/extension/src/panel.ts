@@ -1,6 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import * as vscode from 'vscode';
-import { isDictionary, isToExtensionMessage, type ToWebviewMessage } from '@codemap/core';
+import { getLang, isDictionary, isToExtensionMessage, L, type ToWebviewMessage } from '@codemap/core';
+import { applyLanguage } from './language';
 import { Extractor } from './extractor';
 import type { WorkspaceIndex } from './workspaceIndex';
 
@@ -33,7 +34,7 @@ export class MapPanel {
 
   private constructor(
     private readonly panel: vscode.WebviewPanel,
-    extensionUri: vscode.Uri,
+    private readonly extensionUri: vscode.Uri,
     private readonly index: WorkspaceIndex,
   ) {
     panel.webview.html = buildHtml(panel.webview, extensionUri);
@@ -46,6 +47,12 @@ export class MapPanel {
     vscode.workspace.onDidChangeConfiguration(
       (e) => {
         if (e.affectsConfiguration('codemap.dictionary')) this.sendInit();
+        if (e.affectsConfiguration('codemap.language')) {
+          // Đổi ngôn ngữ: nạp lại webview, nó gửi "ready" và nhận lại dữ liệu.
+          applyLanguage();
+          this.ready = false;
+          this.panel.webview.html = buildHtml(this.panel.webview, this.extensionUri);
+        }
       },
       undefined,
       this.disposables,
@@ -93,7 +100,7 @@ export class MapPanel {
         this.ready = true;
         this.sendInit();
         if (this.index.graph) this.sendGraph();
-        else this.post({ type: 'status', state: 'scanning', text: 'Đang quét workspace…' });
+        else this.post({ type: 'status', state: 'scanning', text: L('Đang quét workspace…', 'Scanning the workspace…') });
         if (this.pendingReveal) {
           this.post({ type: 'reveal', id: this.pendingReveal });
           this.pendingReveal = undefined;
@@ -131,7 +138,7 @@ export class MapPanel {
             if (reply.preview) this.post({ type: 'extractPreview', requestId, ...reply.preview });
             if (reply.done) this.post({ type: 'extractDone', requestId, ...reply.done });
           },
-          (err: unknown) => this.post({ type: 'extractDone', requestId, ok: false, text: `Lỗi: ${err instanceof Error ? err.message : String(err)}` }),
+          (err: unknown) => this.post({ type: 'extractDone', requestId, ok: false, text: `${L('Lỗi', 'Error')}: ${err instanceof Error ? err.message : String(err)}` }),
         );
         break;
       }
@@ -142,7 +149,7 @@ export class MapPanel {
             if (reply.preview) this.post({ type: 'extractPreview', requestId, ...reply.preview });
             if (reply.done) this.post({ type: 'extractDone', requestId, ...reply.done });
           },
-          (err: unknown) => this.post({ type: 'extractDone', requestId, ok: false, text: `Lỗi: ${err instanceof Error ? err.message : String(err)}` }),
+          (err: unknown) => this.post({ type: 'extractDone', requestId, ok: false, text: `${L('Lỗi', 'Error')}: ${err instanceof Error ? err.message : String(err)}` }),
         );
         break;
       }
@@ -159,7 +166,7 @@ export class MapPanel {
     try {
       await vscode.window.showTextDocument(uri, { viewColumn: vscode.ViewColumn.Beside, selection: range, preserveFocus: false });
     } catch (err) {
-      void vscode.window.showWarningMessage(`CodeMap: không mở được ${node.file}: ${err instanceof Error ? err.message : String(err)}`);
+      void vscode.window.showWarningMessage(`CodeMap: ${L('không mở được', 'could not open')} ${node.file}: ${err instanceof Error ? err.message : String(err)}`);
     }
   }
 
@@ -171,7 +178,7 @@ export class MapPanel {
     try {
       await vscode.window.showTextDocument(uri, { viewColumn: vscode.ViewColumn.Beside, selection: range });
     } catch (err) {
-      void vscode.window.showWarningMessage(`CodeMap: không mở được ${file}: ${err instanceof Error ? err.message : String(err)}`);
+      void vscode.window.showWarningMessage(`CodeMap: ${L('không mở được', 'could not open')} ${file}: ${err instanceof Error ? err.message : String(err)}`);
     }
   }
 
@@ -180,7 +187,9 @@ export class MapPanel {
     const raw = vscode.workspace.getConfiguration('codemap').get<unknown>('dictionary');
     const dictionary = isDictionary(raw) ? raw : undefined;
     if (raw !== undefined && !dictionary && Object.keys(raw as object).length > 0) {
-      void vscode.window.showWarningMessage('CodeMap: setting codemap.dictionary phải có dạng { "cụm từ": ["english", ...] }.');
+      void vscode.window.showWarningMessage(
+        L('CodeMap: setting codemap.dictionary phải có dạng { "cụm từ": ["english", ...] }.', 'CodeMap: the codemap.dictionary setting must look like { "cụm từ": ["english", ...] }.'),
+      );
     }
     this.post({ type: 'init', workspaceName: vscode.workspace.name ?? null, ...(dictionary ? { dictionary } : {}) });
   }
@@ -215,7 +224,7 @@ function buildHtml(webview: vscode.Webview, extensionUri: vscode.Uri): string {
   ].join('; ');
 
   return `<!DOCTYPE html>
-<html lang="vi">
+<html lang="${getLang()}">
 <head>
   <meta charset="UTF-8">
   <meta http-equiv="Content-Security-Policy" content="${csp}">

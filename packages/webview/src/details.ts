@@ -1,4 +1,4 @@
-import type { CodeEdge, CodeGraph, CodeNode } from '@codemap/core';
+import { L, type CodeEdge, type CodeGraph, type CodeNode } from '@codemap/core';
 import { clear, el } from './dom.js';
 
 /**
@@ -17,25 +17,27 @@ export interface DetailsCallbacks {
   onClear(): void;
 }
 
-const KIND_LABEL: Record<string, string> = {
-  folder: 'Thư mục',
-  file: 'File',
-  class: 'Class',
-  function: 'Hàm',
-  method: 'Method',
-  route: 'API',
-  table: 'Bảng DB',
-};
+const kindLabel = (kind: string): string =>
+  ({
+    folder: L('Thư mục', 'Folder'),
+    file: 'File',
+    class: 'Class',
+    function: L('Hàm', 'Function'),
+    method: 'Method',
+    route: 'API',
+    table: L('Bảng DB', 'DB table'),
+  })[kind] ?? kind;
 
-const EDGE_LABEL: Record<string, string> = {
-  calls: 'gọi',
-  handles: 'xử lý',
-  uses: 'dùng',
-  tests: 'test',
-  reads: 'đọc',
-  writes: 'ghi',
-  imports: 'import',
-};
+const edgeLabel = (kind: string): string =>
+  ({
+    calls: L('gọi', 'calls'),
+    handles: L('xử lý', 'handles'),
+    uses: L('dùng', 'uses'),
+    tests: 'test',
+    reads: L('đọc', 'reads'),
+    writes: L('ghi', 'writes'),
+    imports: 'import',
+  })[kind] ?? kind;
 
 export class DetailsPanel {
   readonly root: HTMLElement;
@@ -43,7 +45,7 @@ export class DetailsPanel {
   routeStart: CodeNode | undefined;
 
   constructor(private readonly callbacks: DetailsCallbacks) {
-    this.root = el('aside', { className: 'details', attrs: { 'aria-label': 'Chi tiết', tabindex: '-1' } });
+    this.root = el('aside', { className: 'details', attrs: { 'aria-label': L('Chi tiết', 'Details'), tabindex: '-1' } });
     this.root.addEventListener('keydown', (ev) => this.onKey(ev));
     this.show(undefined, undefined);
   }
@@ -51,53 +53,58 @@ export class DetailsPanel {
   show(node: CodeNode | undefined, graph: CodeGraph | undefined): void {
     clear(this.root);
     if (this.routeStart) {
-      const cancel = el('button', { text: 'Huỷ' });
+      const cancel = el('button', { text: L('Huỷ', 'Cancel') });
       cancel.addEventListener('click', () => this.callbacks.onCancelRoute());
       this.root.appendChild(
         el('div', { className: 'route-banner' }, [
-          el('span', { text: `Chỉ đường từ ${this.routeStart.qualifiedName}: chọn điểm cuối trên bản đồ rồi bấm "Chỉ đường tới đây".` }),
+          el('span', {
+            text: L(
+              `Chỉ đường từ ${this.routeStart.qualifiedName}: chọn điểm cuối trên bản đồ rồi bấm "Chỉ đường tới đây".`,
+              `Route from ${this.routeStart.qualifiedName}: pick the end point on the map, then press "Route to here".`,
+            ),
+          }),
           cancel,
         ]),
       );
     }
     if (!node || !graph) {
-      this.root.appendChild(el('p', { className: 'muted', text: 'Bấm vào một ô trên bản đồ để xem chi tiết. Bấm đúp để mở code.' }));
+      this.root.appendChild(el('p', { className: 'muted', text: L('Bấm vào một ô trên bản đồ để xem chi tiết. Bấm đúp để mở code.', 'Click a box on the map to see details. Double-click to open the code.') }));
       this.root.appendChild(this.legend());
       return;
     }
     const header = el('div', { className: 'details-header' }, [
-      el('span', { className: `badge badge-${node.kind}`, text: KIND_LABEL[node.kind] ?? node.kind }),
+      el('span', { className: `badge badge-${node.kind}`, text: kindLabel(node.kind) }),
       el('h2', { text: node.qualifiedName }),
     ]);
     this.root.appendChild(header);
     const where = node.kind === 'folder' ? node.file : `${node.file}${node.startLine ? `:${node.startLine}-${node.endLine}` : ''}`;
     this.root.appendChild(el('p', { className: 'location', text: where }));
     if (node.kind !== 'folder') {
-      const open = el('button', { className: 'primary', text: 'Mở code' });
+      const open = el('button', { className: 'primary', text: L('Mở code', 'Open code') });
       open.addEventListener('click', () => this.callbacks.onOpen(node.id));
-      const extract = el('button', { text: 'Trích xuất', title: 'Tạo Markdown gồm code và liên kết (phím E)' });
+      const extract = el('button', { text: L('Trích xuất', 'Extract'), title: L('Tạo Markdown gồm code và liên kết (phím E)', 'Create Markdown with the code and its links (E key)') });
       extract.addEventListener('click', () => this.callbacks.onExtract(node.id));
       this.root.appendChild(el('div', { className: 'details-actions' }, [open, extract]));
     }
-    const impact = el('button', { text: 'Sửa thì ảnh hưởng gì', title: 'Mọi nơi phụ thuộc vào mục này (phím I)' });
+    const impact = el('button', { text: L('Sửa thì ảnh hưởng gì', 'Impact of a change'), title: L('Mọi nơi phụ thuộc vào mục này (phím I)', 'Everything that depends on this (I key)') });
     impact.addEventListener('click', () => this.callbacks.onImpact(node.id));
     const route =
       this.routeStart && this.routeStart.id !== node.id
-        ? el('button', { className: 'primary', text: 'Chỉ đường tới đây' })
-        : el('button', { text: 'Chỉ đường từ đây', title: 'Chọn điểm đầu, sau đó chọn điểm cuối' });
+        ? el('button', { className: 'primary', text: L('Chỉ đường tới đây', 'Route to here') })
+        : el('button', { text: L('Chỉ đường từ đây', 'Route from here'), title: L('Chọn điểm đầu, sau đó chọn điểm cuối', 'Pick the start point, then the end point') });
     route.addEventListener('click', () => (this.routeStart && this.routeStart.id !== node.id ? this.callbacks.onRouteTo(node.id) : this.callbacks.onRouteFrom(node.id)));
     this.root.appendChild(el('div', { className: 'details-actions' }, [impact, route]));
     if (node.doc) this.root.appendChild(el('pre', { className: 'doc', text: node.doc }));
-    if (node.isTest) this.root.appendChild(el('p', { className: 'muted', text: 'Code test' }));
+    if (node.isTest) this.root.appendChild(el('p', { className: 'muted', text: L('Code test', 'Test code') }));
 
     if (node.kind === 'folder' || node.kind === 'file' || node.kind === 'class') {
       const kids = graph.descendants(node.id);
       const count = (k: string) => kids.filter((n) => n.kind === k).length;
       const parts = [
-        ['file', count('file')],
-        ['hàm', count('function') + count('method')],
+        [L('file', 'files'), count('file')],
+        [L('hàm', 'functions'), count('function') + count('method')],
         ['API', count('route')],
-        ['class', count('class')],
+        [L('class', 'classes'), count('class')],
       ].filter(([, n]) => (n as number) > 0);
       if (parts.length) this.root.appendChild(el('p', { className: 'muted', text: parts.map(([k, n]) => `${n} ${k}`).join(' · ') }));
     }
@@ -105,10 +112,10 @@ export class DetailsPanel {
     const incoming = graph.incomingOf(node.id).filter((e) => e.kind !== 'imports');
     const outgoing = graph.outgoingOf(node.id).filter((e) => e.kind !== 'imports');
     const isTable = (id: string) => graph.node(id)?.kind === 'table';
-    this.section('Được gọi bởi', incoming.filter((e) => e.kind !== 'tests' && e.kind !== 'reads' && e.kind !== 'writes'), (e) => e.from, graph);
-    this.section('Gọi tới', outgoing.filter((e) => e.kind !== 'reads' && e.kind !== 'writes' && !isTable(e.to)), (e) => e.to, graph);
+    this.section(L('Được gọi bởi', 'Called by'), incoming.filter((e) => e.kind !== 'tests' && e.kind !== 'reads' && e.kind !== 'writes'), (e) => e.from, graph);
+    this.section(L('Gọi tới', 'Calls'), outgoing.filter((e) => e.kind !== 'reads' && e.kind !== 'writes' && !isTable(e.to)), (e) => e.to, graph);
     this.section(
-      'Bảng DB',
+      L('Bảng DB', 'DB tables'),
       node.kind === 'table' ? incoming.filter((e) => e.kind === 'reads' || e.kind === 'writes') : outgoing.filter((e) => isTable(e.to)),
       (e) => (node.kind === 'table' ? e.from : e.to),
       graph,
@@ -116,7 +123,7 @@ export class DetailsPanel {
     this.section('Test', incoming.filter((e) => e.kind === 'tests'), (e) => e.from, graph);
     if (node.kind === 'file') {
       this.section('Import', graph.outgoingOf(node.id).filter((e) => e.kind === 'imports'), (e) => e.to, graph);
-      this.section('Được import bởi', graph.incomingOf(node.id).filter((e) => e.kind === 'imports'), (e) => e.from, graph);
+      this.section(L('Được import bởi', 'Imported by'), graph.incomingOf(node.id).filter((e) => e.kind === 'imports'), (e) => e.from, graph);
     }
   }
 
@@ -126,11 +133,11 @@ export class DetailsPanel {
     for (const e of edges) {
       const target = graph.node(other(e));
       if (!target) continue;
-      const btn = el('button', { className: 'link', title: `${target.file}:${target.startLine} (bằng chứng ${e.evidence.file}:${e.evidence.line})` }, [
+      const btn = el('button', { className: 'link', title: `${target.file}:${target.startLine} (${L('bằng chứng', 'evidence')} ${e.evidence.file}:${e.evidence.line})` }, [
         el('span', { className: `dot dot-${target.kind}` }),
         el('span', { className: 'link-name', text: target.qualifiedName }),
-        el('span', { className: 'link-kind', text: EDGE_LABEL[e.kind] ?? e.kind }),
-        e.confidence === 'inferred' ? el('span', { className: 'inferred', text: 'suy đoán', title: 'Liên kết suy đoán theo tên' }) : null,
+        el('span', { className: 'link-kind', text: edgeLabel(e.kind) }),
+        e.confidence === 'inferred' ? el('span', { className: 'inferred', text: L('suy đoán', 'inferred'), title: L('Liên kết suy đoán theo tên', 'Link inferred from names') }) : null,
       ]);
       btn.addEventListener('click', () => this.callbacks.onSelect(target.id));
       btn.addEventListener('dblclick', () => this.callbacks.onOpen(target.id));
@@ -143,12 +150,12 @@ export class DetailsPanel {
   private legend(): HTMLElement {
     const item = (cls: string, text: string) => el('li', {}, [el('span', { className: `dot dot-${cls}` }), el('span', { text })]);
     return el('ul', { className: 'legend' }, [
-      item('function', 'Hàm, method'),
+      item('function', L('Hàm, method', 'Functions, methods')),
       item('route', 'API'),
-      item('table', 'Bảng DB'),
-      item('file', 'File, thư mục'),
-      el('li', { className: 'muted', text: 'Nét đứt: liên kết suy đoán' }),
-      el('li', { className: 'muted', text: 'Phím: + - zoom, mũi tên di chuyển, 0 xem toàn bộ' }),
+      item('table', L('Bảng DB', 'DB tables')),
+      item('file', L('File, thư mục', 'Files, folders')),
+      el('li', { className: 'muted', text: L('Nét đứt: liên kết suy đoán', 'Dashed: inferred link') }),
+      el('li', { className: 'muted', text: L('Phím: + - zoom, mũi tên di chuyển, 0 xem toàn bộ', 'Keys: + - zoom, arrows pan, 0 fits everything') }),
     ]);
   }
 

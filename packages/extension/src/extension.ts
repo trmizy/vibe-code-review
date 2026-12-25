@@ -1,9 +1,11 @@
 import * as vscode from 'vscode';
-import { nodeAt, type CodeNode } from '@codemap/core';
+import { L, nodeAt, type CodeNode } from '@codemap/core';
+import { applyLanguage } from './language';
 import { MapPanel } from './panel';
 import { WorkspaceIndex } from './workspaceIndex';
 
 export function activate(context: vscode.ExtensionContext): void {
+  applyLanguage();
   const index = new WorkspaceIndex(context);
 
   /** Node tại con trỏ (hoặc file được chọn trong Explorer); chờ lần quét đầu nếu cần. */
@@ -13,7 +15,7 @@ export function activate(context: vscode.ExtensionContext): void {
     if (!target) return undefined;
     const file = index.mapPath(target);
     if (!file) {
-      void vscode.window.showInformationMessage('CodeMap: file này không nằm trong workspace.');
+      void vscode.window.showInformationMessage(L('CodeMap: file này không nằm trong workspace.', 'CodeMap: this file is not in the workspace.'));
       return undefined;
     }
     const line = editor && editor.document.uri.toString() === target.toString() ? editor.selection.active.line + 1 : 1;
@@ -26,7 +28,7 @@ export function activate(context: vscode.ExtensionContext): void {
       });
     }
     const hit = index.graph ? nodeAt(index.graph.nodes, file, line) : undefined;
-    if (!hit) void vscode.window.showInformationMessage('CodeMap: file này không có trên bản đồ (bị bỏ qua hoặc không hỗ trợ).');
+    if (!hit) void vscode.window.showInformationMessage(L('CodeMap: file này không có trên bản đồ (bị bỏ qua hoặc không hỗ trợ).', 'CodeMap: this file is not on the map (ignored or not supported).'));
     return hit;
   }
 

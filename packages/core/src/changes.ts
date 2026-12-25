@@ -3,6 +3,7 @@ import { readFile } from 'node:fs/promises';
 import { join, posix } from 'node:path';
 import { CodeGraph } from './graph.js';
 import { buildIndex, type FileIndex, type Indexer, type RepoState } from './indexer.js';
+import { L } from './l10n.js';
 import type { CodeNode } from './model.js';
 
 /**
@@ -140,8 +141,8 @@ export async function analyzeChanges(indexer: Indexer, state: RepoState, root: s
     prefix = (await git(['rev-parse', '--show-prefix'], root)).trim();
   } catch (err) {
     const e = err as NodeJS.ErrnoException & { stderr?: string };
-    if (e.code === 'ENOENT') return empty('git-missing', 'Không tìm thấy lệnh git trên máy.');
-    return empty('not-git', 'Thư mục này không nằm trong git repo.');
+    if (e.code === 'ENOENT') return empty('git-missing', L('Không tìm thấy lệnh git trên máy.', 'The git command was not found on this machine.'));
+    return empty('not-git', L('Thư mục này không nằm trong git repo.', 'This folder is not inside a git repository.'));
   }
   let noCommits = false;
   try {
@@ -214,7 +215,7 @@ export async function analyzeChanges(indexer: Indexer, state: RepoState, root: s
     return { status: 'ok', noCommits, files: supported, changed: dedupe(changed), deleted: deleted.length ? await stillCalled(state, oldFiles, supported, deleted, root) : [] };
   } catch (err) {
     const e = err as Error & { stderr?: string };
-    return { ...empty('error', `Lỗi khi đọc git: ${(e.stderr || e.message).trim().slice(0, 300)}`), noCommits };
+    return { ...empty('error', `${L('Lỗi khi đọc git', 'Error reading git')}: ${(e.stderr || e.message).trim().slice(0, 300)}`), noCommits };
   }
 }
 

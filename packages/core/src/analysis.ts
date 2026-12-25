@@ -1,4 +1,5 @@
 import type { CodeGraph } from './graph.js';
+import { L } from './l10n.js';
 import type { CodeEdge, CodeNode, Confidence } from './model.js';
 
 /**
@@ -8,6 +9,14 @@ import type { CodeEdge, CodeNode, Confidence } from './model.js';
 
 export const STATIC_LIMITS_NOTE =
   'Bản đồ đọc code tĩnh: có thể bỏ sót lời gọi qua tên chuỗi, event, queue, dependency injection, reflection hay code sinh ra lúc chạy. Không thấy ảnh hưởng không có nghĩa là không có.';
+
+/** STATIC_LIMITS_NOTE theo ngôn ngữ giao diện. */
+export function staticLimitsNote(): string {
+  return L(
+    STATIC_LIMITS_NOTE,
+    'The map reads code statically: it can miss calls made through string names, events, queues, dependency injection, reflection or code generated at runtime. Seeing no impact does not mean there is none.',
+  );
+}
 
 export type ImpactCategory = 'api' | 'test' | 'code';
 

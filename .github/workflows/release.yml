@@ -77,7 +77,10 @@ jobs:
 
       - name: Publish to Open VSX
         if: env.OVSX_PAT != ''
-        run: npx --yes ovsx@1.5.0 publish packages/extension/codemap-ai-context-*.vsix --skip-duplicate -p "$OVSX_PAT"
+        run: |
+          # Lần đầu cần tạo namespace "trmizy"; đã có thì lệnh này báo lỗi và được bỏ qua.
+          npx --yes ovsx@1.5.0 create-namespace trmizy -p "$OVSX_PAT" || true
+          npx --yes ovsx@1.5.0 publish packages/extension/codemap-ai-context-*.vsix --skip-duplicate -p "$OVSX_PAT"
 
       - name: Publish CLI to npm
         if: env.NPM_TOKEN != ''

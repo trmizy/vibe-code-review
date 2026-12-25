@@ -6,10 +6,14 @@ Mọi thứ chạy trên máy bạn: không server, không tài khoản, không 
 
 [English](README.md)
 
+![CodeMap: tìm hàm, xem sửa thì ảnh hưởng gì, rồi xem AI vừa sửa những gì](media/demo.gif)
+
+Giao diện có tiếng Việt và tiếng Anh: tự theo ngôn ngữ hiển thị của VS Code, hoặc đặt `codemap.language` thành `vi` hay `en`. Muốn luôn dùng tiếng Việt khi VS Code để tiếng Anh, đặt `"codemap.language": "vi"`.
+
 ## Cài đặt
 
-- **VS Code:** tìm "CodeMap: Code Graph & AI Context" trong Extensions.
-- **Cursor, Windsurf, VSCodium:** cài từ [Open VSX](https://open-vsx.org/).
+- **VS Code:** tìm "CodeMap: Code Graph & AI Context" trong Extensions, hoặc mở trang [Visual Studio Marketplace](https://marketplace.visualstudio.com/items?itemName=trmizy.codemap-ai-context).
+- **Cursor, Windsurf, VSCodium:** dùng file `.vsix` ở GitHub Releases bên dưới (sắp có trên Open VSX).
 - **Cài tay:** tải file `.vsix` ở [GitHub Releases](https://github.com/trmizy/vibe-code-review/releases), vào Extensions, bấm `...` rồi chọn **Install from VSIX...**.
 
 Mở thư mục dự án, nhấn `Ctrl+Shift+P` và chạy **CodeMap: Mở bản đồ**.
@@ -118,6 +122,13 @@ CodeMap tự bỏ qua thư mục và file theo `.gitignore`, `node_modules`, mô
 | CodeMap: Vừa sửa (so với HEAD) | |
 | CodeMap: Hiện trên bản đồ | `Ctrl+Alt+M` (Mac: `Cmd+Alt+M`) |
 | CodeMap: Trích xuất | |
+
+Khi giao diện là tiếng Anh, các lệnh tên là Open Map, Search, Recent Changes (vs HEAD), Reveal in Map và Extract.
+
+| Setting | Ý nghĩa |
+|---|---|
+| `codemap.language` | `auto` (theo VS Code), `vi` hoặc `en`. Đổi cả ngôn ngữ của nội dung trích xuất. |
+| `codemap.dictionary` | Thêm từ Việt → Anh cho ô tìm kiếm. |
 
 Phím trong bản đồ: `+` và `-` để zoom, mũi tên để di chuyển, `0` để xem toàn bộ, `Enter` để mở code, `E` để trích xuất, `I` để xem ảnh hưởng, `/` để tìm, `Esc` để đóng.
 

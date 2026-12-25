@@ -1,0 +1,10 @@
+{
+  "codemap.openMap.title": "Open Map",
+  "codemap.search.title": "Search",
+  "codemap.changes.title": "Recent Changes (vs HEAD)",
+  "codemap.revealInMap.title": "Reveal in Map",
+  "codemap.extract.title": "Extract",
+  "codemap.dictionary.description": "Your own Vietnamese → English dictionary for the search box, added to the built-in one. Example: `{ \"chuyển khoản\": [\"transfer\", \"bank\"] }`. Accents are optional.",
+  "codemap.language.description": "Language of the CodeMap interface and of extracts. `auto` follows VS Code's display language.",
+  "codemap.language.auto": "Follow VS Code's display language"
+}

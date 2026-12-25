@@ -1,4 +1,4 @@
-import { ROOT_ID, TABLES_ID, type CodeEdge, type CodeGraph, type CodeNode, type LayoutRect, type MapLayout } from '@codemap/core';
+import { L, ROOT_ID, TABLES_ID, type CodeEdge, type CodeGraph, type CodeNode, type LayoutRect, type MapLayout } from '@codemap/core';
 import { readTheme, withAlpha, type Theme } from './theme.js';
 
 /**
@@ -57,7 +57,7 @@ export class MapView {
     this.canvas.className = 'map-canvas';
     this.canvas.tabIndex = 0;
     this.canvas.setAttribute('role', 'img');
-    this.canvas.setAttribute('aria-label', 'Bản đồ code. Dùng bảng chi tiết bên phải để thao tác bằng bàn phím.');
+    this.canvas.setAttribute('aria-label', L('Bản đồ code. Dùng bảng chi tiết bên phải để thao tác bằng bàn phím.', 'Code map. Use the details panel on the right to work with the keyboard.'));
     host.appendChild(this.canvas);
     const ctx = this.canvas.getContext('2d');
     if (!ctx) throw new Error('Canvas 2D không khả dụng');
@@ -304,7 +304,7 @@ export class MapView {
         const s = this.toScreen(r);
         if (!this.visible(s) || s.w < MIN_DRAW || s.h < MIN_DRAW) return;
         const node = r.id === ROOT_ID ? undefined : r.id === TABLES_ID ? undefined : graph.node(r.id);
-        if (r.id === TABLES_ID) this.drawZone(s, 'Bảng DB');
+        if (r.id === TABLES_ID) this.drawZone(s, L('Bảng DB', 'DB tables'));
         else if (node) {
           this.drawBox(node, r, s);
           drawn++;

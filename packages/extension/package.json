@@ -2,7 +2,7 @@
   "name": "codemap-ai-context",
   "displayName": "CodeMap: Code Graph & AI Context",
   "description": "A map of your codebase: functions, API routes and DB tables in one graph. Search in English or Vietnamese, see the blast radius of a change, extract exact context for AI, and review what an AI agent just changed. Runs fully offline.",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "publisher": "trmizy",
   "author": "trmizy",
   "private": true,
@@ -64,27 +64,27 @@
     "commands": [
       {
         "command": "codemap.openMap",
-        "title": "Mở bản đồ",
+        "title": "%codemap.openMap.title%",
         "category": "CodeMap"
       },
       {
         "command": "codemap.search",
-        "title": "Tìm",
+        "title": "%codemap.search.title%",
         "category": "CodeMap"
       },
       {
         "command": "codemap.changes",
-        "title": "Vừa sửa (so với HEAD)",
+        "title": "%codemap.changes.title%",
         "category": "CodeMap"
       },
       {
         "command": "codemap.revealInMap",
-        "title": "Hiện trên bản đồ",
+        "title": "%codemap.revealInMap.title%",
         "category": "CodeMap"
       },
       {
         "command": "codemap.extract",
-        "title": "Trích xuất",
+        "title": "%codemap.extract.title%",
         "category": "CodeMap"
       }
     ],
@@ -139,7 +139,14 @@
               "type": "string"
             }
           },
-          "markdownDescription": "Từ điển Việt → Anh riêng cho ô tìm kiếm, thêm vào từ điển có sẵn. Ví dụ: `{ \"chuyển khoản\": [\"transfer\", \"bank\"] }`. Viết có dấu hay không đều được."
+          "markdownDescription": "%codemap.dictionary.description%"
+        },
+        "codemap.language": {
+          "type": "string",
+          "enum": ["auto", "en", "vi"],
+          "enumDescriptions": ["%codemap.language.auto%", "English", "Tiếng Việt"],
+          "default": "auto",
+          "markdownDescription": "%codemap.language.description%"
         }
       }
     }

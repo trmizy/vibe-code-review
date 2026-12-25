@@ -1,4 +1,4 @@
-# Chỉ đóng gói bundle, WASM, CSS, icon, README, giấy phép và package.json.
+# Chỉ đóng gói bundle, WASM, CSS, icon, README, giấy phép, package.json và bản dịch của nó.
 **
 !dist/extension.js
 !dist/webview.js
@@ -9,3 +9,5 @@
 !LICENSE
 !THIRD_PARTY_NOTICES.md
 !package.json
+!package.nls.json
+!package.nls.vi.json

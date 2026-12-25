@@ -1,4 +1,4 @@
-import type { CodeGraph, SearchFilter, SearchIndex, SearchResult } from '@codemap/core';
+import { L, type CodeGraph, type SearchFilter, type SearchIndex, type SearchResult } from '@codemap/core';
 import { clear, el } from './dom.js';
 
 /**
@@ -12,32 +12,31 @@ export interface SearchCallbacks {
   onEscape(): void;
 }
 
-const FILTERS: { id: SearchFilter; label: string; title: string }[] = [
-  { id: 'all', label: 'Tất cả', title: 'Mọi loại' },
-  { id: 'api', label: 'API', title: 'Chỉ API (route)' },
-  { id: 'table', label: 'Bảng DB', title: 'Chỉ bảng cơ sở dữ liệu' },
-  { id: 'function', label: 'Hàm', title: 'Hàm, method, class' },
-  { id: 'popular', label: 'Dùng nhiều nhất', title: 'Xếp theo số nơi dùng' },
+const filters = (): { id: SearchFilter; label: string; title: string }[] => [
+  { id: 'all', label: L('Tất cả', 'All'), title: L('Mọi loại', 'Every kind') },
+  { id: 'api', label: 'API', title: L('Chỉ API (route)', 'APIs (routes) only') },
+  { id: 'table', label: L('Bảng DB', 'DB tables'), title: L('Chỉ bảng cơ sở dữ liệu', 'Database tables only') },
+  { id: 'function', label: L('Hàm', 'Functions'), title: L('Hàm, method, class', 'Functions, methods, classes') },
+  { id: 'popular', label: L('Dùng nhiều nhất', 'Most used'), title: L('Xếp theo số nơi dùng', 'Sorted by number of uses') },
 ];
 
-const MATCH_LABEL: Record<string, string> = {
-  exact: 'tên',
-  prefix: 'tên',
-  contains: 'tên',
-  path: 'đường dẫn',
-  doc: 'mô tả',
-  code: 'trong code',
-};
+const matchLabel = (match: string): string =>
+  ({
+    path: L('đường dẫn', 'path'),
+    doc: L('mô tả', 'docs'),
+    code: L('trong code', 'in code'),
+  })[match] ?? L('tên', 'name');
 
-const KIND_LABEL: Record<string, string> = {
-  folder: 'thư mục',
-  file: 'file',
-  class: 'class',
-  function: 'hàm',
-  method: 'method',
-  route: 'API',
-  table: 'bảng',
-};
+const kindLabel = (kind: string): string =>
+  ({
+    folder: L('thư mục', 'folder'),
+    file: 'file',
+    class: 'class',
+    function: L('hàm', 'function'),
+    method: 'method',
+    route: 'API',
+    table: L('bảng', 'table'),
+  })[kind] ?? kind;
 
 export class SearchBox {
   readonly root: HTMLElement;
@@ -61,8 +60,8 @@ export class SearchBox {
       className: 'search-input',
       attrs: {
         type: 'search',
-        placeholder: 'Tìm hàm, API, bảng… (gõ tiếng Việt được)',
-        'aria-label': 'Tìm trên bản đồ',
+        placeholder: L('Tìm hàm, API, bảng… (gõ tiếng Việt được)', 'Search functions, APIs, tables… (English or Vietnamese)'),
+        'aria-label': L('Tìm trên bản đồ', 'Search the map'),
         role: 'combobox',
         'aria-expanded': 'false',
         'aria-controls': 'codemap-search-results',
@@ -71,8 +70,8 @@ export class SearchBox {
         autocomplete: 'off',
       },
     }) as HTMLInputElement;
-    const chipRow = el('div', { className: 'search-filters', attrs: { role: 'toolbar', 'aria-label': 'Bộ lọc' } });
-    for (const f of FILTERS) {
+    const chipRow = el('div', { className: 'search-filters', attrs: { role: 'toolbar', 'aria-label': L('Bộ lọc', 'Filters') } });
+    for (const f of filters()) {
       const chip = el('button', { className: 'chip', text: f.label, title: f.title, attrs: { 'aria-pressed': String(f.id === this.filter), tabindex: '-1' } }) as HTMLButtonElement;
       chip.addEventListener('mousedown', (ev) => ev.preventDefault()); // giữ con trỏ trong ô tìm
       chip.addEventListener('click', () => this.setFilter(f.id));
@@ -80,7 +79,7 @@ export class SearchBox {
       chipRow.appendChild(chip);
     }
     this.summary = el('div', { className: 'search-summary muted', attrs: { 'aria-live': 'polite' } });
-    this.list = el('ul', { className: 'search-results', attrs: { id: 'codemap-search-results', role: 'listbox', 'aria-label': 'Kết quả tìm' } });
+    this.list = el('ul', { className: 'search-results', attrs: { id: 'codemap-search-results', role: 'listbox', 'aria-label': L('Kết quả tìm', 'Search results') } });
     this.root = el('div', { className: 'search' }, [this.input, chipRow, this.summary, this.list]);
 
     this.input.addEventListener('input', () => {
@@ -147,11 +146,13 @@ export class SearchBox {
       return;
     }
     if (!this.index) {
-      this.summary.textContent = 'Đang quét, chờ một chút…';
+      this.summary.textContent = L('Đang quét, chờ một chút…', 'Scanning, one moment…');
       return;
     }
     this.summary.textContent =
-      this.results.length === 0 ? `Không tìm thấy "${query}".` : `${this.results.length === 50 ? '50+' : this.results.length} kết quả`;
+      this.results.length === 0
+        ? L(`Không tìm thấy "${query}".`, `Nothing found for "${query}".`)
+        : `${this.results.length === 50 ? '50+' : this.results.length} ${L('kết quả', 'results')}`;
     this.results.forEach((r, i) => {
       const handler = r.handlerId ? this.graph?.node(r.handlerId) : undefined;
       const item = el(
@@ -168,14 +169,14 @@ export class SearchBox {
             el('span', { className: 'search-where', text: `${r.node.file}${r.node.startLine ? `:${r.node.startLine}` : ''}` }),
           ]),
           el('span', { className: 'search-meta' }, [
-            el('span', { text: KIND_LABEL[r.node.kind] ?? r.node.kind }),
-            r.match === 'exact' || r.match === 'prefix' || r.match === 'contains' ? null : el('span', { text: ` · ${MATCH_LABEL[r.match]}` }),
+            el('span', { text: kindLabel(r.node.kind) }),
+            r.match === 'exact' || r.match === 'prefix' || r.match === 'contains' ? null : el('span', { text: ` · ${matchLabel(r.match)}` }),
             r.node.isTest ? el('span', { className: 'test-badge', text: ' · test' }) : null,
-            this.filter === 'popular' ? el('span', { text: ` · ${r.usage} nơi dùng` }) : null,
+            this.filter === 'popular' ? el('span', { text: ` · ${r.usage} ${L('nơi dùng', 'uses')}` }) : null,
           ]),
         ],
       );
-      const extractButton = el('button', { className: 'search-extract', text: 'Trích xuất', title: 'Trích xuất (Ctrl+E)', attrs: { tabindex: '-1' } });
+      const extractButton = el('button', { className: 'search-extract', text: L('Trích xuất', 'Extract'), title: L('Trích xuất (Ctrl+E)', 'Extract (Ctrl+E)'), attrs: { tabindex: '-1' } });
       extractButton.addEventListener('click', (ev) => {
         ev.stopPropagation();
         this.callbacks.onExtract(r.id);

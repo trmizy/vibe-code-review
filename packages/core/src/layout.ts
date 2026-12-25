@@ -1,3 +1,4 @@
+import { L } from './l10n.js';
 import type { CodeNode } from './model.js';
 
 /**
@@ -60,7 +61,7 @@ function compareNodes(a: TreeNode, b: TreeNode): number {
 function buildTree(nodes: readonly CodeNode[]): { root: TreeNode; tables: TreeNode } {
   const byId = new Map<string, TreeNode>();
   const root: TreeNode = { id: ROOT_ID, name: '', kind: 'folder', lines: 0, children: [], weight: 0 };
-  const tables: TreeNode = { id: TABLES_ID, name: 'Bảng DB', kind: 'folder', lines: 0, children: [], weight: 0 };
+  const tables: TreeNode = { id: TABLES_ID, name: L('Bảng DB', 'DB tables'), kind: 'folder', lines: 0, children: [], weight: 0 };
   for (const n of nodes) {
     byId.set(n.id, {
       id: n.id,

@@ -1,5 +1,8 @@
+import './lang.js';
 import {
   CodeGraph,
+  L,
+  plural,
   SearchIndex,
   computeLayout,
   isToWebviewMessage,
@@ -29,9 +32,12 @@ const post = (m: ToExtensionMessage): void => vscode.postMessage(m);
 const app = document.getElementById('app') ?? document.body;
 const title = el('span', { className: 'title', text: 'CodeMap' });
 const status = el('span', { className: 'status', attrs: { role: 'status', 'aria-live': 'polite' } });
-const fitButton = el('button', { text: 'Xem toàn bộ', title: 'Xem toàn bộ bản đồ (phím 0)' });
-const refreshButton = el('button', { text: 'Quét lại', title: 'Quét lại toàn bộ workspace' });
-const changesButton = el('button', { text: 'Vừa sửa', title: 'So code hiện tại với commit HEAD: AI đã đụng hàm nào, API và test nào cần thử lại' });
+const fitButton = el('button', { text: L('Xem toàn bộ', 'Fit'), title: L('Xem toàn bộ bản đồ (phím 0)', 'Show the whole map (0 key)') });
+const refreshButton = el('button', { text: L('Quét lại', 'Rescan'), title: L('Quét lại toàn bộ workspace', 'Rescan the whole workspace') });
+const changesButton = el('button', {
+  text: L('Vừa sửa', 'Recent changes'),
+  title: L('So code hiện tại với commit HEAD: AI đã đụng hàm nào, API và test nào cần thử lại', 'Compare the current code with commit HEAD: which functions the AI touched, which APIs and tests to retest'),
+});
 const toolbar = el('header', { className: 'toolbar' }, [title, status, el('span', { className: 'spacer' }), changesButton, fitButton, refreshButton]);
 const mapHost = el('div', { className: 'map-host' });
 let graph: CodeGraph | undefined;
@@ -158,8 +164,11 @@ function describe(stats: GraphStats, nodes: CodeNode[]): string {
   const fns = nodes.filter((n) => n.kind === 'function' || n.kind === 'method').length;
   const routes = nodes.filter((n) => n.kind === 'route').length;
   const tables = nodes.filter((n) => n.kind === 'table').length;
-  const problems = stats.problems ? ` · ${stats.problems} file lỗi cú pháp` : '';
-  return `${stats.files} file · ${fns} hàm · ${routes} API · ${tables} bảng · ${Math.round(stats.durationMs)} ms${problems}`;
+  const problems = stats.problems ? ` · ${stats.problems} ${L('file lỗi cú pháp', 'files with syntax errors')}` : '';
+  return L(
+    `${stats.files} file · ${fns} hàm · ${routes} API · ${tables} bảng · ${Math.round(stats.durationMs)} ms${problems}`,
+    `${plural(stats.files, 'file')} · ${plural(fns, 'function')} · ${plural(routes, 'API')} · ${plural(tables, 'table')} · ${Math.round(stats.durationMs)} ms${problems}`,
+  );
 }
 
 let pendingReveal: string | undefined;
@@ -167,7 +176,7 @@ let pendingReveal: string | undefined;
 function handle(message: ToWebviewMessage): void {
   switch (message.type) {
     case 'init':
-      title.textContent = message.workspaceName ? `CodeMap · ${message.workspaceName}` : 'CodeMap (chưa mở workspace nào)';
+      title.textContent = message.workspaceName ? `CodeMap · ${message.workspaceName}` : L('CodeMap (chưa mở workspace nào)', 'CodeMap (no workspace open)');
       if (JSON.stringify(message.dictionary) !== JSON.stringify(dictionary)) {
         dictionary = message.dictionary;
         rebuildSearch();

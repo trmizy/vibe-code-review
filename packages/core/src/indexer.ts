@@ -1,4 +1,5 @@
 import { readFile } from 'node:fs/promises';
+import { L } from './l10n.js';
 import { join, posix } from 'node:path';
 import { fileId, folderId, type CodeEdge, type CodeNode } from './model.js';
 import { ExtractContext, type LanguageAdapter } from './parse/adapter.js';
@@ -439,11 +440,11 @@ function describeSyntaxError(root: SyntaxNode): string {
   while (stack.length > 0) {
     const n = stack.pop();
     if (!n) continue;
-    if (n.isError || n.isMissing) return `Lỗi cú pháp gần dòng ${n.startPosition.row + 1}`;
+    if (n.isError || n.isMissing) return L(`Lỗi cú pháp gần dòng ${n.startPosition.row + 1}`, `Syntax error near line ${n.startPosition.row + 1}`);
     for (let i = n.childCount - 1; i >= 0; i--) {
       const c = n.child(i);
       if (c?.hasError || c?.isMissing || c?.isError) stack.push(c);
     }
   }
-  return 'Lỗi cú pháp';
+  return L('Lỗi cú pháp', 'Syntax error');
 }
