@@ -6,10 +6,10 @@ Các bước để đưa CodeMap lên VS Code Marketplace, Open VSX, npm và kho
 
 | Nơi | Việc cần làm | Kết quả cần giữ |
 |---|---|---|
-| VS Code Marketplace | Vào https://marketplace.visualstudio.com/manage, đăng nhập bằng tài khoản Microsoft, tạo publisher có **ID `trmizy`** (nếu ID này đã có người lấy, chọn ID khác rồi sửa `"publisher"` trong `packages/extension/package.json`). Vào https://dev.azure.com, tạo Personal Access Token: Organization = **All accessible organizations**, Scopes = **Marketplace > Manage**. | Token → secret `VSCE_PAT` |
+| VS Code Marketplace | Vào https://marketplace.visualstudio.com/manage, đăng nhập bằng tài khoản Microsoft, tạo publisher có **ID `trmizy`** (nếu ID này đã có người lấy, chọn ID khác rồi sửa `"publisher"` trong `packages/extension/package.json`). Trong publisher, tab **Trusted Publishing** > Create: Repository owner `trmizy`, Repository `vibe-code-review`, Workflow `release.yml`, Environment để trống. Không cần token (PAT toàn cục của Azure DevOps bị khai tử 27/01/2027). | Không cần secret |
 | Open VSX (Cursor, Windsurf, VSCodium) | Vào https://open-vsx.org, đăng nhập bằng GitHub, ký Publisher Agreement trong trang Settings, tạo Access Token. Lần đầu tạo namespace: `npx ovsx create-namespace trmizy -p <token>`. | Token → secret `OVSX_PAT` |
 | npm (CLI cho agent) | Tạo tài khoản ở https://www.npmjs.com với username **trmizy** (gói tên `@trmizy/codemap`; nếu username khác thì sửa `NPM_NAME` trong `scripts/build-npm-cli.mjs` và `scripts/install-agent.mjs`, rồi sửa README). Bật 2FA. Tạo Access Token loại **Granular**, quyền Read and write, cho phép publish gói mới. | Token → secret `NPM_TOKEN` |
-| GitHub | Repo > Settings > Secrets and variables > Actions > New repository secret: thêm `VSCE_PAT`, `OVSX_PAT`, `NPM_TOKEN`. Thiếu secret nào thì workflow bỏ qua nơi đó. | |
+| GitHub | Repo > Settings > Secrets and variables > Actions > New repository secret: thêm `OVSX_PAT`, `NPM_TOKEN` (`VSCE_PAT` chỉ khi muốn dùng PAT thay cho Trusted Publishing). Thiếu secret nào thì workflow bỏ qua nơi đó. | |
 
 Không dán token vào chat với AI, không commit token vào repo.
 
@@ -31,7 +31,7 @@ Muốn đăng tay thay vì qua workflow:
 
 ```sh
 npm run package                                                   # tạo packages/extension/codemap-<phiên bản>.vsix
-npx @vscode/vsce@3.9.2 publish --packagePath packages/extension/codemap-0.2.0.vsix -p <VSCE_PAT>
+npx @vscode/vsce@4.1.1 publish --packagePath packages/extension/codemap-0.2.0.vsix -p <VSCE_PAT>
 npx ovsx@1.5.0 publish packages/extension/codemap-0.2.0.vsix -p <OVSX_PAT>
 npm run pack:npm && npm publish out/npm --access public
 ```

@@ -1,6 +1,6 @@
 # Chạy khi đẩy tag dạng v0.1.0 (phải khớp "version" trong packages/extension/package.json).
 # Luôn tạo GitHub Release kèm file .vsix và gói npm .tgz.
-# Chỉ đăng lên VS Code Marketplace / Open VSX / npm khi đã thêm secret tương ứng
+# VS Code Marketplace: đăng bằng Trusted Publishing (không cần secret). Open VSX / npm chỉ đăng khi đã thêm secret tương ứng
 # (VSCE_PAT, OVSX_PAT, NPM_TOKEN) trong Settings > Secrets and variables > Actions. Thiếu secret nào thì bỏ qua bước đó.
 # Chạy lại được (Re-run jobs): Release đã có thì chỉ tải lại file, bản đã đăng thì bỏ qua.
 name: Release
@@ -64,9 +64,16 @@ jobs:
             gh release create "$GITHUB_REF_NAME" packages/extension/codemap-*.vsix out/trmizy-codemap-*.tgz --title "$GITHUB_REF_NAME" --generate-notes
           fi
 
-      - name: Publish to VS Code Marketplace
+      # Mặc định dùng Trusted Publishing (OIDC): không cần token, chỉ cần policy cho
+      # trmizy/vibe-code-review + release.yml ở trang quản lý publisher. Cần vsce >= 4.
+      # Nếu có secret VSCE_PAT thì dùng PAT thay thế (PAT toàn cục bị khai tử 27/01/2027).
+      - name: Publish to VS Code Marketplace (Trusted Publishing)
+        if: env.VSCE_PAT == ''
+        run: npx --yes @vscode/vsce@4.1.1 publish --oidc --skip-duplicate --packagePath packages/extension/codemap-*.vsix
+
+      - name: Publish to VS Code Marketplace (PAT)
         if: env.VSCE_PAT != ''
-        run: npx --yes @vscode/vsce@3.9.2 publish --skip-duplicate --packagePath packages/extension/codemap-*.vsix
+        run: npx --yes @vscode/vsce@4.1.1 publish --skip-duplicate --packagePath packages/extension/codemap-*.vsix
 
       - name: Publish to Open VSX
         if: env.OVSX_PAT != ''
