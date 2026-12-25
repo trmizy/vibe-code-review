@@ -11,7 +11,7 @@ Adds the `codemap` skill: Claude uses the CodeMap CLI to find where a feature is
 
 Requires Node 18+. The skill runs the CLI with `npx -y @trmizy/codemap@<version>`, so the first call downloads the package (about 2.3 MB) from npm. After that, CodeMap only reads your files: it never runs your project's code and sends nothing over the network.
 
-Languages: TypeScript, JavaScript, Python, Go, Java, C#, PHP, Ruby, Rust, C, C++, Kotlin, Dart.
+Languages: TypeScript, JavaScript, Python, Go, Java, C#, PHP, Ruby, Rust, C, C++, Kotlin, Swift, Dart.
 
 The skill text is generated from [agents/codemap.md](../../agents/codemap.md) by `node scripts/install-agent.mjs --plugin`. Edit that file, not `SKILL.md`.
 

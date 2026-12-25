@@ -12,6 +12,7 @@ CodeMap đóng gói các thành phần sau (giấy phép MIT, riêng tree-sitter
 | tree-sitter-wasms (chỉ dùng grammar Kotlin và Dart đã biên dịch) | 0.1.13 | Unlicense | https://github.com/Gregoor/tree-sitter-wasms |
 | tree-sitter-kotlin (grammar Kotlin, biên dịch trong gói trên) | — | MIT | https://github.com/fwcd/tree-sitter-kotlin |
 | tree-sitter-dart (grammar Dart, biên dịch trong gói trên) | — | MIT | https://github.com/UserNobody14/tree-sitter-dart |
+| tree-sitter-swift (grammar Swift, dựng từ mã nguồn kèm bản vá 64-bit cho scanner, xem `packages/core/grammars/`) | 0.7.1 | MIT | https://github.com/alex-pinkus/tree-sitter-swift |
 | ignore | 5.3.2 | MIT | https://github.com/kaelzhang/node-ignore |
 
 Các grammar tree-sitter được Microsoft biên dịch sẵn trong @vscode/tree-sitter-wasm; giấy phép đầy đủ của từng grammar nằm ở repo nguồn ghi trên.
@@ -95,4 +96,30 @@ ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR
 OTHER DEALINGS IN THE SOFTWARE.
 
 For more information, please refer to <https://unlicense.org>
+```
+
+## tree-sitter-swift
+
+```text
+MIT License
+
+Copyright (c) 2021 alex-pinkus
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
 ```

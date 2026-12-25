@@ -1,6 +1,7 @@
 import { existsSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import * as TreeSitterNs from '@vscode/tree-sitter-wasm';
 
 /**
@@ -34,11 +35,22 @@ export function extraWasmDir(): string | undefined {
   }
 }
 
+/** Grammar dựng riêng, để trong repo (packages/core/grammars): Swift. */
+export const VENDORED_GRAMMARS: readonly string[] = ['tree-sitter-swift.wasm'];
+
+export function vendoredWasmDir(): string | undefined {
+  try {
+    return join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'grammars');
+  } catch {
+    return undefined;
+  }
+}
+
 function grammarPath(wasmDir: string, grammarFile: string): string {
   const own = join(wasmDir, grammarFile);
-  if (existsSync(own) || !EXTRA_GRAMMARS.includes(grammarFile)) return own;
-  const extra = extraWasmDir();
-  return extra ? join(extra, grammarFile) : own;
+  if (existsSync(own)) return own;
+  const dir = EXTRA_GRAMMARS.includes(grammarFile) ? extraWasmDir() : VENDORED_GRAMMARS.includes(grammarFile) ? vendoredWasmDir() : undefined;
+  return dir ? join(dir, grammarFile) : own;
 }
 
 let initPromise: Promise<void> | undefined;

@@ -17,7 +17,7 @@ const END = '<!-- codemap:end -->';
 const AGENTS = ['codex', 'cursor', 'copilot', 'gemini'];
 
 const DESCRIPTION =
-  'Static code map of the repository (TypeScript, JavaScript, Python, Go, Java, C#, PHP, Ruby, Rust, C, C++, Kotlin, Dart): ' +
+  'Static code map of the repository (TypeScript, JavaScript, Python, Go, Java, C#, PHP, Ruby, Rust, C, C++, Kotlin, Swift, Dart): ' +
   'find where a feature is implemented from a description (English or Vietnamese), see which API routes, code and tests ' +
   'depend on a function, route or DB table before editing it, extract a function with its callers as context, and review ' +
   'uncommitted changes (deleted functions still called, tests to run). Use when locating a feature, checking the blast radius ' +

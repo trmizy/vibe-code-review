@@ -9,6 +9,7 @@ import { csharpAdapter } from './parse/csharp.js';
 import { goAdapter } from './parse/go.js';
 import { javaAdapter } from './parse/java.js';
 import { kotlinAdapter } from './parse/kotlin.js';
+import { swiftAdapter } from './parse/swift.js';
 import { phpAdapter } from './parse/php.js';
 import { pythonAdapter } from './parse/python.js';
 import { rubyAdapter } from './parse/ruby.js';
@@ -22,7 +23,7 @@ import { parseJsonc, type TsPathConfig } from './resolve/modules.js';
 import { resolveRepo, type FileUnit } from './resolve/resolver.js';
 import { scanRepo, type ScanOptions, type SkippedEntry } from './scan/scanner.js';
 
-export const DEFAULT_ADAPTERS: readonly LanguageAdapter[] = [typescriptAdapter, pythonAdapter, goAdapter, javaAdapter, kotlinAdapter, csharpAdapter, phpAdapter, rubyAdapter, rustAdapter, cppAdapter, dartAdapter, sqlAdapter, prismaAdapter, serverlessAdapter];
+export const DEFAULT_ADAPTERS: readonly LanguageAdapter[] = [typescriptAdapter, pythonAdapter, goAdapter, javaAdapter, kotlinAdapter, csharpAdapter, phpAdapter, rubyAdapter, rustAdapter, cppAdapter, dartAdapter, swiftAdapter, sqlAdapter, prismaAdapter, serverlessAdapter];
 
 const TS_CONFIG_NAMES = ['tsconfig.json', 'jsconfig.json'];
 const PY_ROOT_MARKERS = ['pyproject.toml', 'setup.py', 'setup.cfg', 'manage.py', 'requirements.txt', 'Pipfile'];

@@ -3,3 +3,7 @@
 
 # Giữ nguyên từng byte của fixtures (CRLF, BOM) để test vị trí dòng thử đúng trường hợp.
 fixtures/** -text
+
+# File nhị phân: không đổi xuống dòng.
+*.wasm binary
+*.png binary

@@ -73,7 +73,7 @@
 
 ## Từ đợt 11–12 (ngôn ngữ mới)
 
-- Swift chưa hỗ trợ: grammar Swift dựng sẵn trong `tree-sitter-wasms` làm V8 hết bộ nhớ khi nạp (sẽ làm sập extension host); gói `tree-sitter-swift` mới chỉ có `parser.c`, cần dựng WASM (tree-sitter CLI + bộ biên dịch WebAssembly) và thử lại trong runtime 0.25. Khi có grammar chạy được: adapter Swift (Vapor `app.get("x")`, Core Data, URLSession/Alamofire).
+- Swift: Core Data (`NSManagedObject`, `NSFetchRequest`) và migration Fluent (`database.schema("x")`) chưa đọc; khai báo macro (`macro X() = #externalMacro`) và một số cú pháp Swift 6.2 hiếm vẫn làm grammar báo lỗi cục bộ; route Vapor dựng từ dữ liệu lúc chạy không thấy được. Grammar 0.7.1: thử bản mới hơn khi có.
 - Kotlin: route kiểu hàm của Spring WebFlux (`router { GET("/x", h::get) }`, `coRouter`) và Ktor type-safe routing (`get<Articles> { }`) chưa thành route.
 - Dart: endpoint Serverpod (`class XEndpoint extends Endpoint`) chưa thành điểm vào; cú pháp Dart 3.8 (`?x` trong collection) làm grammar báo lỗi cục bộ.
 - C++: kiểu field khai báo ở header không có khi method được định nghĩa ở file `.cpp` (`A::f`), nên lời gọi qua field chỉ được nối suy đoán. Có thể ghép field của class từ header được `#include` ở bước resolver.

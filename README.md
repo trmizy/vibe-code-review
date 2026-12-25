@@ -15,7 +15,7 @@ CodeMap reads a repository statically and links everything it can prove: who cal
 
 It never runs your code and never sends anything over the network.
 
-**Languages:** TypeScript, JavaScript, Python, Go, Java, C#, PHP, Ruby, Rust, C, C++, Kotlin, Dart, plus SQL, Prisma and serverless configs. Framework-aware routes for Express, NestJS, Next.js, Flask, FastAPI, Django, Spring, ASP.NET Core, Laravel, Rails, Gin, Axum, Ktor and more; ORMs from Prisma and TypeORM to JPA, EF Core, Eloquent, ActiveRecord and GORM. Full list in the [extension README](packages/extension/README.md#supported-languages-and-frameworks).
+**Languages:** TypeScript, JavaScript, Python, Go, Java, C#, PHP, Ruby, Rust, C, C++, Kotlin, Swift, Dart, plus SQL, Prisma and serverless configs. Framework-aware routes for Express, NestJS, Next.js, Flask, FastAPI, Django, Spring, ASP.NET Core, Laravel, Rails, Gin, Axum, Ktor, Vapor and more; ORMs from Prisma and TypeORM to JPA, EF Core, Eloquent, ActiveRecord and GORM. Full list in the [extension README](packages/extension/README.md#supported-languages-and-frameworks).
 
 ## VS Code extension
 

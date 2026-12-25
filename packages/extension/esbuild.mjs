@@ -58,6 +58,8 @@ function copyAssets() {
   for (const f of WASM_FILES) copyFileSync(join(wasmDir, f), join('dist/wasm', f));
   const extraDir = join(dirname(require.resolve('tree-sitter-wasms/package.json')), 'out');
   for (const f of EXTRA_WASM_FILES) copyFileSync(join(extraDir, f), join('dist/wasm', f));
+  // Swift: dựng riêng, để trong repo (packages/core/grammars/README.md).
+  copyFileSync('../core/grammars/tree-sitter-swift.wasm', 'dist/wasm/tree-sitter-swift.wasm');
   copyFileSync('../webview/src/style.css', 'dist/webview.css');
 }
 copyAssets();

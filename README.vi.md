@@ -2,7 +2,7 @@
 
 [English](README.md)
 
-Bản đồ cho source code: xem repo như một tấm bản đồ, tìm chức năng bằng tiếng Việt hay tiếng Anh, trích code đúng phạm vi để gửi AI, xem sửa một chỗ thì ảnh hưởng tới đâu, và soát những gì vừa sửa so với git. Hỗ trợ TypeScript, JavaScript, Python, Go, Java, C#, PHP, Ruby, Rust, C, C++, Kotlin, Dart. Chỉ đọc code tĩnh: không chạy code của repo, không gửi dữ liệu ra khỏi máy.
+Bản đồ cho source code: xem repo như một tấm bản đồ, tìm chức năng bằng tiếng Việt hay tiếng Anh, trích code đúng phạm vi để gửi AI, xem sửa một chỗ thì ảnh hưởng tới đâu, và soát những gì vừa sửa so với git. Hỗ trợ TypeScript, JavaScript, Python, Go, Java, C#, PHP, Ruby, Rust, C, C++, Kotlin, Swift, Dart. Chỉ đọc code tĩnh: không chạy code của repo, không gửi dữ liệu ra khỏi máy.
 
 CodeMap có ba cách dùng, cùng chung một lõi phân tích (`packages/core`).
 

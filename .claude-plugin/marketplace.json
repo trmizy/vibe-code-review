@@ -10,7 +10,7 @@
     {
       "name": "codemap",
       "source": "./plugins/codemap",
-      "description": "Find where a feature lives, check the blast radius before an edit, extract context, and review uncommitted changes. 13 languages, runs offline.",
+      "description": "Find where a feature lives, check the blast radius before an edit, extract context, and review uncommitted changes. 14 languages, runs offline.",
       "version": "0.1.0",
       "category": "development",
       "keywords": [

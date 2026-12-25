@@ -72,6 +72,7 @@ Run **CodeMap: Vừa sửa (so với HEAD)** (Changes since HEAD). CodeMap compa
 | Ruby | nested modules and classes, methods, `include`, `before_action`; Rails `config/routes.rb` (nested `resources`, `member`/`collection`, `namespace`/`scope`), Sinatra; ActiveRecord, SQL in strings; HTTParty, RestClient, Faraday; jobs |
 | Rust | functions, structs, enums, traits, `impl` methods across modules, module paths, `use crate::`/`super::`; Axum (`route`, `nest`, `merge`), Actix, Rocket; SQLx, Diesel, SeaORM; reqwest |
 | Kotlin | classes, objects, companions, extension functions, packages; Spring, Ktor routing (including `fun Route.orders()` in other files); JPA, Spring Data, Room, Exposed, SQL in strings; RestTemplate, WebClient, Ktor client, Retrofit, Feign |
+| Swift | structs, classes, enums, actors, protocols, `extension` (including in other files), methods, `init`; SwiftPM modules and `import`; Vapor routes (`app.get("a", ":id", use: h)`, `grouped`, `group { }`, `RouteCollection` + `register(collection:)`), Hummingbird; Fluent (`static let schema`, `X.query(on:)`, `x.save(on:)`), SwiftData (`@Model`, `@Query`, `modelContext.insert`), GRDB records, SQL in strings; URLSession, Alamofire, Vapor `client`, XCTVapor `app.test` |
 | Dart, Flutter | classes, mixins, extensions, enums, constructors (named and factory), `import`/`part`; shelf_router (including `mount` and `@Route`), dart_frog; sqflite, drift, Floor, Firestore, SQL in strings; http, dio |
 | C, C++ | functions, classes/structs, out-of-class method definitions (`void A::f()` in `.cpp`, class in a header), `#include "x.h"`; cpp-httplib, Crow; SQL in strings |
 | Databases | SQL in strings for any engine, Prisma, TypeORM, MikroORM, Sequelize, Mongoose, Drizzle, Knex, Objection, MongoDB driver, Supabase, Firestore, DynamoDB, plus the Python ORMs above. Schemaless collections are detected where they are used |
@@ -85,7 +86,7 @@ CodeMap skips files ignored by `.gitignore`, `node_modules`, Python virtual envi
 - CodeMap reads code **statically**. It can miss calls made through string names, events, dependency injection, reflection, macros or generated code. Seeing no impact does **not** mean a change is safe.
 - Cross-service links use literal paths and channel names only. URLs built at runtime, or calls matching more than three routes, are skipped.
 - An **inferred** (dashed) link is created when exactly one function with that name exists in the same language and the same service, or when an HTTP/queue call matches a route. Check these before trusting them.
-- Kotlin and Dart grammars lag slightly behind the newest syntax. Swift is not supported yet. AWS CDK and Terraform are not read.
+- Kotlin, Swift and Dart grammars lag slightly behind the newest syntax. CodeMap patches the most common Swift 5.9–6.2 constructs before parsing (`#if` inside type bodies, macros such as `#expect`, typed `throws`, `consuming`/`sending`), but some files may still report local syntax errors. Routes built from data at runtime (for example a loop over an array of path definitions) are not seen. AWS CDK and Terraform are not read.
 - Token counts are estimates (characters ÷ 4). The secret warning uses common patterns and will not catch every key.
 - In Restricted Mode, "Recently changed" is disabled because it runs `git`. Virtual workspaces are not supported.
 

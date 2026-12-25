@@ -71,11 +71,13 @@ Mỗi ngôn ngữ cần:
 - cách tìm module (go.mod, package Java, namespace C#, PSR-4, require Ruby, mod Rust);
 - phạm vi "cùng package".
 
-## Đợt 12: Kotlin, Swift, Dart (Kotlin, Dart xong; Swift chưa)
+## Đợt 12: Kotlin, Swift, Dart (xong)
 
 Grammar Kotlin và Dart lấy từ gói `tree-sitter-wasms@0.1.13` (Unlicense, chỉ là file WASM dựng sẵn, không có script cài đặt). Đã thử nạp bằng runtime tree-sitter 0.25.1 của `@vscode/tree-sitter-wasm`: cả hai chạy được, parse lặp 20 lần trên repo thật không lỗi bộ nhớ. Gói Kotlin mới hơn (`@tree-sitter-grammars/tree-sitter-kotlin`) parse sai annotation class (ra node ERROR) và có script `node-gyp-build` khi cài, nên không dùng.
 
-Swift: grammar Swift trong `tree-sitter-wasms` làm V8 hết bộ nhớ khi biên dịch ("Fatal process out of memory: Zone"), sẽ làm sập extension host. Gói `tree-sitter-swift` mới không kèm WASM, chỉ có `parser.c` 18 MB, cần bộ biên dịch WebAssembly để dựng. Ghi ở BACKLOG.
+Swift: grammar Swift trong `tree-sitter-wasms` làm V8 hết bộ nhớ khi biên dịch ("Fatal process out of memory: Zone"), sẽ làm sập extension host. Gói `tree-sitter-swift@0.7.1` chỉ có mã C, nên grammar được dựng riêng bằng `tree-sitter-cli@0.25.10` (emscripten qua Docker) và để trong repo (`packages/core/grammars/`, script `packages/core/scripts/build-swift-grammar.mjs`). Scanner của grammar dùng `1UL << n` / `1 << n` với n tới 40, sai trên WASM 32-bit, nên có bản vá `1ULL`. Trước khi parse, adapter vá các cú pháp Swift 5.9–6.2 mà grammar không hiểu (giữ độ dài): trên mã nguồn Vapor (305 file) số file lỗi cú pháp giảm từ 188 xuống 17, thời gian parse từ 9,8 s xuống 2,5 s (file lỗi parse chậm hơn khoảng 17 lần).
+
+Đã thử Swift trên: Vapor (50 route trong ví dụ), SteamPress (27 route, tiền tố qua hai tầng `register(collection:)`, hằng đường dẫn), một app RealWorld Vapor (bảng Fluent và SQL đúng; route ở app này dựng từ mảng dữ liệu lúc chạy nên không thấy, là giới hạn của phân tích tĩnh).
 
 Đã thử trên repo thật: kotlin-spring-realworld (19 route, 4 bảng), kotlin-ktor-realworld (19 route Ktor, bảng Exposed), dart-lang/shelf (route shelf_router, `mount`, `@Route.mount`).
 
@@ -83,4 +85,4 @@ Gói hiện tại không có grammar cho ba ngôn ngữ này, nên cần thêm f
 
 ## Ảnh hưởng tới gói .vsix
 
-Mỗi grammar thêm vào làm tăng kích thước: C# khoảng 5 MB, C++ khoảng 5,4 MB, PHP khoảng 1 MB. Bản .vsix sẽ tăng từ khoảng 0,6 MB lên khoảng 6–8 MB (đã nén). Grammar chỉ được nạp khi repo có file của ngôn ngữ đó. Thực tế sau đợt 11 (có đủ grammar Go, Java, C#, PHP, Ruby, Rust, C++): bản .vsix nặng 1,78 MB; sau đợt 12 (thêm Kotlin, Dart) là 2,21 MB.
+Mỗi grammar thêm vào làm tăng kích thước: C# khoảng 5 MB, C++ khoảng 5,4 MB, PHP khoảng 1 MB. Bản .vsix sẽ tăng từ khoảng 0,6 MB lên khoảng 6–8 MB (đã nén). Grammar chỉ được nạp khi repo có file của ngôn ngữ đó. Thực tế sau đợt 11 (có đủ grammar Go, Java, C#, PHP, Ruby, Rust, C++): bản .vsix nặng 1,78 MB; sau đợt 12 (thêm Kotlin, Dart) là 2,21 MB; thêm Swift là 2,52 MB.

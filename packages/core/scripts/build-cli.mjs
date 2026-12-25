@@ -31,3 +31,5 @@ for (const f of ['tree-sitter.wasm', 'tree-sitter-typescript.wasm', 'tree-sitter
   copyFileSync(join(wasmSrc, f), join(out, 'wasm', f));
 }
 for (const f of ['tree-sitter-kotlin.wasm', 'tree-sitter-dart.wasm']) copyFileSync(join(extraSrc, f), join(out, 'wasm', f));
+// Swift: dựng riêng, để trong repo (xem grammars/README.md).
+copyFileSync(join(pkg, 'grammars', 'tree-sitter-swift.wasm'), join(out, 'wasm', 'tree-sitter-swift.wasm'));

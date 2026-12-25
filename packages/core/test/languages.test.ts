@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
 import type { RepoIndex } from '../src/node.js';
+import { prepareSwiftSource } from '../src/parse/swift.js';
 import { indexer } from './helpers.js';
 
 const temps: string[] = [];
@@ -1152,6 +1153,266 @@ describe('Dart', () => {
       'writes lib/db/app_db.dart#AppDb.add -> todos',
       'writes lib/fire.dart#Profiles.save -> users',
       'writes lib/floor/item.dart#ItemDao.add -> items',
+    ]);
+  });
+});
+
+describe('Swift', () => {
+  it('Vapor: RouteCollection + register(collection:), grouped/group, use:; Fluent; extension ở file khác; XCTVapor test', async () => {
+    const index = await repo({
+      'Package.swift': '// swift-tools-version:5.9\nimport PackageDescription\nlet package = Package(name: "todo")',
+      'Sources/App/routes.swift': [
+        'import Vapor',
+        '',
+        'func routes(_ app: Application) throws {',
+        '    app.get("hello", ":name") { req -> String in',
+        '        greeting(for: req.parameters.get("name")!)',
+        '    }',
+        '    let api = app.grouped("api", "v1")',
+        '    try api.register(collection: TodoController(service: TodoService(client: app.client)))',
+        '}',
+        '',
+        'func greeting(for name: String) -> String { "Hello, \\(name)" }',
+      ].join('\n'),
+      'Sources/App/Controllers/TodoController.swift': [
+        'import Vapor',
+        'import Fluent',
+        '',
+        '/// Quản lý todo.',
+        'struct TodoController: RouteCollection {',
+        '    let service: TodoService',
+        '',
+        '    func boot(routes: RoutesBuilder) throws {',
+        '        let todos = routes.grouped("todos")',
+        '        todos.get(use: index)',
+        '        todos.post(use: self.create)',
+        '        todos.group(":todoID") { todo in',
+        '            todo.delete(use: delete)',
+        '            todo.patch(use: rename)',
+        '        }',
+        '    }',
+        '',
+        '    func index(req: Request) async throws -> [Todo] {',
+        '        try await Todo.query(on: req.db).all()',
+        '    }',
+        '',
+        '    func create(req: Request) async throws -> Todo {',
+        '        let todo = try req.content.decode(Todo.self)',
+        '        try await todo.save(on: req.db)',
+        '        service.notify(todo)',
+        '        return todo',
+        '    }',
+        '',
+        '    #if DEBUG',
+        '    func rename(req: Request) async throws -> HTTPStatus {',
+        '        try await Todo.query(on: req.db).set(\\.$title, to: "x").update()',
+        '        return .ok',
+        '    }',
+        '    #endif',
+        '',
+        '    func delete(req: Request) async throws -> HTTPStatus {',
+        '        if let todo = try await Todo.find(req.parameters.get("todoID"), on: req.db) {',
+        '            try await todo.delete(on: req.db)',
+        '        }',
+        '        return .noContent',
+        '    }',
+        '}',
+      ].join('\n'),
+      'Sources/App/Models/Todo.swift': [
+        'import Fluent',
+        'import Vapor',
+        '',
+        'final class Todo: Model, Content, @unchecked Sendable {',
+        '    static let schema = "todos"',
+        '    @ID(key: .id) var id: UUID?',
+        '    @Field(key: "title") var title: String',
+        '    init() { }',
+        '}',
+      ].join('\n'),
+      'Sources/App/Services/TodoService.swift': [
+        'import Vapor',
+        '',
+        'final class TodoService {',
+        '    private let client: Client',
+        '    init(client: Client) { self.client = client }',
+        '    func notify(_ todo: Todo) {',
+        '        audit(todo)',
+        '    }',
+        '}',
+      ].join('\n'),
+      'Sources/App/Services/TodoService+Audit.swift': [
+        'import Vapor',
+        '',
+        'extension TodoService {',
+        '    /// Ghi nhật ký.',
+        '    func audit(_ todo: Todo) {',
+        '        let sql = "INSERT INTO audit_log (todo_id) VALUES ($1)"',
+        '        _ = sql',
+        '    }',
+        '}',
+      ].join('\n'),
+      'db/schema.sql': 'CREATE TABLE audit_log (todo_id uuid);',
+      'Tests/AppTests/TodoTests.swift': [
+        '@testable import App',
+        'import XCTVapor',
+        '',
+        'final class TodoTests: XCTestCase {',
+        '    func testIndex() async throws {',
+        '        let app = try await Application.make(.testing)',
+        '        try await app.test(.GET, "api/v1/todos") { res async in',
+        '            #expect(res.status == .ok)',
+        '        }',
+        '    }',
+        '}',
+      ].join('\n'),
+    });
+    expect(index.problems).toEqual([]);
+    expect(symbols(index, 'route')).toEqual([
+      'route Sources/App/Controllers/TodoController.swift#DELETE /api/v1/todos/:todoID',
+      'route Sources/App/Controllers/TodoController.swift#GET /api/v1/todos',
+      'route Sources/App/Controllers/TodoController.swift#PATCH /api/v1/todos/:todoID',
+      'route Sources/App/Controllers/TodoController.swift#POST /api/v1/todos',
+      'route Sources/App/routes.swift#GET /hello/:name',
+    ]);
+    expect(edges(index, 'handles', 'reads', 'writes', 'calls', 'tests')).toEqual([
+      'calls Sources/App/Controllers/TodoController.swift#TodoController.create -> Sources/App/Services/TodoService.swift#TodoService.notify',
+      'calls Sources/App/Services/TodoService.swift#TodoService.notify -> Sources/App/Services/TodoService+Audit.swift#TodoService.audit',
+      'calls Sources/App/routes.swift#GET /hello/:name -> Sources/App/routes.swift#greeting',
+      'calls Sources/App/routes.swift#routes -> Sources/App/Controllers/TodoController.swift#TodoController',
+      'calls Sources/App/routes.swift#routes -> Sources/App/Services/TodoService.swift#TodoService.constructor',
+      'handles Sources/App/Controllers/TodoController.swift#DELETE /api/v1/todos/:todoID -> Sources/App/Controllers/TodoController.swift#TodoController.delete',
+      'handles Sources/App/Controllers/TodoController.swift#GET /api/v1/todos -> Sources/App/Controllers/TodoController.swift#TodoController.index',
+      'handles Sources/App/Controllers/TodoController.swift#PATCH /api/v1/todos/:todoID -> Sources/App/Controllers/TodoController.swift#TodoController.rename',
+      'handles Sources/App/Controllers/TodoController.swift#POST /api/v1/todos -> Sources/App/Controllers/TodoController.swift#TodoController.create',
+      'reads Sources/App/Controllers/TodoController.swift#TodoController.delete -> todos',
+      'reads Sources/App/Controllers/TodoController.swift#TodoController.index -> todos',
+      'tests Tests/AppTests/TodoTests.swift#TodoTests.testIndex -> Sources/App/Controllers/TodoController.swift#GET /api/v1/todos ?',
+      'writes Sources/App/Controllers/TodoController.swift#TodoController.create -> todos',
+      'writes Sources/App/Controllers/TodoController.swift#TodoController.delete -> todos',
+      'writes Sources/App/Controllers/TodoController.swift#TodoController.rename -> todos',
+      'writes Sources/App/Services/TodoService+Audit.swift#TodoService.audit -> audit_log',
+    ]);
+    const byQn = (qn: string) => index.nodes.find((n) => n.qualifiedName === qn);
+    expect(byQn('TodoController')?.doc).toBe('Quản lý todo.');
+    expect(byQn('TodoService.audit')?.doc).toBe('Ghi nhật ký.');
+    expect(byQn('TodoService.audit')?.parentId).toBe('file:Sources/App/Services/TodoService+Audit.swift');
+  });
+
+  it('SwiftData, GRDB, Alamofire/URLSession sang service khác; đường dẫn từ hằng, on(.GET), X.parameter', async () => {
+    const index = await repo({
+      'server/Package.swift': '// swift-tools-version:5.9\nimport PackageDescription',
+      'server/Sources/App/OrderController.swift': [
+        'import Vapor',
+        '',
+        'struct OrderController: RouteCollection {',
+        '    fileprivate let ordersPath = "orders"',
+        '    func boot(routes: RoutesBuilder) throws {',
+        '        routes.get(ordersPath, Order.parameter, use: show)',
+        '        routes.on(.POST, "orders", use: create)',
+        '    }',
+        '    func show(req: Request) throws -> String { "" }',
+        '    func create(req: Request) throws -> String { "" }',
+        '}',
+      ].join('\n'),
+      'ios/Package.swift': '// swift-tools-version:5.9\nimport PackageDescription',
+      'ios/Sources/Shop/Item.swift': [
+        'import SwiftData',
+        '',
+        '@Model',
+        'final class Item {',
+        '    var name: String',
+        '    init(name: String) { self.name = name }',
+        '}',
+      ].join('\n'),
+      'ios/Sources/Shop/Player.swift': [
+        'import GRDB',
+        '',
+        'struct Player: Codable, FetchableRecord, PersistableRecord {',
+        '    static let databaseTableName = "players"',
+        '    var name: String',
+        '}',
+        '',
+        'final class PlayerStore {',
+        '    func all(db: Database) throws -> [Player] { try Player.filter(Column("name") != "").fetchAll(db) }',
+        '    func add(db: Database) throws {',
+        '        let p = Player(name: "a")',
+        '        try p.insert(db)',
+        '    }',
+        '}',
+      ].join('\n'),
+      'ios/Sources/Shop/ShopView.swift': [
+        'import SwiftUI',
+        'import SwiftData',
+        'import Alamofire',
+        '',
+        'struct ShopView: View {',
+        '    @Query var items: [Item]',
+        '    @Environment(\\.modelContext) private var modelContext',
+        '    func add() {',
+        '        let item = Item(name: "x")',
+        '        modelContext.insert(item)',
+        '    }',
+        '    func load(id: Int) async throws {',
+        '        AF.request("https://api.example.com/orders/\\(id)")',
+        '        var request = URLRequest(url: URL(string: "https://api.example.com/orders")!)',
+        '        request.httpMethod = "POST"',
+        '        let (_, _) = try await URLSession.shared.data(for: request)',
+        '    }',
+        '}',
+        '',
+        '#Preview { ShopView() }',
+      ].join('\n'),
+    });
+    expect(index.problems).toEqual([]);
+    expect(symbols(index, 'route', 'table')).toEqual([
+      'route server/Sources/App/OrderController.swift#GET /orders/:p',
+      'route server/Sources/App/OrderController.swift#POST /orders',
+      'table ios/Sources/Shop/Item.swift#Item',
+      'table ios/Sources/Shop/Player.swift#players',
+    ]);
+    expect(edges(index, 'reads', 'writes', 'calls', 'handles').filter((e) => !e.includes('constructor') && !/ -> \S+#(Item|Player)$/.test(e))).toEqual([
+      // #Preview { ShopView() } ở cấp file
+      'calls ios/Sources/Shop/ShopView.swift -> ios/Sources/Shop/ShopView.swift#ShopView',
+      'calls ios/Sources/Shop/ShopView.swift#ShopView.load -> server/Sources/App/OrderController.swift#GET /orders/:p ?',
+      'calls ios/Sources/Shop/ShopView.swift#ShopView.load -> server/Sources/App/OrderController.swift#POST /orders ?',
+      'handles server/Sources/App/OrderController.swift#GET /orders/:p -> server/Sources/App/OrderController.swift#OrderController.show',
+      'handles server/Sources/App/OrderController.swift#POST /orders -> server/Sources/App/OrderController.swift#OrderController.create',
+      'reads ios/Sources/Shop/Player.swift#PlayerStore.all -> players',
+      'reads ios/Sources/Shop/ShopView.swift#ShopView -> Item',
+      'writes ios/Sources/Shop/Player.swift#PlayerStore.add -> players',
+      'writes ios/Sources/Shop/ShopView.swift#ShopView.add -> Item',
+    ]);
+  });
+
+  it('vá văn bản Swift giữ nguyên độ dài và xuống dòng', () => {
+    const src = [
+      '#if DEBUG',
+      '#warning("todo")',
+      'nonisolated(unsafe) var x = 1',
+      'func f() throws(Abort) -> sending T { unsafe g(consume y) }',
+      'func h(r: consuming sending R) {}',
+      '@_lifetime(borrow self)',
+      'if let c = try? await r.decode(C.self) { #expect(c == nil) }',
+      'switch try await v() { default: break }',
+      'let s = #"{"a":1}"#; let p = #filePath; let k = #selector(f)',
+      'q.success(())',
+      '#endif',
+    ].join('\n');
+    const out = prepareSwiftSource(src);
+    expect(out.length).toBe(src.length);
+    expect(out.split('\n').map((l) => l.length)).toEqual(src.split('\n').map((l) => l.length));
+    expect(out.split('\n')).toEqual([
+      '//f DEBUG',
+      '//arning("todo")',
+      'nonisolated         var x = 1',
+      'func f() throws        ->         T {        g(        y) }',
+      'func h(r:                   R) {}',
+      '                       ',
+      'if let c =      await r.decode(C.self) {  expect(c == nil) }',
+      'switch           v() { default: break }',
+      'let s =  "{\'a\':1}" ; let p =  filePath; let k = #selector(f)',
+      'q.success( 0)',
+      '//ndif',
     ]);
   });
 });

@@ -1,11 +1,11 @@
 ---
 name: codemap
-description: "Static code map of the repository (TypeScript, JavaScript, Python, Go, Java, C#, PHP, Ruby, Rust, C, C++, Kotlin, Dart): find where a feature is implemented from a description (English or Vietnamese), see which API routes, code and tests depend on a function, route or DB table before editing it, extract a function with its callers as context, and review uncommitted changes (deleted functions still called, tests to run). Use when locating a feature, checking the blast radius before an edit, or reviewing changes before finishing."
+description: "Static code map of the repository (TypeScript, JavaScript, Python, Go, Java, C#, PHP, Ruby, Rust, C, C++, Kotlin, Swift, Dart): find where a feature is implemented from a description (English or Vietnamese), see which API routes, code and tests depend on a function, route or DB table before editing it, extract a function with its callers as context, and review uncommitted changes (deleted functions still called, tests to run). Use when locating a feature, checking the blast radius before an edit, or reviewing changes before finishing."
 ---
 
 # CodeMap: a code map for agents
 
-CodeMap statically reads a repository (TypeScript, JavaScript, Python, Go, Java, C#, PHP, Ruby, Rust, C, C++, Kotlin, Dart) and builds a graph: functions, classes, API routes, DB tables, and the links between them (calls, imports, route handlers, table reads/writes, tests). It only reads files: it never runs the repository's code and sends nothing over the network.
+CodeMap statically reads a repository (TypeScript, JavaScript, Python, Go, Java, C#, PHP, Ruby, Rust, C, C++, Kotlin, Swift, Dart) and builds a graph: functions, classes, API routes, DB tables, and the links between them (calls, imports, route handlers, table reads/writes, tests). It only reads files: it never runs the repository's code and sends nothing over the network.
 
 How to run the CLI (needs Node 18+):
 
@@ -90,7 +90,7 @@ DB tables and collections are `table:<name>` (SQL, ORMs, MongoDB, Firestore, Dyn
 ## Limits to state when you report back
 
 - This is static analysis. Calls through string names, events, dependency injection, reflection, macros or generated code can be missed. No visible impact does not mean the change is safe.
-- A "route" is an entry point: HTTP APIs (Express, Fastify, Koa, Hono, NestJS, Next.js, SvelteKit, Nuxt, Flask, FastAPI, Django/DRF, Spring, JAX-RS, ASP.NET Core, Laravel, Symfony, Rails, Sinatra, Gin, Echo, Fiber, Chi, Axum, Actix, Rocket, Ktor, shelf, dart_frog, Crow, cpp-httplib...), message handlers, GraphQL resolvers, queue consumers, and serverless triggers (`SQS ...`, `SCHEDULE ...` from serverless.yml, SAM, Firebase Functions). Paths include prefixes mounted in other files (`app.use('/api', r)`, `include(...)`, route groups).
+- A "route" is an entry point: HTTP APIs (Express, Fastify, Koa, Hono, NestJS, Next.js, SvelteKit, Nuxt, Flask, FastAPI, Django/DRF, Spring, JAX-RS, ASP.NET Core, Laravel, Symfony, Rails, Sinatra, Gin, Echo, Fiber, Chi, Axum, Actix, Rocket, Ktor, Vapor, Hummingbird, shelf, dart_frog, Crow, cpp-httplib...), message handlers, GraphQL resolvers, queue consumers, and serverless triggers (`SQS ...`, `SCHEDULE ...` from serverless.yml, SAM, Firebase Functions). Paths include prefixes mounted in other files (`app.use('/api', r)`, `include(...)`, route groups).
 - HTTP calls with literal paths (`fetch`, `axios`, `requests`, RestTemplate, `HttpClient`...), message producers (`ClientProxy.send`, `queue.add`, Kafka/SQS/SNS) are linked as `inferred` to the matching route.
 - `inferred` links are guesses and can be wrong. When a conclusion depends on one, read the code to confirm.
 - Always open the file at `file:line` before editing. CodeMap helps you find the right place faster; it does not replace reading the code.

@@ -27,7 +27,7 @@ const pkg = {
   name: NPM_NAME,
   version,
   description:
-    'Static code map for AI coding agents: find where a feature lives, see the blast radius of a change, extract context, review uncommitted changes. 13 languages, runs offline.',
+    'Static code map for AI coding agents: find where a feature lives, see the blast radius of a change, extract context, review uncommitted changes. 14 languages, runs offline.',
   license: 'AGPL-3.0-only',
   author: 'trmizy',
   homepage: 'https://github.com/trmizy/vibe-code-review#readme',
@@ -56,7 +56,7 @@ npx -y ${NPM_NAME}@${version} changes . --json
 npx -y ${NPM_NAME}@${version} inspect .
 \`\`\`
 
-Languages: TypeScript, JavaScript, Python, Go, Java, C#, PHP, Ruby, Rust, C, C++, Kotlin, Dart. Requires Node 18+.
+Languages: TypeScript, JavaScript, Python, Go, Java, C#, PHP, Ruby, Rust, C, C++, Kotlin, Swift, Dart. Requires Node 18+.
 
 Copyright (C) 2026 trmizy. Licensed under AGPL-3.0-only. Third-party components: see THIRD_PARTY_NOTICES.md.
 `,

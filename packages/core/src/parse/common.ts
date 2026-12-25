@@ -6,7 +6,7 @@ import { namedChildren } from './adapter.js';
 import { cleanJsComment } from './text.js';
 import type { SyntaxNode } from './treeSitter.js';
 
-const COMMENT_TYPES = new Set(['comment', 'line_comment', 'block_comment', 'doc_comment', 'documentation_comment']);
+const COMMENT_TYPES = new Set(['comment', 'line_comment', 'block_comment', 'doc_comment', 'documentation_comment', 'multiline_comment']);
 
 /**
  * Comment doc ngay trên node: chuỗi `//`, `///`, `#` liền nhau, hoặc một khối `/** ... *\/` (cũng nhận `/* *\/` thường
