@@ -13,7 +13,7 @@ Giao diện có tiếng Việt và tiếng Anh: tự theo ngôn ngữ hiển th�
 ## Cài đặt
 
 - **VS Code:** tìm "CodeMap: Code Graph & AI Context" trong Extensions, hoặc mở trang [Visual Studio Marketplace](https://marketplace.visualstudio.com/items?itemName=trmizy.codemap-ai-context).
-- **Cursor, Windsurf, VSCodium:** cài từ [Open VSX](https://open-vsx.org/extension/trmizy/codemap-ai-context), hoặc dùng file `.vsix` ở GitHub Releases bên dưới.
+- **Cursor, Windsurf, VSCodium:** dùng file `.vsix` ở GitHub Releases bên dưới (bản trên [Open VSX](https://open-vsx.org/extension/trmizy/codemap-ai-context) đang chờ duyệt).
 - **Cài tay:** tải file `.vsix` ở [GitHub Releases](https://github.com/trmizy/vibe-code-review/releases), vào Extensions, bấm `...` rồi chọn **Install from VSIX...**.
 
 Mở thư mục dự án, nhấn `Ctrl+Shift+P` và chạy **CodeMap: Mở bản đồ**.

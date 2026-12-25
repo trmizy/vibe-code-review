@@ -28,30 +28,33 @@ It never runs your code and never sends anything over the network.
 
 ## VS Code extension
 
-Install "CodeMap: Code Graph & AI Context" from the [VS Code Marketplace](https://marketplace.visualstudio.com/items?itemName=trmizy.codemap-ai-context). For Cursor, Windsurf and VSCodium, install it from [Open VSX](https://open-vsx.org/extension/trmizy/codemap-ai-context) or grab the `.vsix` from [Releases](https://github.com/trmizy/vibe-code-review/releases). Then run **CodeMap: Open Map** from the command palette.
+Install "CodeMap: Code Graph & AI Context" from the [VS Code Marketplace](https://marketplace.visualstudio.com/items?itemName=trmizy.codemap-ai-context). For Cursor, Windsurf and VSCodium, grab the `.vsix` from [Releases](https://github.com/trmizy/vibe-code-review/releases) and run `Extensions: Install from VSIX...` (an [Open VSX](https://open-vsx.org/extension/trmizy/codemap-ai-context) listing is under review). Then run **CodeMap: Open Map** from the command palette.
 
 The interface is in English or Vietnamese, following VS Code's display language (or the `codemap.language` setting). The [extension README](packages/extension/README.md) explains every command.
 
 ## Use it from AI coding agents
 
-### Claude Code plugin
+Agents use CodeMap to locate features, check impact before editing, and review their own changes before finishing.
 
-```text
-/plugin marketplace add trmizy/vibe-code-review
-/plugin install codemap@codemap
-```
-
-Claude then uses CodeMap to locate features, check impact before editing, and review its own changes before finishing.
+> The npm package `@trmizy/codemap` is not published yet, so the Claude Code plugin and `npx -y @trmizy/codemap` do not work yet. Until then, install from a clone of this repository as shown below: it copies the CLI into your repository and works today.
 
 ### Any agent, through the CLI
 
+From a clone of this repository:
+
 ```sh
-npx -y @trmizy/codemap search  . "change password" --json
-npx -y @trmizy/codemap impact  . "<id or keyword>" --json
-npx -y @trmizy/codemap extract . "<id or keyword>" --preset ai
-npx -y @trmizy/codemap changes . --json
-npx -y @trmizy/codemap inspect .
+npm install
+npm run cli    # builds packages/core/dist/codemap.cjs
+node packages/core/dist/codemap.cjs search  <repo> "change password" --json
+node packages/core/dist/codemap.cjs impact  <repo> "<id or keyword>" --json
+node packages/core/dist/codemap.cjs extract <repo> "<id or keyword>" --preset ai
+node packages/core/dist/codemap.cjs changes <repo> --json
+node packages/core/dist/codemap.cjs inspect <repo>
 ```
+
+Once the npm package is out, the same commands run as `npx -y @trmizy/codemap <command> ...`, and the Claude Code plugin installs with `/plugin marketplace add trmizy/vibe-code-review` then `/plugin install codemap@codemap`.
+
+### Install the agent instructions
 
 To install instructions for Codex (`AGENTS.md`), Cursor (`.cursor/rules`), Copilot (`.github/copilot-instructions.md`) or Gemini CLI (`GEMINI.md`) from a clone of this repository:
 

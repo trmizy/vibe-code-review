@@ -10,7 +10,7 @@ CodeMap có ba cách dùng, cùng chung một lõi phân tích (`packages/core`)
 
 ## 1. Extension VS Code
 
-Cài "CodeMap: Code Graph & AI Context" từ [VS Code Marketplace](https://marketplace.visualstudio.com/items?itemName=trmizy.codemap-ai-context). Với Cursor, Windsurf, VSCodium thì cài từ [Open VSX](https://open-vsx.org/extension/trmizy/codemap-ai-context) hoặc tải file `.vsix` ở [Releases](https://github.com/trmizy/vibe-code-review/releases). Giao diện tiếng Việt hoặc tiếng Anh, theo ngôn ngữ của VS Code hoặc setting `codemap.language`. Tự đóng gói từ mã nguồn:
+Cài "CodeMap: Code Graph & AI Context" từ [VS Code Marketplace](https://marketplace.visualstudio.com/items?itemName=trmizy.codemap-ai-context). Với Cursor, Windsurf, VSCodium thì tải file `.vsix` ở [Releases](https://github.com/trmizy/vibe-code-review/releases) rồi chạy `Extensions: Install from VSIX...` (bản trên [Open VSX](https://open-vsx.org/extension/trmizy/codemap-ai-context) đang chờ duyệt). Giao diện tiếng Việt hoặc tiếng Anh, theo ngôn ngữ của VS Code hoặc setting `codemap.language`. Tự đóng gói từ mã nguồn:
 
 ```sh
 npm install
@@ -36,14 +36,7 @@ Thêm `--json` vào `search`, `impact`, `changes` để lấy kết quả máy �
 
 ## 3. Skill cho AI coding agent
 
-Claude Code cài qua plugin:
-
-```text
-/plugin marketplace add trmizy/vibe-code-review
-/plugin install codemap@codemap
-```
-
-Agent khác dùng CLI qua npm (`npx -y @trmizy/codemap search . "đổi mật khẩu" --json`), hoặc cài từ bản clone repo này như dưới đây.
+> Gói npm `@trmizy/codemap` chưa được đăng, nên plugin Claude Code (`/plugin install codemap@codemap`) và lệnh `npx -y @trmizy/codemap ...` chưa chạy được. Trong lúc chờ, hãy cài từ bản clone repo này như dưới đây: script sẽ chép CLI vào repo của bạn và chạy được ngay. Muốn gọi CLI trực tiếp: `npm install`, `npm run cli`, rồi `node packages/core/dist/codemap.cjs search <repo> "đổi mật khẩu" --json`.
 
 Agent dùng CLI để tìm đúng chỗ trong code, xem ảnh hưởng trước khi sửa, và soát thay đổi trước khi xong việc. Hướng dẫn cho agent viết một lần ở [agents/codemap.md](agents/codemap.md), script cài sẽ chuyển sang định dạng của từng agent:
 
