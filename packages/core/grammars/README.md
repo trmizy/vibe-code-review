@@ -1,11 +1,11 @@
-# Grammar dựng riêng
+# Grammars built in this repository
 
-Grammar không có bản dùng được trong `@vscode/tree-sitter-wasm` hay `tree-sitter-wasms` được dựng từ mã nguồn và để ở đây.
+Grammars with no usable build in `@vscode/tree-sitter-wasm` or `tree-sitter-wasms` are built from source and kept here.
 
-| File | Nguồn | Giấy phép |
+| File | Source | License |
 |---|---|---|
-| `tree-sitter-swift.wasm` | [alex-pinkus/tree-sitter-swift](https://github.com/alex-pinkus/tree-sitter-swift) 0.7.1 (gói npm `tree-sitter-swift@0.7.1`), dựng bằng `tree-sitter-cli@0.25.10`, kèm bản vá 64-bit cho `src/scanner.c` | MIT, xem `tree-sitter-swift.LICENSE` |
+| `tree-sitter-swift.wasm` | [alex-pinkus/tree-sitter-swift](https://github.com/alex-pinkus/tree-sitter-swift) 0.7.1 (npm package `tree-sitter-swift@0.7.1`), built with `tree-sitter-cli@0.25.10`, with a 64-bit patch to `src/scanner.c` | MIT, see `tree-sitter-swift.LICENSE` |
 
-Dựng lại: `node packages/core/scripts/build-swift-grammar.mjs` (cần Docker hoặc emcc). Script ghi rõ bản vá và lý do.
-SHA-256 của bản trong repo: `42fd500f028def5872bac615812d6d1c1045310db014a212fec914c54fb2fd9d`. Kết quả dựng lại có thể khác vài byte
-nếu phiên bản emscripten khác.
+To rebuild: `node packages/core/scripts/build-swift-grammar.mjs` (needs Docker or emcc). The script documents the patch and why it is needed.
+SHA-256 of the file in the repository: `42fd500f028def5872bac615812d6d1c1045310db014a212fec914c54fb2fd9d`. A rebuild can differ by a few bytes
+with a different emscripten version.

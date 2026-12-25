@@ -10,7 +10,7 @@ CodeMap statically reads a repository (TypeScript, JavaScript, Python, Go, Java,
 How to run the CLI (needs Node 18+):
 
 ```sh
-npx -y @trmizy/codemap@0.1.4 <command> <repo> ...
+npx -y @trmizy/codemap@0.1.5 <command> <repo> ...
 ```
 
 `<repo>` is the project root (usually `.`). The first call parses the whole repository (about 100 files take under half a second, about 3000 files around 11 seconds). Later calls re-parse only files whose size or modification time changed, using a cache kept in the user's cache folder (never inside the repository), so they usually take about a second. Add `--no-cache` to force a full scan. Still batch your questions instead of calling it repeatedly for nothing.
@@ -31,9 +31,9 @@ Skip it when you already know the exact file and line to edit, or for languages 
 ### search: find functions, routes, tables
 
 ```sh
-npx -y @trmizy/codemap@0.1.4 search . change password --json
-npx -y @trmizy/codemap@0.1.4 search . POST /orders --filter api --json
-npx -y @trmizy/codemap@0.1.4 search . users --filter table --json
+npx -y @trmizy/codemap@0.1.5 search . change password --json
+npx -y @trmizy/codemap@0.1.5 search . POST /orders --filter api --json
+npx -y @trmizy/codemap@0.1.5 search . users --filter table --json
 ```
 
 Matches English, Vietnamese (with or without accents), identifiers and route paths. Short keywords that match names in the code (`rate limit ai`, `changePassword`) work better than long descriptions; if a description returns little, retry with English keywords. `--filter`: `all` (default), `api`, `table`, `function`, `popular`. `--limit N` (default 10).
@@ -43,7 +43,7 @@ Each result has `id`, `kind`, `name`, `file`, `line`, `match`, `score`, `usage` 
 ### impact: what does changing this affect
 
 ```sh
-npx -y @trmizy/codemap@0.1.4 impact . "function:src/services/orderService.ts#calculateTotal" --json
+npx -y @trmizy/codemap@0.1.5 impact . "function:src/services/orderService.ts#calculateTotal" --json
 ```
 
 Takes an `id` or a keyword (a keyword uses the top search result; the chosen name is printed to stderr). Result:
@@ -55,7 +55,7 @@ Takes an `id` or a keyword (a keyword uses the top search result; the chosen nam
 ### extract: get code context
 
 ```sh
-npx -y @trmizy/codemap@0.1.4 extract . "function:src/services/orderService.ts#calculateTotal" --preset ai --scope direct
+npx -y @trmizy/codemap@0.1.5 extract . "function:src/services/orderService.ts#calculateTotal" --preset ai --scope direct
 ```
 
 Prints Markdown to stdout: the function's code verbatim, its callers, the functions it calls, related API routes and DB tables. `--scope self|direct|all` (default `direct`). `--preset ai` is compact for agents. `--no-callers` and `--no-schema` drop those sections. If something looks like a secret, the CLI warns on stderr: do not copy that value into your answer. If you write to a file with `--out`, write to a temporary directory, not into the repository.
@@ -63,7 +63,7 @@ Prints Markdown to stdout: the function's code verbatim, its callers, the functi
 ### changes: changes since git HEAD
 
 ```sh
-npx -y @trmizy/codemap@0.1.4 changes . --json
+npx -y @trmizy/codemap@0.1.5 changes . --json
 ```
 
 The JSON contains:
@@ -78,7 +78,7 @@ Needs `git`. In a repository without commits every file counts as new (`noCommit
 ### inspect: statistics
 
 ```sh
-npx -y @trmizy/codemap@0.1.4 inspect .
+npx -y @trmizy/codemap@0.1.5 inspect .
 ```
 
 Counts files, nodes, edges and parse errors. Use it to judge whether the map is reliable enough for this repository.

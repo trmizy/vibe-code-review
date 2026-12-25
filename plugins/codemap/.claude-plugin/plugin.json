@@ -1,6 +1,6 @@
 {
   "name": "codemap",
-  "version": "0.1.4",
+  "version": "0.1.5",
   "description": "Static code map for Claude Code: find where a feature lives, see which routes, code and tests a change affects, extract context, and review uncommitted changes. 14 languages, runs offline.",
   "author": {
     "name": "trmizy",
