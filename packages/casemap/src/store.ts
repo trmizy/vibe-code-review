@@ -36,7 +36,7 @@ export function readRun(path: string): RunFile {
 
 /**
  * Finds a run from what the user typed: "last", "prev" (the one before last),
- * a path, a run id, or the start of a run id.
+ * a path, a label given with --label (the latest run with it), a run id, or the start of a run id.
  */
 export function resolveRun(dir: string, ref: string): string {
   const runs = listRuns(dir);
@@ -46,8 +46,16 @@ export function resolveRun(dir: string, ref: string): string {
     return path;
   }
   if (existsSync(ref)) return resolve(ref);
+  const labelled = runs.filter((p) => {
+    try {
+      return readRun(p).label === ref;
+    } catch {
+      return false;
+    }
+  });
+  if (labelled.length) return labelled[labelled.length - 1] as string;
   const matches = runs.filter((p) => p.slice(dir.length + 1).startsWith(ref));
   if (matches.length === 1) return matches[0] as string;
   if (matches.length > 1) throw new Error(`"${ref}" matches ${matches.length} runs; give more of the id`);
-  throw new Error(`No run "${ref}" in ${dir}`);
+  throw new Error(`No run with id or label "${ref}" in ${dir} (see: casemap runs)`);
 }

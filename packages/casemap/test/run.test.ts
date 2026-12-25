@@ -153,6 +153,8 @@ describe('store', () => {
     expect(readRun(resolveRun(dir, 'prev')).id).toBe(v1.id);
     expect(readRun(resolveRun(dir, '20261225-1001')).id).toBe(v2.id);
     expect(() => resolveRun(dir, '2026')).toThrow('matches 2 runs');
+    expect(readRun(resolveRun(dir, 'v1')).id).toBe(v1.id);
+    expect(() => resolveRun(dir, 'nope')).toThrow('No run with id or label "nope"');
   });
 });
 
@@ -236,7 +238,10 @@ describe('harness fingerprint', () => {
     const r2 = await runTree(tree, { target: p, repeats: 1, passThreshold: 1, concurrency: 1, harness: { hash: after, paths: ['app'] } });
     const d = diffRuns(r1, r2);
     expect(d).toMatchObject({ harnessTracked: true, harnessChanged: true, changeUnknown: false });
-    expect(formatDiff(d)).toContain('Same prompt, harness code changed, same model.');
+    const text = formatDiff(d);
+    expect(text).toContain('Harness code changed, same model.');
+    expect(text).not.toContain('prompt');
+    expect(text).not.toContain('Warning');
   });
 
   it('without a prompt or fingerprint, diff says it cannot tell what changed', async () => {
@@ -247,5 +252,17 @@ describe('harness fingerprint', () => {
     const text = formatDiff(diffRuns(r1, r2));
     expect(text).not.toContain('Same prompt');
     expect(text).toContain('add target.fingerprint');
+  });
+});
+
+describe('diff warns when cases ran once', () => {
+  it('flags broke and fixed as possible noise below 3 repeats', async () => {
+    const tree = loadTree(tempDir({ 'a.yaml': 'id: n\nrubric:\n  - includes: ok\ncases: [q]\n' })).tree;
+    const good: Provider = { name: 'p', complete: () => Promise.resolve({ text: 'ok' }) };
+    const bad: Provider = { name: 'p', complete: () => Promise.resolve({ text: 'no' }) };
+    const once = (t: Provider): Promise<RunFile> => runTree(tree, { target: t, repeats: 1, passThreshold: 1, concurrency: 1 });
+    const thrice = (t: Provider): Promise<RunFile> => runTree(tree, { target: t, repeats: 3, passThreshold: 1, concurrency: 1 });
+    expect(formatDiff(diffRuns(await once(good), await once(bad)))).toContain('ran only 1 time(s) each');
+    expect(formatDiff(diffRuns(await thrice(good), await thrice(bad)))).not.toContain('Warning');
   });
 });

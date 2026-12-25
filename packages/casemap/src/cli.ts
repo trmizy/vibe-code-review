@@ -28,7 +28,7 @@ Commands:
 Options:
   --config <file>          Config file (default: casemap.yaml in the current folder)
 
-A run can be named by "last", "prev", its id (or the start of it), or its file path.
+A run can be named by "last", "prev", its --label, its id (or the start of it), or its file path.
 `;
 
 interface Args {
@@ -214,7 +214,7 @@ function runs(config: Config): number {
     const pass = r.cases.filter((c) => c.status === 'pass').length;
     const err = r.cases.filter((c) => c.status === 'error').length;
     const graded = r.cases.length - err;
-    process.stdout.write(`${r.id}  ${pass}/${graded} pass${err ? `  ${err} error` : ''}  ${r.target.provider}${r.target.model ? `/${r.target.model}` : ''}  prompt ${r.target.systemHash}${r.target.harnessHash ? `  harness ${r.target.harnessHash}` : ''}\n`);
+    process.stdout.write(`${r.id}${r.label ? `  [${r.label}]` : ''}  ${pass}/${graded} pass${err ? `  ${err} error` : ''}  ${r.target.provider}${r.target.model ? `/${r.target.model}` : ''}  prompt ${r.target.systemHash}${r.target.harnessHash ? `  harness ${r.target.harnessHash}` : ''}\n`);
   }
   return 0;
 }

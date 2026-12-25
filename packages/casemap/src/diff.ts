@@ -29,6 +29,9 @@ export interface NodeChange {
 export interface RunDiff {
   base: string;
   head: string;
+  /** casemap sent the system prompt in at least one run, so it can compare prompts. */
+  promptTracked: boolean;
+  /** Only meaningful when promptTracked. */
   systemChanged: boolean;
   /** Both runs hashed the harness files (target.fingerprint). */
   harnessTracked: boolean;
@@ -36,6 +39,8 @@ export interface RunDiff {
   /** casemap saw neither a system prompt nor harness files: it cannot tell whether anything changed. */
   changeUnknown: boolean;
   modelChanged: boolean;
+  /** Fewest attempts per case in the two runs; below 3, broke and fixed may be noise. */
+  minRepeats: number;
   cases: CaseChange[];
   regressed: CaseChange[];
   fixed: CaseChange[];
@@ -71,15 +76,17 @@ export function diffRuns(base: RunFile, head: RunFile): RunDiff {
     });
   }
   const harnessTracked = Boolean(base.target.harnessHash && head.target.harnessHash);
-  const sawSystem = base.target.system !== undefined || head.target.system !== undefined;
+  const promptTracked = base.target.system !== undefined || head.target.system !== undefined;
   return {
     base: base.id,
     head: head.id,
-    systemChanged: base.target.systemHash !== head.target.systemHash,
+    promptTracked,
+    systemChanged: promptTracked && base.target.systemHash !== head.target.systemHash,
     harnessTracked,
     harnessChanged: harnessTracked && base.target.harnessHash !== head.target.harnessHash,
-    changeUnknown: !sawSystem && !harnessTracked,
+    changeUnknown: !promptTracked && !harnessTracked,
     modelChanged: base.target.provider !== head.target.provider || base.target.model !== head.target.model,
+    minRepeats: Math.min(base.repeats, head.repeats),
     cases,
     regressed: cases.filter((c) => c.change === 'regressed'),
     fixed: cases.filter((c) => c.change === 'fixed'),
@@ -136,12 +143,15 @@ export function formatDiff(d: RunDiff): string {
   const lines: string[] = [];
   lines.push(`Base ${d.base}  ->  head ${d.head}`);
   const what: string[] = [];
-  if (!d.changeUnknown) what.push(d.systemChanged ? 'Prompt changed' : 'Same prompt');
+  if (d.promptTracked) what.push(d.systemChanged ? 'Prompt changed' : 'Same prompt');
   if (d.harnessTracked) what.push(d.harnessChanged ? 'harness code changed' : 'same harness code');
   what.push(d.modelChanged ? 'model changed' : 'same model');
   lines.push(`${what.join(', ').replace(/^./, (c) => c.toUpperCase())}.`);
   if (d.changeUnknown) {
     lines.push('casemap cannot see the prompt or the harness code of this target; add target.fingerprint to the config to track them.');
+  }
+  if (d.minRepeats < 3 && (d.regressed.length || d.fixed.length)) {
+    lines.push(`Warning: cases ran only ${d.minRepeats} time(s) each, so "broke" and "fixed" may be the model varying, not a real change. Set repeats: 3 or more before trusting them.`);
   }
   const count = (k: string): number => d.cases.filter((c) => c.change === k).length;
   lines.push(`Broke: ${d.regressed.length}   Fixed: ${d.fixed.length}   Still failing: ${count('stillFailing')}   Still passing: ${count('stillPassing')}${d.notCompared.length ? `   Not compared (errors): ${d.notCompared.length}` : ''}`);

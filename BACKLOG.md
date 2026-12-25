@@ -104,4 +104,5 @@ Step 1, harness mode, is done: YAML case tree with inherited rubrics, `validate`
 - Relations between leaves (DIR checks across two cases) instead of only per-leaf rubrics.
 - Statistics: a proper test for "broke" when repeats are few (e.g. flag only when the drop is unlikely under the old pass rate).
 - Report: cost and latency per run, filter by dimension, side-by-side reply of base vs head for a broken case.
+- `run --dry-run`: print the number of model calls (cases x repeats x (1 + judge criteria)) before spending, for cost approval; note that the app's own internal calls (embeddings, agents) are not visible to casemap.
 - Publishing: decide whether casemap becomes its own repo and npm package, and whether its map UI is shared with CodeMap's webview.

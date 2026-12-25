@@ -142,6 +142,9 @@ casemap report [<run>] [--base <run>|--no-base] [--out file.html]
 casemap runs
 ```
 
+A run can be named by its `--label` (the latest run with that label), `last`, `prev`, its id or the start of it, or a file path:
+`casemap diff baseline after-fix`. With `repeats` below 3, `diff` warns that broke and fixed may be noise.
+
 Runs are saved in `.casemap/runs/` next to the config. Add `.casemap/` to `.gitignore`, or commit the
 runs you want to keep as a baseline.
 
