@@ -1,83 +1,95 @@
 # Backlog
 
-Ý tưởng ngoài phạm vi giai đoạn đang làm. Ghi ngắn: ý tưởng, lý do, giai đoạn phát hiện.
+Ideas outside the scope of the stage in progress. Keep entries short: the idea, why, and the stage where it came up.
 
-## Từ giai đoạn 1
+## From stage 1
 
-- Express chuỗi `app.route('/x').get(h).post(h)`: chưa nhận là route. (Giai đoạn 1)
-- Gộp tiền tố khi mount router ở file khác (`app.use('/api', ordersRouter)`, `register_blueprint(url_prefix=...)`): cần biết liên kết giữa file, để giai đoạn 2. (Giai đoạn 1)
-- Class-based view của Flask (`MethodView`, `add_url_rule`): chưa nhận là route. (Giai đoạn 1; NestJS và Django đã làm ở đợt 8)
-- `namespace`/`declare module` trong TS: hàm bên trong chưa được lấy. (Giai đoạn 1)
-- Route path là biến hoặc regex (`router.get(PATHS.x, h)`, `/^\/x/`): bỏ qua. (Giai đoạn 1)
+- Express chains `app.route('/x').get(h).post(h)` are not recognized as routes yet. (Stage 1)
+- Joining prefixes when a router is mounted from another file (`app.use('/api', ordersRouter)`, `register_blueprint(url_prefix=...)`): needs links between files, left for stage 2. (Stage 1)
+- Flask class-based views (`MethodView`, `add_url_rule`) are not recognized as routes yet. (Stage 1; NestJS and Django were done in round 8)
+- `namespace` / `declare module` in TS: functions inside them are not extracted yet. (Stage 1)
+- Route paths that are variables or regexes (`router.get(PATHS.x, h)`, `/^\/x/`) are skipped. (Stage 1)
 
-## Từ giai đoạn 2
+## From stage 2
 
-- ORM JS khác Prisma (TypeORM, Sequelize, Drizzle, Knex, Mongoose): chưa nhận truy cập bảng. (Giai đoạn 2)
-- `session.add(obj)` khi obj là biến (không phải `Model(...)` ngay tại chỗ): chưa biết bảng. (Giai đoạn 2)
-- Nối test với route qua đường dẫn (`request(app).post('/api/orders')`): cần gộp tiền tố mount router trước. (Giai đoạn 2)
-- Workspace package trong monorepo (`import x from '@acme/ui'` trỏ tới packages/ui): chưa phân giải. (Giai đoạn 2)
-- Kế thừa model Django/SQLAlchemy qua class cha trong repo (class X(BaseModel) với BaseModel là models.Model): chưa nhận là bảng. (Giai đoạn 2)
+- JS ORMs other than Prisma (TypeORM, Sequelize, Drizzle, Knex, Mongoose): table access not recognized yet. (Stage 2)
+- `session.add(obj)` when obj is a variable (not `Model(...)` right there): the table is unknown. (Stage 2)
+- Linking tests to routes through the path (`request(app).post('/api/orders')`): needs router mount prefixes first. (Stage 2)
+- Workspace packages in a monorepo (`import x from '@acme/ui'` pointing at packages/ui) are not resolved yet. (Stage 2)
+- Django/SQLAlchemy models inheriting through a base class in the repo (class X(BaseModel) where BaseModel is models.Model) are not recognized as tables yet. (Stage 2)
 
-## Từ giai đoạn 3
+## From stage 3
 
-- Minimap góc dưới và thanh "đường dẫn" (breadcrumb) của ô đang xem.
-- Gom cạnh (edge bundling) khi một node có hàng trăm caller; hiện đang vẽ từng đường.
-- Layout giữ vị trí cũ khi thêm/xoá file (hiện đổi file có thể làm các ô lân cận dịch chuyển nhẹ).
-- Theo dõi thay đổi `.gitignore` lồng nhau ngay lập tức (hiện chỉ quét lại khi lưu `.gitignore` trong VS Code hoặc khi có file tạo/xoá).
-- Test tự động trong Extension Host thật (@vscode/test-electron) — cần tải VS Code; hiện kiểm tra bằng smoke test với vscode giả.
+- A minimap in the corner. (The breadcrumb path for the selected box was added in 0.1.5.)
+- Edge bundling when a node has hundreds of callers; each line is drawn separately today.
+- A layout that keeps old positions when files are added or removed (changing files can shift neighboring boxes slightly).
+- Watching nested `.gitignore` changes immediately (today a rescan happens only when a `.gitignore` is saved in VS Code or when files are created or deleted).
+- Automated tests in a real Extension Host (@vscode/test-electron): needs a VS Code download; today a smoke test with a fake vscode module is used.
 
-## Từ giai đoạn 4
+## From stage 4
 
-- Tìm mờ (gõ sai chính tả, ví dụ "oderService"): hiện chỉ khớp chuỗi con.
-- Tô sáng tất cả kết quả trên bản đồ khi đang gõ (hiện chỉ bay tới kết quả được chọn).
-- Học từ lựa chọn của người dùng: kết quả hay được chọn xếp lên trên.
-- Từ chỉ HTTP method ("post", "get") trong bản dịch có thể khớp nhầm route; đã bỏ "post" khỏi "bài viết", cần theo dõi thêm trên dự án thật.
+- Fuzzy search (typos such as "oderService"): only substring matches today.
+- Highlight every result on the map while typing (today the map only flies to the selected result).
+- Learn from the user's choices: results picked often move up.
+- HTTP method words ("post", "get") in translations can wrongly match routes; "post" was removed from "bài viết", keep watching on real projects.
 
-## Từ giai đoạn 5
+## From stage 5
 
-- Trích xuất nhiều mục cùng lúc (chọn nhiều ô trên bản đồ rồi trích một lần).
-- Ước lượng token theo tokenizer thật của từng model (hiện là số ký tự / 4, đã ghi rõ là ước lượng).
-- Tuỳ chọn che (redact) chuỗi giống khóa bí mật thay vì chỉ cảnh báo.
-- Kèm type/interface mà đoạn code dùng (hiện chỉ theo cạnh calls/handles/uses).
+- Extract several items at once (select several boxes on the map, extract once).
+- Token estimates from each model's real tokenizer (today characters / 4, clearly labeled as an estimate).
+- An option to redact strings that look like secrets instead of only warning.
+- Include the types and interfaces the code uses (today only calls/handles/uses edges are followed).
 
-## Từ giai đoạn 6
+## From stage 6
 
-- "Thử nghiệm bug cũ" (mục 3 của plan) cần lịch sử bug thật của dự án: người dùng tự làm, ghi số bắt được / bỏ sót.
-- So với nhánh khác ngoài HEAD (ví dụ `main`), để xem cả một PR.
-- Theo dõi lời gọi qua event/queue/DI theo quy ước của từng framework (NestJS providers, Celery task...).
-- MCP server cho agent AI (gọi trực tiếp search/extract/impact/changes thay vì qua CLI) — cần thêm dependency SDK MCP.
+- The "past bug test" (section 3 of the plan) needs the project's real bug history: the user runs it and records how many were caught or missed.
+- Compare with a branch other than HEAD (for example `main`) to review a whole PR.
+- Follow calls through events, queues and DI by each framework's conventions (NestJS providers, Celery tasks...).
+- An MCP server for AI agents (call search/extract/impact/changes directly instead of through the CLI): needs the MCP SDK dependency.
 
-## Từ giai đoạn 7
+## From stage 7
 
-- Chọn giấy phép cho chính dự án (hiện `UNLICENSED`, đóng gói với `--skip-license`).
-- Icon cho extension.
-- Repo lớn: thử trên django (2988 file, 44.733 nút, 75.758 cạnh) mất 11,2 s quét, RSS 436 MB, và message graph gửi sang webview khoảng 44 MB. Nên gửi graph nén/rút gọn (bỏ trường thừa, chỉ gửi nút ở mức zoom hiện tại) hoặc chia nhỏ theo thư mục.
-- Chưa thử trong Extension Host thật (mới chạy bản đóng gói với stub `vscode`): cần cài .vsix vào VS Code và thử bằng tay, nhất là webview với graph lớn.
+- Choose a license for the project itself (was `UNLICENSED`, packaged with `--skip-license`; now AGPL-3.0).
+- An icon for the extension. (Done.)
+- Large repositories: on django (2988 files, 44,733 nodes, 75,758 edges) the scan takes 11.2 s, RSS 436 MB, and the graph message sent to the webview is about 44 MB. Send a compressed or trimmed graph (drop unused fields, send only nodes at the current zoom level) or split it by folder.
+- Not yet tried in a real Extension Host (only the packaged build with a `vscode` stub): install the .vsix into VS Code and test by hand, especially the webview with a large graph.
 
-## Từ phần skill cho agent
+## From the agent skill work
 
-- MCP server bọc các lệnh search/extract/impact/changes để agent gọi như tool, giữ index trong bộ nhớ giữa các lần gọi (cần thêm dependency `@modelcontextprotocol/sdk`).
+- An MCP server wrapping search/extract/impact/changes so agents can call them as tools, keeping the index in memory between calls (needs the `@modelcontextprotocol/sdk` dependency).
 
-## Từ lần chạy thử trên repo thật (Gymini, 4.239 file)
+## From the trial on a real repository (Gymini, 4,239 files)
 
-- Gọi method qua instance được export (`export const authService = new AuthService()` rồi `authService.changePassword()` ở file khác) chưa nối được, kể cả với import tĩnh. Object literal (`export const authService = { changePassword() {} }`) thì đã nối được.
-- Khớp mô tả (doc) với bản dịch nhiều từ: "mỗi ngày" -> `perday` không khớp chữ "per day" trong comment.
-- Grammar TypeScript còn có thể báo lỗi với dạng khác chưa gặp; bản vá ở `parse/tsWorkarounds.ts` chỉ xử lý 3 dạng đã thấy. Khi có grammar mới hơn trong @vscode/tree-sitter-wasm thì thử bỏ bản vá.
-- CLI cho phép truyền từ điển riêng của project (setting `codemap.dictionary` mới có trong extension).
+- Methods called through an exported instance (`export const authService = new AuthService()` then `authService.changePassword()` in another file) are not linked yet, even with static imports. Object literals (`export const authService = { changePassword() {} }`) are linked.
+- Matching doc comments against multi-word translations: "mỗi ngày" -> `perday` does not match "per day" in a comment.
+- The TypeScript grammar may still report errors on forms not seen yet; the patch in `parse/tsWorkarounds.ts` handles only the 3 forms seen so far. When a newer grammar ships in @vscode/tree-sitter-wasm, try removing the patch.
+- Let the CLI take a project dictionary (the `codemap.dictionary` setting exists only in the extension).
 
-## Từ đợt 10 (microservice)
+## From round 10 (microservices)
 
-- Consumer Kafka viết bằng code (kafkajs `consumer.subscribe({ topic })` + `consumer.run`, Python `KafkaConsumer('topic')`) chưa thành điểm vào `KAFKA topic`; mới có trigger Kafka từ serverless.yml/SAM.
-- URL ghép từ hằng ở file khác (`const API = '/api'` import vào) chưa được thay giá trị; hiện coi là tiền tố không biết và chỉ so phần đuôi.
+- Kafka consumers written in code (kafkajs `consumer.subscribe({ topic })` + `consumer.run`, Python `KafkaConsumer('topic')`) are not entry points `KAFKA topic` yet; only Kafka triggers from serverless.yml/SAM are.
+- URLs built from constants in another file (`const API = '/api'` imported) are not substituted; the prefix is treated as unknown and only the tail is compared.
 
-## Từ đợt 11–12 (ngôn ngữ mới)
+## From rounds 11–12 (new languages)
 
-- Swift: Core Data (`NSManagedObject`, `NSFetchRequest`) và migration Fluent (`database.schema("x")`) chưa đọc; khai báo macro (`macro X() = #externalMacro`) và một số cú pháp Swift 6.2 hiếm vẫn làm grammar báo lỗi cục bộ; route Vapor dựng từ dữ liệu lúc chạy không thấy được. Grammar 0.7.1: thử bản mới hơn khi có.
-- Kotlin: route kiểu hàm của Spring WebFlux (`router { GET("/x", h::get) }`, `coRouter`) và Ktor type-safe routing (`get<Articles> { }`) chưa thành route.
-- Dart: endpoint Serverpod (`class XEndpoint extends Endpoint`) chưa thành điểm vào; cú pháp Dart 3.8 (`?x` trong collection) làm grammar báo lỗi cục bộ.
-- C++: kiểu field khai báo ở header không có khi method được định nghĩa ở file `.cpp` (`A::f`), nên lời gọi qua field chỉ được nối suy đoán. Có thể ghép field của class từ header được `#include` ở bước resolver.
+- Swift: Core Data (`NSManagedObject`, `NSFetchRequest`) and Fluent migrations (`database.schema("x")`) are not read; macro declarations (`macro X() = #externalMacro`) and some rare Swift 6.2 syntax still cause local grammar errors; Vapor routes built from runtime data cannot be seen. Grammar 0.7.1: try a newer one when available.
+- Kotlin: Spring WebFlux functional routes (`router { GET("/x", h::get) }`, `coRouter`) and Ktor type-safe routing (`get<Articles> { }`) are not routes yet.
+- Dart: Serverpod endpoints (`class XEndpoint extends Endpoint`) are not entry points yet; Dart 3.8 syntax (`?x` in collections) causes local grammar errors.
+- C++: field types declared in a header are missing when the method is defined in a `.cpp` file (`A::f`), so calls through fields are only inferred. Fields of a class could be merged from headers `#include`d at the resolver step.
 
-## Từ đợt chuẩn bị phát hành
+## From release preparation
 
-- Còn vài chuỗi tiếng Việt nằm trong dữ liệu chỉ mục, chưa dịch: mô tả bảng suy ra (`resolver.ts`: "Bảng mặc định theo DbSet", "Collection/bảng ... nhận theo nơi dùng") và lỗi nội bộ của tree-sitter.
-- Ý tưởng cho bản trả phí hoặc GitHub Action (chỉ làm khi đã có người dùng): so sánh bản đồ giữa hai commit/nhánh (PR này đổi những luồng nào) và bình luận vào pull request; xuất sơ đồ kiến trúc ra Markdown/Mermaid/PDF; quy tắc kiến trúc (ví dụ controller không gọi thẳng DB) và báo vi phạm.
+- A few Vietnamese strings remain in index data, not translated yet: inferred table descriptions (`resolver.ts`: "Bảng mặc định theo DbSet", "Collection/bảng ... nhận theo nơi dùng") and internal tree-sitter errors.
+- Ideas for a paid tier or a GitHub Action (only once there are users): compare the map between two commits or branches (which flows this PR changes) and comment on the pull request; export the architecture as Markdown/Mermaid/PDF; architecture rules (for example, controllers must not call the database directly) with violation reports.
+
+## AI agent harnesses (idea from the owner, December 2026)
+
+Treat the parts of an AI system as nodes on the map, so that changing one prompt, tool or case shows what else it can break, and which cases are still missing.
+
+- Nodes: prompts (prompt files and large prompt strings in code, split by section), tools (functions registered as tools, tool schemas), agents (agent definitions, graph nodes, subagents), eval cases (eval datasets, promptfoo tests, tests that call an agent).
+- Edges: agent uses prompt, agent uses tool, agent hands off to agent, prompt includes prompt, prompt mentions a tool by name (inferred), eval case covers agent or prompt.
+- Impact of editing a prompt section, a tool or a case: which agents, flows and eval cases depend on it, i.e. the cases to re-run. Static analysis cannot say whether the model's behavior changed; it says where to test.
+- Recent changes at prompt-section level: which sections an edit touched and which cases cover them.
+- Gaps, to find new cases: tools no case exercises, handoff paths with no case, prompt rules no case mentions, tool error branches with no case; an extract preset that hands this context to an AI to draft new cases (CodeMap itself still calls no AI).
+- Consistency: a prompt mentions a tool or parameter that no longer exists.
+- Needs: the target frameworks (for example OpenAI Agents SDK, LangGraph, CrewAI, Claude Agent SDK, Vercel AI SDK, MCP servers) and eval formats chosen with the owner; a fixture with expected.json for each.

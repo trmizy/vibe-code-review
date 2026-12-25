@@ -1,50 +1,50 @@
-# CodeMap: Google Maps cho source code
+# CodeMap: Google Maps for source code
 
-Extension VS Code dành cho dev vibe code: gõ là tìm thấy, bấm là tới đúng dòng, bấm lần nữa là trích xuất. Thay cho việc đọc từng dòng để biết code nằm đâu, chạy qua đâu và sửa thì ảnh hưởng gì.
+A VS Code extension for developers who vibe code: type to find, click to jump to the exact line, click again to extract. It replaces reading line by line to learn where code lives, what it runs through, and what a change would affect.
 
-## 1. Sản phẩm
+## 1. Product
 
 | Google Maps | CodeMap |
 |---|---|
-| Quốc gia, thành phố, tòa nhà | Thư mục, file, hàm |
-| Tìm địa điểm | Tìm hàm, API, bảng DB, đoạn code; gõ tiếng Việt cũng được |
-| Bấm vào địa điểm | Xem nó gọi ai, ai gọi nó, đụng bảng nào; mở đúng dòng trong editor |
-| Chỉ đường A tới B | Đường đi từ API qua các hàm tới bảng DB |
-| Vùng bị ảnh hưởng | Sửa chỗ này thì API, hàm, test nào bị ảnh hưởng |
-| Chia sẻ địa điểm | Trích xuất code kèm phụ thuộc thành Markdown cho AI hoặc sếp |
-| Tin giao thông mới | Tô màu những hàm AI vừa sửa, chưa commit |
+| Countries, cities, buildings | Folders, files, functions |
+| Search for a place | Search for functions, APIs, DB tables, code; Vietnamese works too |
+| Click a place | See what it calls, who calls it, which tables it touches; open the exact line in the editor |
+| Directions from A to B | The path from an API through functions to a DB table |
+| Affected area | Which APIs, functions and tests a change here affects |
+| Share a place | Extract code with its dependencies as Markdown for an AI or a manager |
+| Live traffic | Highlight the functions an AI just changed, not committed yet |
 
-**Không làm ở bản đầu:** sửa code trực tiếp trên bản đồ, kết nối DB thật, tài khoản, server, gọi AI. Mọi thứ chạy trên máy.
+**Not in the first version:** editing code on the map, connecting to a real database, accounts, servers, calling an AI. Everything runs on the machine.
 
-**Điểm khác cần giữ:** API, code và bảng DB nằm trên cùng một bản đồ; tìm bằng tiếng Việt; trích xuất một chạm; mọi liên kết ghi rõ "chắc chắn" hay "suy đoán".
+**Differences to keep:** APIs, code and DB tables on the same map; search in Vietnamese; one-click extract; every link labeled "certain" or "inferred".
 
-## 2. Kiến trúc
+## 2. Architecture
 
 ```text
 packages/
-  core/       TypeScript thuần, không import vscode
+  core/       plain TypeScript, no vscode import
               scan -> parse -> resolve -> graph -> query
-  extension/  VS Code API: lệnh, theo dõi file, cache, mở editor
-  webview/    Canvas 2D: bản đồ, tìm kiếm, bảng chi tiết
-fixtures/     repo mẫu nhỏ kèm đáp án liên kết đúng
+  extension/  VS Code API: commands, file watching, cache, opening editors
+  webview/    Canvas 2D: map, search, details panel
+fixtures/     small sample repositories with the correct links as answers
 ```
 
-- Parser: `web-tree-sitter` (WASM), để không phải build native cho từng hệ điều hành.
-- Ngôn ngữ bản đầu: **TypeScript/JavaScript và Python**. Thêm ngôn ngữ khác qua một interface adapter.
-- `core` tách riêng để test nhanh, và sau này làm được CLI hoặc MCP server cho AI dùng.
+- Parser: `web-tree-sitter` (WASM), so nothing has to be built natively for each operating system.
+- Languages in the first version: **TypeScript/JavaScript and Python**. Other languages are added through an adapter interface.
+- `core` is separate so it tests fast, and can later become a CLI or an MCP server for AI.
 
-### Mô hình dữ liệu
+### Data model
 
 ```ts
 type NodeKind = 'folder' | 'file' | 'class' | 'function' | 'method' | 'route' | 'table';
 type EdgeKind = 'calls' | 'imports' | 'handles' | 'reads' | 'writes' | 'uses' | 'tests';
 
 interface CodeNode {
-  id: string;            // ổn định giữa các lần quét: đường dẫn + tên đầy đủ + kind
+  id: string;            // stable across scans: path + qualified name + kind
   kind: NodeKind;
   name: string;
   file: string;
-  startLine: number;     // tính từ 1
+  startLine: number;     // 1-based
   endLine: number;
   parentId?: string;
   doc?: string;
@@ -56,230 +56,230 @@ interface CodeEdge {
   to: string;
   kind: EdgeKind;
   confidence: 'certain' | 'inferred';
-  evidence: { file: string; line: number };  // dòng chứng minh liên kết
+  evidence: { file: string; line: number };  // the line that proves the link
 }
 ```
 
-### Quy tắc nối lời gọi
+### Call resolution rules
 
-Thử theo thứ tự: cùng file -> import -> kiểu của biến -> class cha. Nếu chỉ còn cách đoán theo tên thì chỉ nối khi cả repo có đúng một ứng viên, và đánh dấu `inferred`. Không đoán với tên phổ biến như `get`, `save`, `map`. **Thiếu một liên kết vẫn tốt hơn vẽ một liên kết sai.**
+Try in order: same file -> import -> type of the variable -> parent class. If only a guess by name is left, link only when the whole repository has exactly one candidate, and mark it `inferred`. Never guess for common names such as `get`, `save`, `map`. **A missing link is better than a wrong one.**
 
-## 3. Lộ trình
+## 3. Roadmap
 
-| Giai đoạn | Kết quả thấy được | Xong khi |
+| Stage | Visible result | Done when |
 |---|---|---|
-| 0. Nền | Bấm F5 mở được webview trống | Build, lint, test đều xanh |
-| 1. Đọc code | Danh sách hàm, class, API | Khớp đáp án trong fixtures |
-| 2. Nối liên kết | Biết ai gọi ai, đụng bảng nào | Liên kết `certain` đúng 100% trên fixtures |
-| 3. Bản đồ | Zoom, kéo, bấm tới đúng dòng | Mượt với 5.000 hàm |
-| 4. Tìm kiếm | Gõ là ra | Dưới 100 ms với 5.000 hàm |
-| 5. Trích xuất | Markdown dán được ngay | Code trích ra khớp từng ký tự với file gốc |
-| 6. Ảnh hưởng, chỉ đường, vừa sửa | Biết sửa đây hỏng đâu | Qua thử nghiệm bug cũ |
-| 7. Đóng gói | File `.vsix` | Cài sạch trên máy khác |
+| 0. Foundation | F5 opens an empty webview | Build, lint and test are all green |
+| 1. Reading code | A list of functions, classes, APIs | Matches the answers in fixtures |
+| 2. Linking | Who calls whom, which tables are touched | `certain` links 100% correct on fixtures |
+| 3. Map | Zoom, pan, click to the exact line | Smooth with 5,000 functions |
+| 4. Search | Results as you type | Under 100 ms with 5,000 functions |
+| 5. Extract | Markdown ready to paste | Extracted code matches the source file character for character |
+| 6. Impact, directions, recent changes | Know what a change here breaks | Passes the past-bug test |
+| 7. Packaging | A `.vsix` file | Installs cleanly on another machine |
 
-**Mốc quyết định sau giai đoạn 5:** dùng thật trên dự án của bạn trong một tuần. Nếu bạn vẫn quay về Ctrl+Shift+F thì sửa tìm kiếm và bản đồ trước, chưa làm tiếp giai đoạn 6.
+**Decision point after stage 5:** use it for real on your project for a week. If you still go back to Ctrl+Shift+F, fix search and the map first; do not start stage 6.
 
-**Thử nghiệm bug cũ ở giai đoạn 6:** lấy 10 bug kiểu "sửa đây hỏng kia" đã xảy ra. Quay về commit trước khi lỗi, bấm vào hàm bị sửa và xem nơi hỏng có nằm trong vùng ảnh hưởng không. Ghi lại số bắt được, số bỏ sót và lý do.
+**The past-bug test in stage 6:** take 10 bugs of the kind "changing this broke that" that really happened. Go back to the commit before the bug, click the changed function and check whether the broken place falls inside the affected area. Record how many were caught, how many were missed, and why.
 
-## 4. Cách dùng bộ prompt
+## 4. How to use the prompts
 
-1. Tạo thư mục mới, chạy `git init`, đặt file này ở thư mục gốc.
-2. Dán lần lượt từng prompt. **Mỗi giai đoạn một phiên chat mới**, để AI không bị rối bởi ngữ cảnh cũ.
-3. Chỉ sang prompt sau khi đã tự thử phần "Bạn kiểm tra", rồi commit.
-4. Nếu lỗi, dùng Prompt sửa lỗi ở cuối, đừng chỉ nhắn "sửa đi".
-
----
-
-## Prompt 0: Dựng nền
-
-```text
-Đọc CODEMAP_PLAN.md. Chỉ làm giai đoạn 0.
-
-Tạo monorepo TypeScript strict dùng npm workspaces, gồm packages/core, packages/extension, packages/webview như mục 2. Dùng esbuild để bundle, vitest để test core, eslint để lint.
-
-Extension có lệnh "CodeMap: Mở bản đồ", mở một WebviewPanel hiện tên workspace. Webview và extension trao đổi qua một kiểu message dùng chung (discriminated union). Webview có Content Security Policy với nonce, không tải gì từ mạng.
-
-Tạo file hướng dẫn cho AI agent ở thư mục gốc (AGENTS.md; nếu tôi dùng Claude Code thì thêm CLAUDE.md trỏ tới nó) với các quy tắc:
-- core không được import vscode.
-- Chỉ làm đúng giai đoạn được giao; ý tưởng ngoài phạm vi ghi vào BACKLOG.md.
-- Không thêm dependency khi chưa nêu lý do.
-- Không xóa, skip hay nới test để có kết quả xanh.
-- Extension chỉ đọc repo của người dùng, không chạy code trong đó, không gửi dữ liệu ra ngoài.
-- Kết thúc mỗi giai đoạn phải chạy build, lint, test và báo kết quả thật.
-
-Thêm cấu hình F5 trong .vscode. Trước khi viết code, liệt kê các file sẽ tạo trong tối đa 15 dòng, rồi làm luôn.
-```
-
-**Bạn kiểm tra:** bấm F5, chạy lệnh "CodeMap: Mở bản đồ", thấy đúng tên workspace.
-
-## Prompt 1: Đọc code
-
-```text
-Đọc CODEMAP_PLAN.md và AGENTS.md. Chỉ làm giai đoạn 1, trong packages/core.
-
-Trước tiên tạo fixtures/ts-shop (Express) và fixtures/py-shop (Flask), mỗi cái khoảng 8 file, kèm expected.json ghi các node đúng. Tôi sẽ duyệt expected.json, nên viết nó từ việc đọc fixture, không sinh từ output của parser.
-
-Sau đó làm:
-1. Scanner: tôn trọng .gitignore; bỏ qua node_modules, thư mục build, file .env*, file minified và file trên 600 KB. Báo danh sách file bị bỏ qua.
-2. Parser dùng web-tree-sitter qua interface LanguageAdapter, có adapter cho TS/TSX/JS/JSX và Python.
-3. Trích xuất class, function, method, route, kèm dòng bắt đầu, dòng kết thúc và doc comment.
-
-Các trường hợp bắt buộc có test:
-- const f = () => {}, exports.f = ..., method trong object, hàm bọc như memo(() => {}).
-- Route Express có handler inline: router.post('/x', auth, async (req, res) => {}) là một node route, code bên trong thuộc về route đó.
-- Route Flask/FastAPI dùng decorator: route và hàm xử lý là hai node, nối bằng cạnh handles.
-- axios.get('/x') và supertest không phải route. File test không sinh ra route.
-- Hàm lồng trong hàm khác tính vào hàm cha, không tạo node riêng.
-- Vị trí dòng đúng khi file có tiếng Việt, emoji, BOM hoặc CRLF.
-- File sai cú pháp không làm hỏng cả lần quét.
-
-Báo cáo cuối: kết quả test, và những cú pháp chưa hỗ trợ.
-```
-
-**Bạn kiểm tra:** đọc hai file `expected.json`. Đây là đáp án cho mọi giai đoạn sau, nên đáng đọc kỹ nhất.
-
-## Prompt 2: Nối liên kết
-
-```text
-Đọc CODEMAP_PLAN.md và AGENTS.md. Chỉ làm giai đoạn 2, trong packages/core.
-
-Bổ sung các cạnh đúng vào expected.json của fixtures trước, rồi viết code cho tới khi khớp.
-
-1. Nối lời gọi theo đúng thứ tự trong "Quy tắc nối lời gọi". Hỗ trợ import/export có alias, default export, require, this/self, kế thừa, biến có kiểu khai báo, và hàm truyền làm tham số như router.get('/x', ctrl.list).
-2. Bảng DB: đọc từ CREATE TABLE trong .sql, schema Prisma, model SQLAlchemy và Django. Tìm nơi đọc và ghi qua câu SQL trong chuỗi và qua lời gọi ORM.
-3. Đánh dấu cạnh từ code test là tests.
-4. Mỗi cạnh có confidence và evidence.
-5. API truy vấn: callersOf, calleesOf, impactOf(id) đi ngược nhiều tầng kèm đường đi, findPath(a, b).
-
-Các trường hợp bắt buộc có test:
-- Hai hàm trùng tên ở hai file: không được nối nhầm.
-- save(), get(), map() không rõ đối tượng: không nối.
-- Tên model Prisma trùng tên một type TypeScript: dùng type đó không tính là đụng DB.
-- Chuỗi tiếng Anh thường như "update from the server" không phải SQL.
-- Vòng lặp gọi nhau không làm treo impactOf và findPath.
-
-Thuật toán nối phải dùng index, không quét lại toàn bộ node cho mỗi file. Thêm lệnh CLI "npm run inspect -- <đường dẫn repo>" in số node, số cạnh, số cạnh inferred, thời gian chạy và 20 cạnh inferred ngẫu nhiên để tôi soát.
-
-Không được sửa expected.json để test qua. Nếu thấy đáp án sai, dừng lại và nêu lý do.
-```
-
-**Bạn kiểm tra:** chạy `inspect` trên dự án thật của bạn, soát 20 liên kết suy đoán. Nếu sai quá 3 thì siết quy tắc trước khi đi tiếp.
-
-## Prompt 3: Bản đồ
-
-```text
-Đọc CODEMAP_PLAN.md và AGENTS.md. Chỉ làm giai đoạn 3.
-
-Vẽ bản đồ bằng Canvas 2D trong packages/webview, không dùng thư viện đồ thị.
-
-Bố cục: treemap lồng nhau thư mục > file > hàm, diện tích theo số dòng (nén bằng lũy thừa để hàm ngắn vẫn thấy được). Bảng DB nằm trong một khu riêng. Vị trí phải ổn định: quét lại mà code không đổi thì bản đồ giữ nguyên, vì người dùng nhớ chỗ.
-
-Hiển thị theo mức zoom: xa chỉ thấy tên thư mục, gần hơn thấy file, gần nữa thấy hàm. Chỉ vẽ phần đang nằm trong khung nhìn. Chữ không tràn khỏi ô và không đè nhau.
-
-Màu: hàm trắng, API cam, bảng DB xanh dương, nền thư mục nhạt. Dùng biến màu của theme VS Code cho panel và chữ, chạy được cả sáng lẫn tối.
-
-Thao tác:
-- Lăn chuột để zoom tại con trỏ, kéo để di chuyển, nút xem toàn bộ.
-- Bấm một lần: chọn, hiện bảng chi tiết gồm vị trí, doc, được gọi bởi, gọi tới, bảng DB, test; vẽ đường nối, nét đứt cho cạnh inferred.
-- Bấm đúp, hoặc nút "Mở code": mở file đúng dòng trong editor bên cạnh.
-- Lệnh ngược lại trong editor: "CodeMap: Hiện trên bản đồ" cho hàm tại con trỏ.
-- Mọi thao tác trong bảng chi tiết dùng được bằng bàn phím.
-
-Khi file được lưu, chỉ quét lại file đó rồi cập nhật cạnh liên quan. Cache index trong storage của extension, không ghi vào repo.
-
-Chèn tên và code vào giao diện bằng textContent, không dùng innerHTML. Tạo dữ liệu giả 5.000 hàm và đo thời gian vẽ một khung hình; báo số đo thật.
-```
-
-**Bạn kiểm tra:** chọn 5 hàm bạn thuộc, tìm bằng mắt trên bản đồ, bấm đúp và xem có tới đúng dòng không.
-
-## Prompt 4: Tìm kiếm
-
-```text
-Đọc CODEMAP_PLAN.md và AGENTS.md. Chỉ làm giai đoạn 4.
-
-Ô tìm kiếm luôn nằm trên bản đồ, thêm lệnh "CodeMap: Tìm" có phím tắt. Logic nằm trong core.
-
-Xếp hạng: khớp chính xác tên > bắt đầu bằng > chứa > khớp đường dẫn > khớp doc > khớp nội dung code. Kết quả từ code test xếp sau. Tách camelCase và snake_case.
-
-Tiếng Việt: gõ có dấu hay không dấu đều được. Có từ điển Việt sang Anh trong file JSON riêng, ví dụ "đăng nhập" -> login, signin, auth; "đơn hàng" -> order; "hoàn tiền" -> refund. Tạo khoảng 80 mục thường gặp trong web app, và cho người dùng thêm mục riêng qua setting codemap.dictionary.
-
-Bộ lọc: API, Bảng DB, Hàm, Dùng nhiều nhất. Phím mũi tên để chọn, Enter để bay tới, Esc để xóa. API và hàm xử lý của nó gộp thành một kết quả.
-
-Viết test xếp hạng với ít nhất 15 truy vấn trên fixtures, gồm cả truy vấn không có kết quả. Đo thời gian tìm với 5.000 hàm và báo số thật.
-```
-
-**Bạn kiểm tra:** gõ 10 thứ bạn thật sự phải tìm tuần này. Đếm số lần kết quả đúng nằm trong 3 dòng đầu; dưới 8 thì chưa đi tiếp.
-
-## Prompt 5: Trích xuất
-
-```text
-Đọc CODEMAP_PLAN.md và AGENTS.md. Chỉ làm giai đoạn 5.
-
-Nút "Trích xuất" trên mọi mục, tạo Markdown gồm: tên, vị trí, nhánh và commit, API liên quan, nơi gọi, rồi code theo từng file kèm số dòng.
-
-Lựa chọn: chỉ đoạn này; kèm code nó gọi trực tiếp (mặc định); kèm toàn bộ phụ thuộc trong repo. Có ô bật tắt danh sách nơi gọi và schema bảng DB liên quan.
-
-- Gộp các đoạn chồng nhau, không lặp code.
-- Lấy nội dung hiện tại trong editor, kể cả phần chưa lưu; nếu index đã cũ thì quét lại file trước.
-- Hiện số dòng và số token ước lượng, ghi rõ là ước lượng.
-- Trước khi sao chép, cảnh báo nếu thấy chuỗi giống khóa bí mật.
-- Hành động: Sao chép, Lưu file .md, Mở trong tab mới.
-- Thêm preset "Cho AI" (kèm dòng yêu cầu để trống) và "Cho sếp" (tóm tắt liên kết trước, code để cuối).
-
-Test: code trích ra khớp từng ký tự với file gốc, kể cả khi code chứa dấu ``` bên trong.
-```
-
-**Bạn kiểm tra:** trích xuất một luồng thật, dán vào AI và nhờ nó sửa. Nếu AI phải hỏi thêm file nào, ghi lại file đó vì phần phụ thuộc đang thiếu.
-
-## Prompt 6: Ảnh hưởng, chỉ đường, vừa sửa
-
-```text
-Đọc CODEMAP_PLAN.md và AGENTS.md. Chỉ làm giai đoạn 6.
-
-1. "Sửa thì ảnh hưởng gì": hiện số API, số nơi trong code, số test; tô màu theo khoảng cách; mỗi mục ghi đi qua hàm nào. Tách riêng phần dựa trên liên kết inferred.
-2. "Chỉ đường": chọn điểm đầu và điểm cuối, hiện từng chặng, trích xuất được cả đường đi. Nếu không có đường thì nói rõ, và thử chiều ngược lại.
-3. "Vừa sửa": lấy git diff so với HEAD, gồm cả file mới chưa track; tô các hàm bị đổi và gộp vùng ảnh hưởng của chúng. Đây là màn hình xem sau mỗi lần AI viết code: AI đã đụng hàm nào, ngoài phạm vi yêu cầu có gì, API nào nên thử lại, test nào nên chạy.
-4. Hàm bị xóa: so với phiên bản ở HEAD và báo nơi vẫn còn gọi tới.
-
-Luôn hiện giới hạn: bản đồ đọc code tĩnh, có thể bỏ sót lời gọi qua tên chuỗi, event, queue, dependency injection. Không dùng chữ "an toàn" để kết luận.
-
-Test trên một git repo tạm: sửa thân hàm, đổi tên, xóa, thêm file mới, repo chưa có commit nào, thư mục không phải git.
-```
-
-**Bạn kiểm tra:** làm "Thử nghiệm bug cũ" ở mục 3.
-
-## Prompt 7: Đóng gói
-
-```text
-Đọc CODEMAP_PLAN.md và AGENTS.md. Chỉ làm giai đoạn 7.
-
-Đóng gói .vsix gồm đủ file WASM và không có file thừa. Viết README tiếng Việt: cài đặt, 5 thao tác chính, ngôn ngữ hỗ trợ, giới hạn, và cam kết dữ liệu không rời máy (kiểm tra lại code để chắc câu này đúng). Kiểm tra license của các dependency.
-
-Thử trên workspace trống, repo không có git, multi-root, workspace chưa được trust, và một repo lớn. Báo thời gian quét, RAM và lỗi gặp phải. Không publish.
-```
-
-**Bạn kiểm tra:** cài file `.vsix` vào một VS Code sạch rồi mở dự án thật.
+1. Create a new folder, run `git init`, and put this file at the root.
+2. Paste the prompts one by one. **One new chat session per stage**, so the AI is not confused by old context.
+3. Move to the next prompt only after trying the "You check" part yourself, then commit.
+4. If something breaks, use the bug-fix prompt at the end; do not just write "fix it".
 
 ---
 
-## Prompt sửa lỗi
+## Prompt 0: Foundation
 
 ```text
-Lỗi: [điều tôi làm] -> [điều xảy ra]. Đáng lẽ: [điều mong đợi].
-Repo hoặc fixture để tái hiện: [đường dẫn].
+Read CODEMAP_PLAN.md. Do only stage 0.
 
-Làm theo thứ tự: tái hiện lỗi bằng một test thất bại, chỉ ra nguyên nhân kèm file và dòng, sửa ở chỗ gây lỗi, chạy lại toàn bộ test. Không refactor phần khác. Nếu không tái hiện được thì nói rõ và hỏi tôi, đừng đoán.
+Create a strict TypeScript monorepo with npm workspaces, containing packages/core, packages/extension and packages/webview as in section 2. Use esbuild to bundle, vitest to test core, eslint to lint.
+
+The extension has a "CodeMap: Open Map" command that opens a WebviewPanel showing the workspace name. The webview and the extension exchange messages through one shared message type (a discriminated union). The webview has a Content Security Policy with a nonce and loads nothing from the network.
+
+Create an instruction file for AI agents at the root (AGENTS.md; if I use Claude Code, add a CLAUDE.md pointing to it) with these rules:
+- core must not import vscode.
+- Do only the stage you were given; ideas outside its scope go into BACKLOG.md.
+- Do not add a dependency without stating why.
+- Do not delete, skip or loosen tests to get a green result.
+- The extension only reads the user's repository, does not run code from it, and sends no data out.
+- At the end of each stage, run build, lint and test, and report the real results.
+
+Add an F5 configuration in .vscode. Before writing code, list the files you will create in at most 15 lines, then do it.
 ```
 
-## Prompt nghiệm thu (dùng ở phiên chat mới, cuối mỗi giai đoạn)
+**You check:** press F5, run "CodeMap: Open Map", and see the right workspace name.
+
+## Prompt 1: Reading code
 
 ```text
-Đọc CODEMAP_PLAN.md và AGENTS.md. Bạn là reviewer, không phải người viết code này. Chỉ đọc và chạy kiểm tra, không sửa file.
+Read CODEMAP_PLAN.md and AGENTS.md. Do only stage 1, in packages/core.
 
-Đối chiếu git diff của giai đoạn [N] với yêu cầu trong plan. Tự chạy build, lint, test. Trả lời ngắn:
-1. Yêu cầu nào chưa đạt, hoặc đạt mà không có test.
-2. Lỗi thật, kèm file:dòng và cách tái hiện.
-3. Thay đổi ngoài phạm vi.
-4. Tối đa 3 đoạn tôi nên tự đọc, mỗi đoạn kèm câu hỏi cần trả lời.
-Kết luận: commit được hay chưa.
+First create fixtures/ts-shop (Express) and fixtures/py-shop (Flask), about 8 files each, with an expected.json listing the correct nodes. I will review expected.json, so write it by reading the fixture, not from the parser's output.
+
+Then:
+1. Scanner: respect .gitignore; skip node_modules, build folders, .env* files, minified files and files over 600 KB. Report the list of skipped files.
+2. Parser using web-tree-sitter through a LanguageAdapter interface, with adapters for TS/TSX/JS/JSX and Python.
+3. Extract classes, functions, methods and routes, with start line, end line and doc comment.
+
+Cases that must have tests:
+- const f = () => {}, exports.f = ..., methods in objects, wrapped functions such as memo(() => {}).
+- Express routes with an inline handler: router.post('/x', auth, async (req, res) => {}) is one route node, and the code inside belongs to that route.
+- Flask/FastAPI routes with decorators: the route and the handler function are two nodes, linked by a handles edge.
+- axios.get('/x') and supertest are not routes. Test files produce no routes.
+- A function nested in another function counts toward the outer one and gets no node of its own.
+- Line positions are correct when a file has Vietnamese text, emoji, a BOM or CRLF.
+- A file with syntax errors does not break the whole scan.
+
+Final report: test results, and the syntax not supported yet.
+```
+
+**You check:** read both `expected.json` files. They are the answers for every later stage, so they deserve the closest reading.
+
+## Prompt 2: Linking
+
+```text
+Read CODEMAP_PLAN.md and AGENTS.md. Do only stage 2, in packages/core.
+
+First add the correct edges to the fixtures' expected.json, then write code until it matches.
+
+1. Resolve calls in exactly the order of "Call resolution rules". Support import/export with aliases, default exports, require, this/self, inheritance, variables with declared types, and functions passed as arguments such as router.get('/x', ctrl.list).
+2. DB tables: read them from CREATE TABLE in .sql files, Prisma schemas, SQLAlchemy and Django models. Find where they are read and written through SQL in strings and through ORM calls.
+3. Mark edges from test code as tests.
+4. Every edge has a confidence and an evidence.
+5. Query API: callersOf, calleesOf, impactOf(id) walking back several levels with the path, findPath(a, b).
+
+Cases that must have tests:
+- Two functions with the same name in two files: never link the wrong one.
+- save(), get(), map() with an unknown receiver: do not link.
+- A Prisma model with the same name as a TypeScript type: using that type does not count as touching the database.
+- Ordinary English strings such as "update from the server" are not SQL.
+- Call cycles do not hang impactOf and findPath.
+
+Resolution must use an index, not rescan every node for each file. Add a CLI command "npm run inspect -- <repo path>" that prints the number of nodes, edges and inferred edges, the run time, and 20 random inferred edges for me to check.
+
+Do not edit expected.json to make tests pass. If an answer looks wrong, stop and explain why.
+```
+
+**You check:** run `inspect` on your real project and check the 20 inferred links. If more than 3 are wrong, tighten the rules before going on.
+
+## Prompt 3: Map
+
+```text
+Read CODEMAP_PLAN.md and AGENTS.md. Do only stage 3.
+
+Draw the map with Canvas 2D in packages/webview, without a graph library.
+
+Layout: a nested treemap of folder > file > function, area by number of lines (compressed with a power so short functions are still visible). DB tables live in a separate zone. Positions must be stable: rescanning unchanged code keeps the map the same, because users remember places.
+
+Show by zoom level: far away only folder names, closer the files, closer still the functions. Draw only what is inside the viewport. Text never overflows its box and never overlaps.
+
+Colors: functions white, APIs orange, DB tables blue, folders a light background. Use VS Code theme color variables for panels and text, working in both light and dark themes.
+
+Interaction:
+- Scroll to zoom at the cursor, drag to pan, a fit-everything button.
+- Single click: select, and show a details panel with location, doc, called by, calls, DB tables, tests; draw the links, dashed for inferred edges.
+- Double click, or the "Open code" button: open the file at the exact line in the editor beside.
+- The reverse command in the editor: "CodeMap: Reveal in Map" for the function at the cursor.
+- Everything in the details panel works with the keyboard.
+
+When a file is saved, rescan only that file and update the related edges. Cache the index in the extension's storage, never in the repository.
+
+Put names and code into the UI with textContent, never innerHTML. Generate fake data with 5,000 functions and measure the time to draw one frame; report the real number.
+```
+
+**You check:** pick 5 functions you know, find them on the map by eye, double-click and check that you land on the right line.
+
+## Prompt 4: Search
+
+```text
+Read CODEMAP_PLAN.md and AGENTS.md. Do only stage 4.
+
+The search box always sits on the map; add a "CodeMap: Search" command with a shortcut. The logic lives in core.
+
+Ranking: exact name match > starts with > contains > path match > doc match > code content match. Results from test code rank lower. Split camelCase and snake_case.
+
+Vietnamese: typing with or without accents both work. A Vietnamese-to-English dictionary in its own JSON file, for example "đăng nhập" -> login, signin, auth; "đơn hàng" -> order; "hoàn tiền" -> refund. Create about 80 common web-app entries, and let users add their own through the codemap.dictionary setting.
+
+Filters: API, DB tables, Functions, Most used. Arrow keys to choose, Enter to fly there, Esc to clear. An API and its handler are merged into one result.
+
+Write ranking tests with at least 15 queries on fixtures, including queries with no result. Measure search time with 5,000 functions and report the real number.
+```
+
+**You check:** type 10 things you really had to find this week. Count how often the right result is in the top 3; under 8, do not go on.
+
+## Prompt 5: Extract
+
+```text
+Read CODEMAP_PLAN.md and AGENTS.md. Do only stage 5.
+
+An "Extract" button on every item creates Markdown with: name, location, branch and commit, related APIs, callers, then the code file by file with line numbers.
+
+Options: this code only; with the code it calls directly (default); with every dependency in the repository. Toggles for the list of callers and the schemas of related DB tables.
+
+- Merge overlapping snippets, never repeat code.
+- Take the current content in the editor, including unsaved changes; if the index is stale, rescan the file first.
+- Show the number of lines and the estimated number of tokens, clearly labeled as an estimate.
+- Before copying, warn if a string looks like a secret key.
+- Actions: Copy, Save .md file, Open in new tab.
+- Add presets "For AI" (with an empty request line) and "For a manager" (link summary first, code last).
+
+Test: extracted code matches the source file character for character, even when the code contains ``` inside.
+```
+
+**You check:** extract a real flow, paste it into an AI and ask it to fix something. If the AI has to ask for another file, write that file down: the dependencies are missing it.
+
+## Prompt 6: Impact, directions, recent changes
+
+```text
+Read CODEMAP_PLAN.md and AGENTS.md. Do only stage 6.
+
+1. "Impact of a change": show the number of APIs, places in code and tests; color by distance; each item says which functions it goes through. Separate the part that relies on inferred links.
+2. "Directions": pick a start and an end point, show each step, and allow extracting the whole path. If there is no path, say so clearly, and try the opposite direction.
+3. "Recent changes": take git diff against HEAD, including new untracked files; highlight changed functions and merge their affected areas. This is the screen to look at after each time an AI writes code: which functions the AI touched, what is outside the requested scope, which APIs to retest, which tests to run.
+4. Deleted functions: compare with the version at HEAD and report places that still call them.
+
+Always show the limits: the map reads code statically and can miss calls through string names, events, queues, dependency injection. Never use the word "safe" as a conclusion.
+
+Test on a temporary git repository: change a function body, rename, delete, add a new file, a repository with no commit yet, a folder that is not a git repository.
+```
+
+**You check:** run the "past-bug test" from section 3.
+
+## Prompt 7: Packaging
+
+```text
+Read CODEMAP_PLAN.md and AGENTS.md. Do only stage 7.
+
+Package a .vsix with every WASM file and no extra files. Write a README: installation, the 5 main actions, supported languages, limits, and the promise that data never leaves the machine (check the code again to be sure this is true). Check the licenses of the dependencies.
+
+Try it on an empty workspace, a repository without git, a multi-root workspace, an untrusted workspace, and a large repository. Report scan time, RAM and the errors found. Do not publish.
+```
+
+**You check:** install the `.vsix` into a clean VS Code and open a real project.
+
+---
+
+## Bug-fix prompt
+
+```text
+Bug: [what I did] -> [what happened]. Expected: [what should happen].
+Repository or fixture to reproduce it: [path].
+
+In this order: reproduce the bug with a failing test, point to the cause with file and line, fix it where it starts, rerun every test. Do not refactor anything else. If you cannot reproduce it, say so and ask me; do not guess.
+```
+
+## Review prompt (in a new chat session, at the end of each stage)
+
+```text
+Read CODEMAP_PLAN.md and AGENTS.md. You are the reviewer, not the author of this code. Only read and run checks; do not edit files.
+
+Compare the git diff of stage [N] with the requirements in the plan. Run build, lint and test yourself. Answer briefly:
+1. Requirements not met, or met without a test.
+2. Real bugs, with file:line and how to reproduce them.
+3. Changes outside the scope.
+4. At most 3 passages I should read myself, each with the question it should answer.
+Conclusion: ready to commit or not.
 ```

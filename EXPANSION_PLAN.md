@@ -1,32 +1,32 @@
-# Kế hoạch mở rộng: kiến trúc, ngôn ngữ, cơ sở dữ liệu
+# Expansion plan: architectures, languages, databases
 
-Yêu cầu: hỗ trợ MVC, microservice, serverless, monolith, thêm ngôn ngữ và các loại DB. "Mọi ngôn ngữ" không có điểm dừng, nên phạm vi được chốt thành danh sách dưới đây. Mỗi đợt kết thúc bằng build + lint + test, có fixture và test riêng, commit và push.
+Goal: support MVC, microservices, serverless and monoliths, more languages, and more kinds of database. "Every language" has no end, so the scope is fixed to the list below. Each round ends with build + lint + test, its own fixtures and tests, a commit and a push.
 
-Nguyên tắc giữ nguyên từ CODEMAP_PLAN.md:
-- Chỉ đọc tĩnh, không chạy code.
-- Cạnh không chắc thì đánh dấu `inferred`; thiếu liên kết tốt hơn nối sai.
-- Không thêm dependency khi chưa nêu lý do.
+Principles kept from CODEMAP_PLAN.md:
+- Static reading only, never run code.
+- Mark uncertain edges `inferred`; a missing link is better than a wrong one.
+- Do not add a dependency without stating why.
 
-## Đợt 8: framework và serverless cho TS/JS/Python (xong)
+## Round 8: frameworks and serverless for TS/JS/Python (done)
 
-"Route" được hiểu rộng thành **điểm vào**: HTTP route, trigger serverless, consumer của queue.
+A "route" is read broadly as an **entry point**: an HTTP route, a serverless trigger, a queue consumer.
 
-- NestJS: `@Controller('x')` + `@Get(':id')`...; service inject qua constructor (`constructor(private svc: Svc)`).
-- Next.js: `pages/api/**` và `app/**/route.ts` (route theo đường dẫn file).
-- Django: `urlpatterns` (`path`, `re_path`, `include`), class-based view `.as_view()`, Django REST Framework `router.register`.
+- NestJS: `@Controller('x')` + `@Get(':id')`...; services injected through the constructor (`constructor(private svc: Svc)`).
+- Next.js: `pages/api/**` and `app/**/route.ts` (routes from the file path).
+- Django: `urlpatterns` (`path`, `re_path`, `include`), class-based views `.as_view()`, Django REST Framework `router.register`.
 - Serverless:
   - `serverless.yml` (functions, events http/httpApi/sqs/sns/s3/schedule);
   - AWS SAM `template.yaml`;
   - Vercel `api/`, Netlify `netlify/functions/`;
-  - Firebase Functions (`onRequest`, `onCall`, trigger Firestore/PubSub).
+  - Firebase Functions (`onRequest`, `onCall`, Firestore/PubSub triggers).
 
-## Đợt 9: các loại DB (xong)
+## Round 9: kinds of database (done)
 
-Bảng và collection đều là nút `table`. Nguồn định nghĩa được ghi trong `doc`.
+Tables and collections are both `table` nodes. Where the definition came from is recorded in `doc`.
 
-- SQL trong chuỗi: đã có. Chạy được với mọi hệ (PostgreSQL, MySQL, SQLite, SQL Server, Oracle, CQL của Cassandra).
+- SQL in strings: already supported. Works for every engine (PostgreSQL, MySQL, SQLite, SQL Server, Oracle, Cassandra CQL).
 - TS/JS:
-  - TypeORM (`@Entity`, repository);
+  - TypeORM (`@Entity`, repositories);
   - Sequelize (`define`, `Model.init`);
   - Drizzle (`pgTable`/`mysqlTable`/`sqliteTable`);
   - Knex (`knex('t')`);
@@ -35,54 +35,54 @@ Bảng và collection đều là nút `table`. Nguồn định nghĩa được g
   - Supabase (`from('x')`);
   - Firestore (`collection('x')`);
   - DynamoDB (`TableName`);
-  - Prisma: đã có.
+  - Prisma: already supported.
 - Python:
-  - Django ORM, SQLAlchemy: đã có;
+  - Django ORM, SQLAlchemy: already supported;
   - SQLModel, Peewee, Tortoise;
   - PyMongo/Motor (`db.x`, `db['x']`);
   - boto3 DynamoDB (`Table('x')`);
   - Firestore.
-- Redis: không có khái niệm bảng, nên chỉ ghi nhận "dùng Redis" nếu cần. Để sau.
+- Redis: has no notion of tables, so at most record "uses Redis" if needed. Later.
 
-## Đợt 10: microservice (xong)
+## Round 10: microservices (done)
 
-Đã làm: HTTP client TS/JS và Python, NestJS ClientProxy, BullMQ (producer + Worker + `@Processor`), RabbitMQ (amqplib, pika), Kafka producer, SQS/SNS (AWS SDK v3), Pub/Sub, Celery `.delay`. Khớp chạy trên toàn repo nên service khác thư mục vẫn nối được. Chưa làm: Angular `HttpClient` qua biến thành viên tên khác (`this.http` thì có), consumer Kafka viết bằng code (ghi ở BACKLOG).
+Done: HTTP clients for TS/JS and Python, NestJS ClientProxy, BullMQ (producer + Worker + `@Processor`), RabbitMQ (amqplib, pika), Kafka producers, SQS/SNS (AWS SDK v3), Pub/Sub, Celery `.delay`. Matching runs across the whole repository, so services in different folders are still linked. Not done: Angular `HttpClient` through a member with another name (`this.http` works), Kafka consumers written in code (in BACKLOG).
 
-- Nối lời gọi HTTP phía client (`fetch`, `axios`, `got`, `ky`, `requests`, `httpx`, `HttpClient`) có đường dẫn literal với route khớp path. Đánh dấu `inferred`.
-- Nối producer và consumer của queue/topic theo tên literal (SQS, SNS, Kafka, RabbitMQ, BullMQ, Celery). Đánh dấu `inferred`.
-- Nhiều service trong một repo (monorepo) và nhiều thư mục gốc (multi-root) đều được nối chéo.
+- Link client HTTP calls (`fetch`, `axios`, `got`, `ky`, `requests`, `httpx`, `HttpClient`) with literal paths to routes with a matching path. Marked `inferred`.
+- Link queue/topic producers and consumers by literal name (SQS, SNS, Kafka, RabbitMQ, BullMQ, Celery). Marked `inferred`.
+- Several services in one repository (monorepo) and several root folders (multi-root) are linked across.
 
-## Đợt 11: ngôn ngữ có sẵn grammar trong `@vscode/tree-sitter-wasm` (không cần dependency mới) (xong)
+## Round 11: languages with a grammar in `@vscode/tree-sitter-wasm` (no new dependency) (done)
 
-Đã làm đủ 7 ngôn ngữ trong bảng. C/C++ có thêm route cpp-httplib và Crow. Đã thử trên repo thật: gothinkster realworld (Go, Rust axum, Laravel, Rails), spring-petclinic, eShopOnWeb, Crow, redis.
+All 7 languages in the table are done. C/C++ also get cpp-httplib and Crow routes. Tried on real repositories: gothinkster realworld (Go, Rust axum, Laravel, Rails), spring-petclinic, eShopOnWeb, Crow, redis.
 
-| Ngôn ngữ | Framework web | ORM / DB |
+| Language | Web frameworks | ORM / DB |
 |---|---|---|
-| Go | net/http, Gin, Echo, Fiber, Chi | GORM, database/sql (SQL chuỗi), sqlx |
-| Java | Spring MVC/Boot, JAX-RS | JPA/Hibernate (`@Entity`, `@Table`), Spring Data repository |
-| C# | ASP.NET Core (controller, minimal API) | Entity Framework (`DbSet<T>`, `[Table]`) |
+| Go | net/http, Gin, Echo, Fiber, Chi | GORM, database/sql (SQL strings), sqlx |
+| Java | Spring MVC/Boot, JAX-RS | JPA/Hibernate (`@Entity`, `@Table`), Spring Data repositories |
+| C# | ASP.NET Core (controllers, minimal APIs) | Entity Framework (`DbSet<T>`, `[Table]`) |
 | PHP | Laravel, Symfony | Eloquent, Doctrine |
 | Ruby | Rails (`routes.rb`), Sinatra | ActiveRecord |
 | Rust | Axum, Actix, Rocket | Diesel, SQLx |
-| C/C++ | (không có framework web phổ biến) | SQL chuỗi |
+| C/C++ | (no common web framework) | SQL strings |
 
-Mỗi ngôn ngữ cần:
-- adapter lấy symbol, lời gọi và import;
-- cách tìm module (go.mod, package Java, namespace C#, PSR-4, require Ruby, mod Rust);
-- phạm vi "cùng package".
+Each language needs:
+- an adapter that extracts symbols, calls and imports;
+- module resolution (go.mod, Java packages, C# namespaces, PSR-4, Ruby require, Rust mod);
+- a "same package" scope.
 
-## Đợt 12: Kotlin, Swift, Dart (xong)
+## Round 12: Kotlin, Swift, Dart (done)
 
-Grammar Kotlin và Dart lấy từ gói `tree-sitter-wasms@0.1.13` (Unlicense, chỉ là file WASM dựng sẵn, không có script cài đặt). Đã thử nạp bằng runtime tree-sitter 0.25.1 của `@vscode/tree-sitter-wasm`: cả hai chạy được, parse lặp 20 lần trên repo thật không lỗi bộ nhớ. Gói Kotlin mới hơn (`@tree-sitter-grammars/tree-sitter-kotlin`) parse sai annotation class (ra node ERROR) và có script `node-gyp-build` khi cài, nên không dùng.
+The Kotlin and Dart grammars come from the `tree-sitter-wasms@0.1.13` package (Unlicense, prebuilt WASM files only, no install script). Both were loaded with the tree-sitter 0.25.1 runtime from `@vscode/tree-sitter-wasm`: they work, and parsing a real repository 20 times in a row showed no memory errors. The newer Kotlin package (`@tree-sitter-grammars/tree-sitter-kotlin`) misparses annotation classes (ERROR nodes) and runs a `node-gyp-build` script on install, so it is not used.
 
-Swift: grammar Swift trong `tree-sitter-wasms` làm V8 hết bộ nhớ khi biên dịch ("Fatal process out of memory: Zone"), sẽ làm sập extension host. Gói `tree-sitter-swift@0.7.1` chỉ có mã C, nên grammar được dựng riêng bằng `tree-sitter-cli@0.25.10` (emscripten qua Docker) và để trong repo (`packages/core/grammars/`, script `packages/core/scripts/build-swift-grammar.mjs`). Scanner của grammar dùng `1UL << n` / `1 << n` với n tới 40, sai trên WASM 32-bit, nên có bản vá `1ULL`. Trước khi parse, adapter vá các cú pháp Swift 5.9–6.2 mà grammar không hiểu (giữ độ dài): trên mã nguồn Vapor (305 file) số file lỗi cú pháp giảm từ 188 xuống 17, thời gian parse từ 9,8 s xuống 2,5 s (file lỗi parse chậm hơn khoảng 17 lần).
+Swift: the Swift grammar in `tree-sitter-wasms` makes V8 run out of memory while compiling ("Fatal process out of memory: Zone"), which would crash the extension host. The `tree-sitter-swift@0.7.1` package ships only C sources, so the grammar is built separately with `tree-sitter-cli@0.25.10` (emscripten through Docker) and kept in the repository (`packages/core/grammars/`, script `packages/core/scripts/build-swift-grammar.mjs`). The grammar's scanner uses `1UL << n` / `1 << n` with n up to 40, which is wrong on 32-bit WASM, so it is patched to `1ULL`. Before parsing, the adapter rewrites Swift 5.9–6.2 syntax the grammar does not understand (keeping lengths): on the Vapor sources (305 files) the number of files with syntax errors drops from 188 to 17, and parse time from 9.8 s to 2.5 s (files with errors parse about 17 times slower).
 
-Đã thử Swift trên: Vapor (50 route trong ví dụ), SteamPress (27 route, tiền tố qua hai tầng `register(collection:)`, hằng đường dẫn), một app RealWorld Vapor (bảng Fluent và SQL đúng; route ở app này dựng từ mảng dữ liệu lúc chạy nên không thấy, là giới hạn của phân tích tĩnh).
+Swift was tried on: Vapor (50 routes in the examples), SteamPress (27 routes, prefixes through two levels of `register(collection:)`, path constants), a RealWorld Vapor app (Fluent tables and SQL correct; its routes are built from a runtime array, so they are invisible, a limit of static analysis).
 
-Đã thử trên repo thật: kotlin-spring-realworld (19 route, 4 bảng), kotlin-ktor-realworld (19 route Ktor, bảng Exposed), dart-lang/shelf (route shelf_router, `mount`, `@Route.mount`).
+Tried on real repositories: kotlin-spring-realworld (19 routes, 4 tables), kotlin-ktor-realworld (19 Ktor routes, Exposed tables), dart-lang/shelf (shelf_router routes, `mount`, `@Route.mount`).
 
-Gói hiện tại không có grammar cho ba ngôn ngữ này, nên cần thêm file WASM grammar (dependency mới). Trước khi làm phải kiểm tra tương thích ABI với runtime tree-sitter đang dùng và kiểm tra giấy phép.
+The current package has no grammar for these three languages, so WASM grammar files (a new dependency) are needed. Before doing it, check ABI compatibility with the tree-sitter runtime in use, and check the licenses.
 
-## Ảnh hưởng tới gói .vsix
+## Effect on the .vsix package
 
-Mỗi grammar thêm vào làm tăng kích thước: C# khoảng 5 MB, C++ khoảng 5,4 MB, PHP khoảng 1 MB. Bản .vsix sẽ tăng từ khoảng 0,6 MB lên khoảng 6–8 MB (đã nén). Grammar chỉ được nạp khi repo có file của ngôn ngữ đó. Thực tế sau đợt 11 (có đủ grammar Go, Java, C#, PHP, Ruby, Rust, C++): bản .vsix nặng 1,78 MB; sau đợt 12 (thêm Kotlin, Dart) là 2,21 MB; thêm Swift là 2,52 MB.
+Each added grammar increases the size: C# about 5 MB, C++ about 5.4 MB, PHP about 1 MB. The .vsix would grow from about 0.6 MB to about 6–8 MB (compressed). A grammar is loaded only when the repository has files in that language. In practice after round 11 (with the Go, Java, C#, PHP, Ruby, Rust and C++ grammars) the .vsix is 1.78 MB; after round 12 (adding Kotlin and Dart) 2.21 MB; with Swift 2.52 MB.

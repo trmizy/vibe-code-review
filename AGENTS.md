@@ -1,33 +1,33 @@
-# Hướng dẫn cho AI agent
+# Instructions for AI agents
 
-Kế hoạch đầy đủ nằm trong `CODEMAP_PLAN.md`. Đọc nó trước khi làm bất cứ việc gì.
+The full plan is in `CODEMAP_PLAN.md`. Read it before doing anything.
 
-## Cấu trúc
+## Layout
 
-- `packages/core`: TypeScript thuần (scan -> parse -> resolve -> graph -> query). Kiểu message dùng chung nằm ở `packages/core/src/protocol.ts`.
-  - `@codemap/core`: chỉ kiểu và hàm thuần, an toàn cho webview.
-  - `@codemap/core/node`: scanner, parser (WASM), indexer; chỉ dùng trong extension host, CLI và test.
-  - Tìm kiếm: `packages/core/src/search/` (từ điển Việt-Anh ở `dictionary.vi.json`). Layout bản đồ: `layout.ts`.
-  - CLI: `npm run inspect -- <repo>` và `node packages/core/dist/codemap.cjs search <repo> <từ khóa>` (sau khi build CLI).
-  - Thêm ngôn ngữ: viết một `LanguageAdapter` (xem `src/parse/adapter.ts`).
-- `packages/extension`: VS Code API. `esbuild.mjs` bundle cả extension lẫn webview vào `packages/extension/dist`.
-- `packages/webview`: mã chạy trong webview (trình duyệt, không có API vscode).
-- `fixtures/`: repo mẫu kèm đáp án.
-- `agents/codemap.md`: hướng dẫn dùng CLI cho AI agent (nguồn duy nhất). `scripts/install-agent.mjs` dựng CLI (minify) và cài thành skill Claude Code, `AGENTS.md`, rule Cursor, Copilot, Gemini.
+- `packages/core`: plain TypeScript (scan -> parse -> resolve -> graph -> query). Shared message types are in `packages/core/src/protocol.ts`.
+  - `@codemap/core`: types and pure functions only, safe for the webview.
+  - `@codemap/core/node`: scanner, parser (WASM), indexer; used only by the extension host, the CLI and tests.
+  - Search: `packages/core/src/search/` (Vietnamese-English dictionary in `dictionary.vi.json`). Map layout: `layout.ts`.
+  - CLI: `npm run inspect -- <repo>` and `node packages/core/dist/codemap.cjs search <repo> <keywords>` (after building the CLI).
+  - Adding a language: write a `LanguageAdapter` (see `src/parse/adapter.ts`).
+- `packages/extension`: VS Code API. `esbuild.mjs` bundles both the extension and the webview into `packages/extension/dist`.
+- `packages/webview`: code that runs in the webview (a browser, no vscode API).
+- `fixtures/`: sample repositories with expected answers.
+- `agents/codemap.md`: CLI instructions for AI agents (single source). `scripts/install-agent.mjs` builds the CLI (minified) and installs it as a Claude Code skill, `AGENTS.md`, a Cursor rule, Copilot and Gemini instructions.
 
-## Lệnh
+## Commands
 
-- `npm run build`: kiểm tra kiểu cả 3 package rồi bundle.
+- `npm run build`: type-check all 3 packages, then bundle.
 - `npm run lint`
-- `npm test`: vitest cho core.
-- F5 trong VS Code: chạy extension trong cửa sổ Extension Development Host.
+- `npm test`: vitest for core.
+- F5 in VS Code: run the extension in an Extension Development Host window.
 
-## Quy tắc
+## Rules
 
-1. `core` không được import `vscode`. (Lint chặn quy tắc này.)
-2. Chỉ làm đúng giai đoạn được giao. Ý tưởng ngoài phạm vi ghi vào `BACKLOG.md`, không tự làm.
-3. Không thêm dependency khi chưa nêu lý do (trong câu trả lời và trong commit message).
-4. Không xóa, skip hay nới test để có kết quả xanh. Không sửa file đáp án (`expected.json`) để test qua; nếu thấy đáp án sai thì dừng lại và nêu lý do.
-5. Extension chỉ đọc repo của người dùng: không chạy code trong đó, không ghi vào đó, không gửi dữ liệu ra ngoài máy.
-6. Chèn dữ liệu vào giao diện webview bằng `textContent`, không dùng `innerHTML`. Webview giữ Content Security Policy có nonce và không tải gì từ mạng.
-7. Kết thúc mỗi giai đoạn phải chạy `npm run build`, `npm run lint`, `npm test` và báo kết quả thật, kể cả khi lỗi.
+1. `core` must not import `vscode`. (Lint enforces this.)
+2. Do only the stage you were given. Ideas outside its scope go into `BACKLOG.md`; do not implement them on your own.
+3. Do not add a dependency without stating why (in your answer and in the commit message).
+4. Do not delete, skip or loosen tests to get a green result. Do not edit answer files (`expected.json`) to make tests pass; if an answer looks wrong, stop and explain why.
+5. The extension only reads the user's repository: it does not run code from it, does not write to it, and does not send data off the machine.
+6. Put data into the webview UI with `textContent`, never `innerHTML`. The webview keeps a Content Security Policy with a nonce and loads nothing from the network.
+7. At the end of every stage, run `npm run build`, `npm run lint` and `npm test`, and report the real results, including failures.

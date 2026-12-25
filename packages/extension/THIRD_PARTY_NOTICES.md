@@ -1,21 +1,21 @@
-# Giấy phép bên thứ ba
+# Third-party licenses
 
-CodeMap đóng gói các thành phần sau (giấy phép MIT, riêng tree-sitter-wasms là Unlicense):
+CodeMap bundles the following components (MIT licensed, except tree-sitter-wasms, which is Unlicense):
 
-| Thành phần | Phiên bản | Giấy phép | Nguồn |
+| Component | Version | License | Source |
 |---|---|---|---|
-| @vscode/tree-sitter-wasm (gồm web-tree-sitter và grammar WASM) | 0.3.1 | MIT | https://github.com/microsoft/vscode-tree-sitter-wasm |
-| tree-sitter (runtime, biên dịch trong gói trên) | — | MIT | https://github.com/tree-sitter/tree-sitter |
+| @vscode/tree-sitter-wasm (includes web-tree-sitter and WASM grammars) | 0.3.1 | MIT | https://github.com/microsoft/vscode-tree-sitter-wasm |
+| tree-sitter (runtime, compiled into the package above) | — | MIT | https://github.com/tree-sitter/tree-sitter |
 | tree-sitter-typescript (grammar TS/TSX) | — | MIT | https://github.com/tree-sitter/tree-sitter-typescript |
 | tree-sitter-javascript | — | MIT | https://github.com/tree-sitter/tree-sitter-javascript |
 | tree-sitter-python | — | MIT | https://github.com/tree-sitter/tree-sitter-python |
-| tree-sitter-wasms (chỉ dùng grammar Kotlin và Dart đã biên dịch) | 0.1.13 | Unlicense | https://github.com/Gregoor/tree-sitter-wasms |
-| tree-sitter-kotlin (grammar Kotlin, biên dịch trong gói trên) | — | MIT | https://github.com/fwcd/tree-sitter-kotlin |
-| tree-sitter-dart (grammar Dart, biên dịch trong gói trên) | — | MIT | https://github.com/UserNobody14/tree-sitter-dart |
-| tree-sitter-swift (grammar Swift, dựng từ mã nguồn kèm bản vá 64-bit cho scanner, xem `packages/core/grammars/`) | 0.7.1 | MIT | https://github.com/alex-pinkus/tree-sitter-swift |
+| tree-sitter-wasms (only the compiled Kotlin and Dart grammars are used) | 0.1.13 | Unlicense | https://github.com/Gregoor/tree-sitter-wasms |
+| tree-sitter-kotlin (Kotlin grammar, compiled into the package above) | — | MIT | https://github.com/fwcd/tree-sitter-kotlin |
+| tree-sitter-dart (Dart grammar, compiled into the package above) | — | MIT | https://github.com/UserNobody14/tree-sitter-dart |
+| tree-sitter-swift (Swift grammar, built from source with a 64-bit patch to the scanner, see `packages/core/grammars/`) | 0.7.1 | MIT | https://github.com/alex-pinkus/tree-sitter-swift |
 | ignore | 5.3.2 | MIT | https://github.com/kaelzhang/node-ignore |
 
-Các grammar tree-sitter được Microsoft biên dịch sẵn trong @vscode/tree-sitter-wasm; giấy phép đầy đủ của từng grammar nằm ở repo nguồn ghi trên.
+The tree-sitter grammars are precompiled by Microsoft in @vscode/tree-sitter-wasm; the full license of each grammar is in the source repository listed above.
 
 ## @vscode/tree-sitter-wasm
 

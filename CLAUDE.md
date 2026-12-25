@@ -1,1 +1,1 @@
-Đọc và làm theo [AGENTS.md](AGENTS.md). Mọi quy tắc cho agent nằm ở đó.
+Read and follow [AGENTS.md](AGENTS.md). All rules for agents live there.
