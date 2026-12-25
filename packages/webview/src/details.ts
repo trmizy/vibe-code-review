@@ -1,5 +1,5 @@
 import { L, ROOT_ID, type CodeEdge, type CodeGraph, type CodeNode } from '@codemap/core';
-import { clear, el } from './dom.js';
+import { clear, el, icon } from './dom.js';
 
 /**
  * Bảng chi tiết của node đang chọn. Mọi mục là <button> nên dùng được bằng bàn phím:
@@ -15,6 +15,9 @@ export interface DetailsCallbacks {
   onRouteTo(id: string): void;
   onCancelRoute(): void;
   onClear(): void;
+  /** Ô sẽ quay về khi bấm "Quay lại" (undefined nếu chưa đi đâu). */
+  backTarget(): CodeNode | undefined;
+  onBack(): void;
 }
 
 const kindLabel = (kind: string): string =>
@@ -52,6 +55,16 @@ export class DetailsPanel {
 
   show(node: CodeNode | undefined, graph: CodeGraph | undefined): void {
     clear(this.root);
+    const backTo = this.callbacks.backTarget();
+    if (backTo) {
+      const name = backTo.kind === 'file' || backTo.kind === 'folder' ? backTo.name : backTo.qualifiedName;
+      const back = el('button', { className: 'back history-back', title: L('Quay lại ô vừa xem (Backspace hoặc Alt+←)', 'Back to the previous box (Backspace or Alt+←)') }, [
+        icon('back'),
+        el('span', { className: 'history-back-label', text: L(`Quay lại ${name}`, `Back to ${name}`) }),
+      ]);
+      back.addEventListener('click', () => this.callbacks.onBack());
+      this.root.appendChild(back);
+    }
     if (this.routeStart) {
       const cancel = el('button', { text: L('Huỷ', 'Cancel') });
       cancel.addEventListener('click', () => this.callbacks.onCancelRoute());

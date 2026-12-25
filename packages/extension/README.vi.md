@@ -29,7 +29,7 @@ Cần VS Code 1.90 trở lên. Tính năng "Vừa sửa" cần cài `git`.
 - Cuộn chuột để zoom, kéo để di chuyển, hoặc dùng cụm nút ở góc dưới bên phải (phóng to, thu nhỏ, xem toàn bộ, lên một cấp). Phím `0` để xem toàn bộ.
 - Bấm một ô để xem chi tiết: ai gọi nó (đường cam), nó gọi gì (đường xanh), bảng DB nó đọc/ghi, test của nó. Nét đứt là liên kết **suy đoán**, nét liền là **chắc chắn**.
 - Bấm đúp vào thư mục hoặc file để zoom vào. Bấm đúp vào hàm, API hay bảng, hoặc nhấn `Enter`, để mở code đúng dòng.
-- Đường dẫn phía trên bảng chi tiết (ví dụ `src / app / routes`) bấm được: mỗi phần đưa bạn lên đúng cấp đó.
+- Đường dẫn phía trên bảng chi tiết (ví dụ `src / app / routes`) bấm được: mỗi phần đưa bạn lên đúng cấp đó. Sau khi bấm sang hàm gọi tới hoặc được gọi, nút **Quay lại …** trên đầu bảng chi tiết (hoặc phím `Backspace`) đưa bạn về ô vừa xem.
 - Trong editor, chuột phải rồi chọn **CodeMap: Hiện trên bản đồ** (`Ctrl+Alt+M`) để bay tới hàm đang đặt con trỏ.
 
 ### 2. Tìm
@@ -131,7 +131,7 @@ Khi giao diện là tiếng Anh, các lệnh tên là Open Map, Search, Recent C
 | `codemap.language` | `auto` (theo VS Code), `vi` hoặc `en`. Đổi cả ngôn ngữ của nội dung trích xuất. |
 | `codemap.dictionary` | Thêm từ Việt → Anh cho ô tìm kiếm. |
 
-Phím trong bản đồ: `+` và `-` để zoom, mũi tên để di chuyển, `0` để xem toàn bộ, `Enter` để mở code, `E` để trích xuất, `I` để xem ảnh hưởng, `/` để tìm, `Esc` để đóng.
+Phím trong bản đồ: `+` và `-` để zoom, mũi tên để di chuyển, `0` để xem toàn bộ, `Enter` để mở code, `E` để trích xuất, `I` để xem ảnh hưởng, `Backspace` hoặc `Alt+←` để quay lại ô vừa xem, `/` để tìm, `Esc` để đóng.
 
 ## Giấy phép
 

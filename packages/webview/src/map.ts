@@ -290,6 +290,8 @@ export class MapView {
       if (node && node.kind !== 'folder') this.callbacks.onOpen(node.id);
     });
     c.addEventListener('keydown', (ev) => {
+      // Alt+mũi tên dành cho Quay lại, không phải di chuyển bản đồ.
+      if (ev.altKey) return;
       const step = 60;
       if (ev.key === '+' || ev.key === '=') this.zoomAt(this.width / 2, this.height / 2, 1.25);
       else if (ev.key === '-') this.zoomAt(this.width / 2, this.height / 2, 0.8);

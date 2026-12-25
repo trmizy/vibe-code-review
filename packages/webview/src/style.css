@@ -255,6 +255,8 @@ button.link:hover { background: var(--vscode-list-hoverBackground); }
 .analysis h3.warn { color: var(--vscode-editorWarning-foreground, #cca700); }
 button.back { margin: 0 0 6px -6px; padding: 3px 8px 3px 4px; gap: 4px; background: transparent; border: none; color: var(--vscode-textLink-foreground); }
 button.back:hover { background: var(--vscode-list-hoverBackground); }
+button.history-back { max-width: calc(100% + 6px); margin-bottom: 8px; }
+.history-back-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .analysis-summary { margin: 4px 0 8px; font-weight: 600; }
 .analysis-summary .muted, .analysis-summary div { font-weight: normal; }
 .analysis-note {

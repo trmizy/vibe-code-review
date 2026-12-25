@@ -16,4 +16,5 @@ export type { ExtractOptions, ExtractScope, ExtractPreset, ExtractContext, Extra
 export { impactReport, findRoute, routeNodes, STATIC_LIMITS_NOTE, staticLimitsNote } from './analysis.js';
 export { L, plural, setLang, getLang, langFromLocale, parseLang } from './l10n.js';
 export type { Lang } from './l10n.js';
+export { SelectionHistory } from './history.js';
 export type { ImpactReport, ImpactEntry, ImpactCategory, RouteResult } from './analysis.js';

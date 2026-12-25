@@ -9,6 +9,7 @@ import {
   type CodeNode,
   type GraphStats,
   type ToExtensionMessage,
+  SelectionHistory,
   type ChangesPayload,
   type ToWebviewMessage,
 } from '@codemap/core';
@@ -41,6 +42,19 @@ const toolbar = el('header', { className: 'toolbar' }, [title, status, el('span'
 const mapHost = el('div', { className: 'map-host' });
 let graph: CodeGraph | undefined;
 
+// Lịch sử chọn: bấm sang ô khác (qua danh sách "Được gọi bởi", tìm kiếm, bản đồ...) vẫn quay về được.
+const history = new SelectionHistory();
+let current: string | undefined;
+let goingBack = false;
+const nodeExists = (id: string): boolean => graph?.node(id) !== undefined;
+function goBack(): void {
+  const id = history.back(nodeExists, current);
+  if (!id) return;
+  goingBack = true;
+  map.flyTo(id);
+  goingBack = false;
+}
+
 const details = new DetailsPanel({
   onSelect: (id) => map.flyTo(id),
   onOpen: (id) => post({ type: 'open', id }),
@@ -63,9 +77,16 @@ const details = new DetailsPanel({
     map.select(undefined);
     map.canvas.focus();
   },
+  backTarget: () => {
+    const id = history.peek(nodeExists, current);
+    return id ? graph?.node(id) : undefined;
+  },
+  onBack: () => goBack(),
 });
 const map = new MapView(mapHost, {
   onSelect: (id) => {
+    if (!goingBack) history.record(current, id);
+    current = id;
     details.show(id ? graph?.node(id) : undefined, graph);
     updateControls();
     // Đang xem phân tích: chọn ô khác thì quay về bảng chi tiết, trừ khi đang chỉ đường.
@@ -152,6 +173,12 @@ window.addEventListener('keydown', (ev) => {
   // I: sửa thì ảnh hưởng gì.
   if (!typing && (ev.key === 'i' || ev.key === 'I') && !ev.ctrlKey && !ev.metaKey && !ev.altKey && map.selection) {
     showImpact(map.selection);
+    ev.preventDefault();
+    return;
+  }
+  // Backspace hoặc Alt+←: quay lại ô vừa xem.
+  if (!typing && ((ev.key === 'Backspace' && !ev.ctrlKey && !ev.metaKey && !ev.altKey) || (ev.altKey && ev.key === 'ArrowLeft'))) {
+    goBack();
     ev.preventDefault();
     return;
   }
