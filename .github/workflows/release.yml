@@ -59,9 +59,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
-            gh release upload "$GITHUB_REF_NAME" packages/extension/codemap-*.vsix out/trmizy-codemap-*.tgz --clobber
+            gh release upload "$GITHUB_REF_NAME" packages/extension/codemap-ai-context-*.vsix out/trmizy-codemap-*.tgz --clobber
           else
-            gh release create "$GITHUB_REF_NAME" packages/extension/codemap-*.vsix out/trmizy-codemap-*.tgz --title "$GITHUB_REF_NAME" --generate-notes
+            gh release create "$GITHUB_REF_NAME" packages/extension/codemap-ai-context-*.vsix out/trmizy-codemap-*.tgz --title "$GITHUB_REF_NAME" --generate-notes
           fi
 
       # Mặc định dùng Trusted Publishing (OIDC): không cần token, chỉ cần policy cho
@@ -69,15 +69,15 @@ jobs:
       # Nếu có secret VSCE_PAT thì dùng PAT thay thế (PAT toàn cục bị khai tử 27/01/2027).
       - name: Publish to VS Code Marketplace (Trusted Publishing)
         if: env.VSCE_PAT == ''
-        run: npx --yes @vscode/vsce@4.1.1 publish --oidc --skip-duplicate --packagePath packages/extension/codemap-*.vsix
+        run: npx --yes @vscode/vsce@4.1.1 publish --oidc --skip-duplicate --packagePath packages/extension/codemap-ai-context-*.vsix
 
       - name: Publish to VS Code Marketplace (PAT)
         if: env.VSCE_PAT != ''
-        run: npx --yes @vscode/vsce@4.1.1 publish --skip-duplicate --packagePath packages/extension/codemap-*.vsix
+        run: npx --yes @vscode/vsce@4.1.1 publish --skip-duplicate --packagePath packages/extension/codemap-ai-context-*.vsix
 
       - name: Publish to Open VSX
         if: env.OVSX_PAT != ''
-        run: npx --yes ovsx@1.5.0 publish packages/extension/codemap-*.vsix --skip-duplicate -p "$OVSX_PAT"
+        run: npx --yes ovsx@1.5.0 publish packages/extension/codemap-ai-context-*.vsix --skip-duplicate -p "$OVSX_PAT"
 
       - name: Publish CLI to npm
         if: env.NPM_TOKEN != ''

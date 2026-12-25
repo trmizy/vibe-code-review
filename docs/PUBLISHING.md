@@ -31,8 +31,8 @@ Muốn đăng tay thay vì qua workflow:
 
 ```sh
 npm run package                                                   # tạo packages/extension/codemap-<phiên bản>.vsix
-npx @vscode/vsce@4.1.1 publish --packagePath packages/extension/codemap-0.2.0.vsix -p <VSCE_PAT>
-npx ovsx@1.5.0 publish packages/extension/codemap-0.2.0.vsix -p <OVSX_PAT>
+npx @vscode/vsce@4.1.1 publish --packagePath packages/extension/codemap-ai-context-0.2.0.vsix -p <VSCE_PAT>
+npx ovsx@1.5.0 publish packages/extension/codemap-ai-context-0.2.0.vsix -p <OVSX_PAT>
 npm run pack:npm && npm publish out/npm --access public
 ```
 

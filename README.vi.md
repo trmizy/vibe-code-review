@@ -13,7 +13,7 @@ Cài "CodeMap: Code Graph & AI Context" từ VS Code Marketplace, từ [Open VSX
 ```sh
 npm install
 npm run package
-code --install-extension packages/extension/codemap-0.1.1.vsix
+code --install-extension packages/extension/codemap-ai-context-0.1.2.vsix
 ```
 
 Hướng dẫn đầy đủ (5 thao tác chính, phím tắt, giới hạn, cam kết dữ liệu không rời máy) ở [packages/extension/README.md](packages/extension/README.md).
