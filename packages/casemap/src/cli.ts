@@ -3,6 +3,7 @@ import { dirname, isAbsolute, relative, resolve } from 'node:path';
 import { ConfigError, loadConfig, readSystem, UserError, type Config } from './config.js';
 import { diffRuns, formatDiff, quote, type RunDiff } from './diff.js';
 import { acceptProposal, expandNode, writeProposal } from './expand.js';
+import { buildExport, formatSplit, readManifest, splitSummary, writeExport, type ExportOptions } from './export.js';
 import { hashPaths } from './fingerprint.js';
 import { createProvider } from './providers/index.js';
 import { renderReport } from './report.js';
@@ -23,6 +24,7 @@ Commands:
       [--repeats <n>]      Attempts per case (overrides the config)
   diff [<base> [<head>]]   Compare two runs (default: the two latest). Exits with 1 if a case broke
       [--no-gate]          Exit 0 even if a case broke
+      [--split <export>]   Also count by part of an export: trained on, held out, no data
   report [<run>]           Write an HTML map of a run (default: latest, compared with the one before)
       [--base <run>|--no-base] [--out <file>]
   runs                     List saved runs
@@ -30,6 +32,9 @@ Commands:
                            related situations the tree misses. Writes a proposal file to review
       [--cases <n>] [--leaves <n>] [--out <file>]
   accept <proposal file>   Add the items marked "keep: true" to the tree (cases/added/)
+  export [<run>]           Training data from a run's passing answers (default: latest run)
+      [--out <dir>] [--format openai|trl] [--holdout <node id>]... [--holdout-share 0.2]
+      [--per-case 1] [--max-per-leaf n] [--base <run>] [--include-fallback] [--no-system]
   feedback "<text>"        Send a note about casemap itself to your collector (CASEMAP_REPORT_URL)
   version                  Print the casemap version
 
@@ -53,7 +58,7 @@ interface Args {
 export function parseArgs(argv: string[]): Args {
   const flags = new Map<string, string[]>();
   const positional: string[] = [];
-  const bool = new Set(['--no-gate', '--no-base', '--no-report', '--help', '-h']);
+  const bool = new Set(['--no-gate', '--no-base', '--no-report', '--include-fallback', '--no-system', '--help', '-h']);
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i] as string;
     if (a.startsWith('-')) {
@@ -95,6 +100,7 @@ async function main(argv: string[]): Promise<number> {
     case 'runs': return runs(findConfig(args));
     case 'expand': return expand(findConfig(args), args);
     case 'accept': return accept(findConfig(args), args);
+    case 'export': return exportRun(findConfig(args), args);
     case 'feedback': return feedback(args);
     case 'version':
       process.stdout.write(`${VERSION}\n`);
@@ -195,6 +201,8 @@ function diff(config: Config, args: Args): number {
   const headPath = resolveRun(config.runs, b ?? 'last');
   const d = diffRuns(readRun(basePath), readRun(headPath));
   printDiff(d);
+  const split = flag(args, '--split');
+  if (split) process.stdout.write(formatSplit(splitSummary(d.cases, readManifest(resolve(split))), readManifest(resolve(split))));
   return d.regressed.length && !args.flags.has('--no-gate') ? 1 : 0;
 }
 
@@ -295,6 +303,50 @@ function accept(config: Config, args: Args): number {
   for (const r of res.renamed) process.stdout.write(`Renamed a situation whose id was taken: ${r}\n`);
   if (res.leaves) process.stdout.write('The criteria of new situations are drafts: have someone who knows the domain check them.\n');
   process.stdout.write('Next: casemap run, to see how the system does on them.\n');
+  return 0;
+}
+
+function exportRun(config: Config, args: Args): number {
+  const run = readRun(resolveRun(config.runs, args.positional[0] ?? 'last'));
+  const format = flag(args, '--format') ?? 'openai';
+  if (format !== 'openai' && format !== 'trl') throw new ConfigError('--format must be openai or trl');
+  const opts: ExportOptions = {
+    perCase: count(args, '--per-case', 1, 20) || 1,
+    maxPerLeaf: count(args, '--max-per-leaf', 0, 100000),
+    includeFallback: args.flags.has('--include-fallback'),
+    system: !args.flags.has('--no-system'),
+  };
+  const holdout = args.flags.get('--holdout');
+  if (holdout) opts.holdout = holdout;
+  const share = flag(args, '--holdout-share');
+  if (share !== undefined) {
+    const n = Number(share);
+    if (!Number.isFinite(n) || n < 0 || n > 0.9) throw new ConfigError('--holdout-share must be a number from 0 to 0.9');
+    opts.holdoutShare = n;
+  }
+  const base = flag(args, '--base');
+  if (base) opts.base = readRun(resolveRun(config.runs, base));
+  const result = buildExport(run, opts);
+  const out = resolve(flag(args, '--out') ?? resolve(config.runs, '..', 'export', run.id));
+  writeExport(out, result, format);
+  const m = result.manifest;
+  const leaves = Object.entries(m.leaves);
+  const bySplit = (s: string): string[] => leaves.filter(([, l]) => l.split === s).map(([id]) => id);
+  process.stdout.write(`Exported run ${run.id}${run.label ? ` [${run.label}]` : ''} to ${rel(out)}\n`);
+  process.stdout.write(`  train.jsonl       ${m.counts.train} samples from ${bySplit('train').length} leaves\n`);
+  process.stdout.write(`  heldout.jsonl     ${m.counts.heldout} samples from ${bySplit('heldout').length} held-out leaves (do NOT train on these)\n`);
+  process.stdout.write(`  preference.jsonl  ${m.counts.preference} pairs (passing vs failing answer to the same case)\n`);
+  const sk = m.counts.skipped;
+  const skipped = Object.entries(sk).filter(([, n]) => n > 0).map(([k, n]) => `${n} ${k}`);
+  if (skipped.length) process.stdout.write(`  Left out: ${skipped.join(', ')}\n`);
+  for (const [split, text] of [['heldout', 'Held out'], ['nodata', 'No passing answer yet (nothing to learn from; still measured)']] as const) {
+    const ids = bySplit(split);
+    if (ids.length) process.stdout.write(`${text}: ${ids.join(', ')}\n`);
+  }
+  if (!m.systemIncluded) process.stdout.write('The run has no system prompt (your harness builds it), so samples hold only the conversation.\n');
+  if (m.counts.keywordOnly) process.stdout.write(`${m.counts.keywordOnly} sample(s) were checked only by keywords or patterns, not by a judge: read them before training.\n`);
+  if (run.target.provider === 'command') process.stdout.write('The answers came from your whole harness (retrieval, tools); a model trained on them sees only the conversation.\n');
+  process.stdout.write(`\nAfter training, point "target" at the trained model and run:\n  casemap run --label trained\n  casemap diff ${run.label ?? run.id} trained --split ${rel(out)}\n`);
   return 0;
 }
 

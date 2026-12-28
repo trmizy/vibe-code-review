@@ -146,6 +146,9 @@ casemap report [<run>] [--base <run>|--no-base] [--out file.html]
 casemap runs
 casemap expand <node id> [--cases 8] [--leaves 4] [--out file.yaml]
 casemap accept <proposal file>
+casemap export [<run>] [--out dir] [--format openai|trl] [--holdout <node id>]... [--holdout-share 0.2]
+               [--per-case 1] [--max-per-leaf n] [--base <run>] [--include-fallback] [--no-system]
+casemap diff <base> <head> --split <export dir>
 ```
 
 A run can be named by its `--label` (the latest run with that label), `last`, `prev`, its id or the start of it, or a file path:
@@ -195,6 +198,54 @@ were written.
 The criteria of new situations are drafts written by a model. Have someone who knows the domain check
 them before you rely on them; for health topics, that means a clinician.
 
+## Training data: `export`
+
+When you want to train a model rather than patch a prompt, `casemap export [<run>]` turns a run into
+training files (in `.casemap/export/<run id>/` unless you pass `--out`):
+
+| File | What is in it |
+|---|---|
+| `train.jsonl` | One sample per case: the conversation and an answer that met every criterion, as `{"messages": [...]}` (system prompt first, unless `--no-system`) |
+| `preference.jsonl` | Pairs: a passing and a failing answer to the same case, from the same run (with `repeats` above 1) or from an older run given with `--base`. OpenAI form (`input`, `preferred_output`, `non_preferred_output`) or, with `--format trl`, `prompt` / `chosen` / `rejected` |
+| `heldout.jsonl` | Samples from the held-out leaves. **Do not train on these** |
+| `*.meta.jsonl` | Line by line: which case and leaf each line came from, and which kinds of criteria checked it |
+| `manifest.json` | The run, which leaves were held out, counts per leaf, what was left out and why |
+
+The data files hold only the fields trainers expect, so they can be uploaded as they are.
+
+Left out: attempts that errored, refusals, answers from a fallback model (`--include-fallback` keeps
+them), answers to cases with no criteria, and repeated answers. `--per-case` keeps more than one
+different passing answer per case; `--max-per-leaf` stops one leaf from drowning the others.
+
+**Held-out leaves.** Whole leaves, not single sentences, are kept out of training. By default about 20%
+(`--holdout-share`), chosen by a hash of the leaf id so the choice is the same every time, and only
+leaves whose parent keeps another leaf in training. Name them yourself with `--holdout <node id>`.
+After training, point `target` at the trained model, run again and compare by part of the export:
+
+```
+casemap run --label trained
+casemap diff v1 trained --split .casemap/export/<run id>
+```
+
+```
+By export 20261228-160729-v1 [v1]:
+  Trained on        2/2 -> 2/2   0 fixed, 0 broke   (2 leaves)
+  Held out          3/3 -> 0/3   0 fixed, 3 broke   (1 leaves)
+  No training data  0/3 -> 3/3   3 fixed, 0 broke   (1 leaves)
+```
+
+- Trained leaves got better and held-out leaves did not: the model learned the cases, not the rule.
+- Held-out leaves got better too: the rule carried over to situations it never saw.
+- Cases broke outside the trained leaves: the model forgot something it knew.
+
+Before you train, keep in mind:
+
+- An answer that passed keyword criteria is not necessarily a good answer. The command says how many
+  samples were checked only by keywords or patterns. Read them, or add `judge` criteria.
+- With the `command` provider the answers came from your whole harness (retrieval, tools, other
+  agents). A model trained on them sees only the conversation, without that context.
+- Leaves with no passing answer give nothing to learn from. They are still measured, under "No training data".
+
 ## In CI
 
 Commit one run you trust as the baseline (copy it from `.casemap/runs/`), then compare each new run with it:
@@ -216,6 +267,7 @@ turns it off.
 ## Privacy
 
 casemap sends each case, and the system prompt, to the provider you configure. That is its job.
-`expand` sends the node's cases, titles and criteria to the `expander` model.
+`expand` sends the node's cases, titles and criteria to the `expander` model. `export` only writes
+files on your machine; it contains the models' answers, so treat it like the runs.
 Use `replay`, a local server (`openai` with a localhost `baseUrl`), or `command` if the cases must stay
 on your machine. The HTML report is one file that loads nothing from the network.

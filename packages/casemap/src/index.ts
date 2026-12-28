@@ -9,3 +9,4 @@ export { diffRuns, formatDiff, type RunDiff, type CaseChange, type NodeChange } 
 export { saveRun, readRun, listRuns, resolveRun } from './store.js';
 export { renderReport, buildReportData, squarify } from './report.js';
 export { buildExpandPrompt, parseExpandReply, expandNode, writeProposal, acceptProposal, slug, type Proposal, type ProposedCase, type ProposedLeaf, type AcceptResult } from './expand.js';
+export { buildExport, writeExport, readManifest, pickHoldout, splitSummary, formatSplit, type ExportOptions, type ExportResult, type ExportManifest, type Sample, type Pair, type SplitRow } from './export.js';
