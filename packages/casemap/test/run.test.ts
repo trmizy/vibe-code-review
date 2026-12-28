@@ -6,7 +6,7 @@ import { hashPaths } from '../src/fingerprint.js';
 import { diffRuns, formatDiff } from '../src/diff.js';
 import { createProvider, type Provider } from '../src/providers/index.js';
 import { renderReport, buildReportData, scriptJson, squarify } from '../src/report.js';
-import { runTree, systemHash } from '../src/run.js';
+import { planRun, runTree, systemHash } from '../src/run.js';
 import { listRuns, readRun, resolveRun, saveRun } from '../src/store.js';
 import { loadTree } from '../src/tree.js';
 import type { RunFile } from '../src/types.js';
@@ -266,5 +266,19 @@ describe('diff warns when cases ran once', () => {
     const thrice = (t: Provider): Promise<RunFile> => runTree(tree, { target: t, repeats: 3, passThreshold: 1, concurrency: 1 });
     expect(formatDiff(diffRuns(await once(good), await once(bad)))).toContain('ran only 1 time(s) each');
     expect(formatDiff(diffRuns(await thrice(good), await thrice(bad)))).not.toContain('Warning');
+  });
+});
+
+describe('planRun (run --dry-run)', () => {
+  it('counts target calls, judge calls per judge rule, and calls per top-level node', () => {
+    const dir = tempDir({
+      'a.yaml': 'id: a\nrubric: [{judge: polite}]\nchildren:\n  - id: x\n    rubric: [{judge: calm}, {includes: [ok]}]\n    cases: [one, two]\n  - id: y\n    cases: [three]\n',
+      'b.yaml': 'id: b\ncases: [four]\n',
+    });
+    const { tree } = loadTree(dir);
+    const plan = planRun(tree, 3);
+    expect(plan).toMatchObject({ cases: 4, repeats: 3, targetCalls: 12, judgeCalls: 2 * 2 * 3 + 1 * 3 });
+    expect(plan.byRoot).toEqual([{ id: 'a', cases: 3, calls: 2 * 3 * 3 + 3 * 2 }, { id: 'b', cases: 1, calls: 3 }]);
+    expect(planRun(tree, 1, ['a/y'])).toMatchObject({ cases: 1, targetCalls: 1, judgeCalls: 1 });
   });
 });

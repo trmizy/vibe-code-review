@@ -4,7 +4,7 @@ export { loadTree, buildTree, effectiveRubric, coverage, caseId, type Coverage, 
 export { checkText, criterionLabel, parseJudge } from './criteria.js';
 export { loadConfig, parseConfig, readSystem, ConfigError, type Config, type ProviderConfig } from './config.js';
 export { createProvider, type Provider, type Reply, type CompletionRequest } from './providers/index.js';
-export { runTree, selectCases, systemHash, type RunOptions } from './run.js';
+export { runTree, selectCases, systemHash, planRun, type RunOptions, type RunPlan } from './run.js';
 export { diffRuns, formatDiff, type RunDiff, type CaseChange, type NodeChange } from './diff.js';
 export { saveRun, readRun, listRuns, resolveRun } from './store.js';
 export { renderReport, buildReportData, squarify } from './report.js';

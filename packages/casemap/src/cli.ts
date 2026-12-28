@@ -8,7 +8,7 @@ import { hashPaths } from './fingerprint.js';
 import { createProvider } from './providers/index.js';
 import { renderReport } from './report.js';
 import { crashPayload, feedbackPayload, reportTarget, sendReport, VERSION } from './reporting.js';
-import { runTree, selectCases } from './run.js';
+import { planRun, runTree, selectCases } from './run.js';
 import { listRuns, readRun, resolveRun, saveRun } from './store.js';
 import { coverage, loadTree } from './tree.js';
 
@@ -22,6 +22,7 @@ Commands:
                            Exits with 1 if some case got no reply (ERROR)
       [--only <node id>]   Only this node and the nodes below it (repeatable)
       [--repeats <n>]      Attempts per case (overrides the config)
+      [--dry-run]          Count the model calls it would make, and stop
   diff [<base> [<head>]]   Compare two runs (default: the two latest). Exits with 1 if a case broke
       [--no-gate]          Exit 0 even if a case broke
       [--split <export>]   Also count by part of an export: trained on, held out, no data
@@ -59,7 +60,7 @@ interface Args {
 export function parseArgs(argv: string[]): Args {
   const flags = new Map<string, string[]>();
   const positional: string[] = [];
-  const bool = new Set(['--no-gate', '--no-base', '--no-report', '--include-fallback', '--no-system', '--help', '-h']);
+  const bool = new Set(['--dry-run', '--no-gate', '--no-base', '--no-report', '--include-fallback', '--no-system', '--help', '-h']);
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i] as string;
     if (a.startsWith('-')) {
@@ -147,6 +148,17 @@ async function run(config: Config, args: Args): Promise<number> {
   if (selected.length === 0) {
     process.stderr.write(only ? `No case under ${only.join(', ')}\n` : 'There are no cases yet.\n');
     return 1;
+  }
+  if (args.flags.has('--dry-run')) {
+    const plan = planRun(tree, repeats, only);
+    const total = plan.targetCalls + plan.judgeCalls;
+    process.stdout.write(`Dry run: nothing is sent.\n`);
+    process.stdout.write(`  ${plan.cases} cases x ${plan.repeats} attempts = ${plan.targetCalls} calls to the target (${config.target.provider}${config.target.model ? ` / ${config.target.model}` : ''})\n`);
+    if (plan.judgeCalls) process.stdout.write(`  up to ${plan.judgeCalls} calls to the judge (${config.judge ? `${config.judge.provider}${config.judge.model ? ` / ${config.judge.model}` : ''}` : 'not configured!'})\n`);
+    process.stdout.write(`  total: up to ${total} model calls\n`);
+    if (plan.byRoot.length > 1) for (const r of plan.byRoot) process.stdout.write(`    ${r.id}: ${r.cases} cases, ${r.calls} calls\n`);
+    if (config.target.provider === 'command') process.stdout.write('  Calls your harness makes inside each request (several agents, embeddings, retries) are not counted.\n');
+    return 0;
   }
   const label = flag(args, '--label');
   const target = createProvider(config.target, config.dir);

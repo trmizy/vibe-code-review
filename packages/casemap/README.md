@@ -155,6 +155,7 @@ so you can tell them apart. Set `fallbacks: false` to test the configured model 
 ```
 casemap validate                      check the case files; list leaves with no case and thin leaves
 casemap run [--label v2] [--only <node id>] [--repeats n]     exit 1 if a case got no reply
+casemap run --dry-run [--only <node id>] [--repeats n]       count the model calls, send nothing
 casemap diff [<base> [<head>]]        default: the two latest runs; exit 1 if a case broke (--no-gate to skip)
 casemap report [<run>] [--base <run>|--no-base] [--out file.html]
 casemap runs
@@ -167,6 +168,10 @@ casemap diff <base> <head> --split <export dir>
 
 A run can be named by its `--label` (the latest run with that label), `last`, `prev`, its id or the start of it, or a file path:
 `casemap diff baseline after-fix`. With `repeats` below 3, `diff` warns that broke and fixed may be noise.
+
+Before a run that costs money, `casemap run --dry-run` prints how many calls it would make: cases x
+repeats to the target, plus up to one judge call per `judge` rule per attempt. Calls your harness makes
+inside each request (several agents, embeddings) are not visible to casemap and not counted.
 
 Runs are saved in `.casemap/runs/` next to the config. Add `.casemap/` to `.gitignore`, or commit the
 runs you want to keep as a baseline.

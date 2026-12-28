@@ -25,6 +25,37 @@ export function selectCases(tree: CaseTree, only?: string[]): CaseDef[] {
   return tree.cases.filter((c) => only.some((p) => c.nodeId === p || c.nodeId.startsWith(`${p}/`)));
 }
 
+export interface RunPlan {
+  cases: number;
+  repeats: number;
+  /** Requests to the system under test. */
+  targetCalls: number;
+  /** Most requests to the judge (one per judge rule per attempt; fewer when a reply is refused). */
+  judgeCalls: number;
+  /** Cases per top-level node, for a quick look at where the calls go. */
+  byRoot: { id: string; cases: number; calls: number }[];
+}
+
+/** What `run` would send, without sending anything. */
+export function planRun(tree: CaseTree, repeats: number, only?: string[]): RunPlan {
+  const cases = selectCases(tree, only);
+  let judgeCalls = 0;
+  const roots = new Map<string, { cases: number; calls: number }>();
+  for (const c of cases) {
+    const judges = effectiveRubric(tree, c).filter((r) => r.kind === 'judge').length;
+    judgeCalls += judges * repeats;
+    const root = c.nodeId.split('/')[0] as string;
+    const r = roots.get(root) ?? { cases: 0, calls: 0 };
+    r.cases++;
+    r.calls += repeats * (1 + judges);
+    roots.set(root, r);
+  }
+  return {
+    cases: cases.length, repeats, targetCalls: cases.length * repeats, judgeCalls,
+    byRoot: [...roots.entries()].map(([id, r]) => ({ id, ...r })),
+  };
+}
+
 export function systemHash(system: string | undefined): string {
   return createHash('sha256').update(system ?? '').digest('hex').slice(0, 12);
 }
