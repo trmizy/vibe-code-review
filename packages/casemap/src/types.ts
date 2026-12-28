@@ -4,14 +4,35 @@ export interface ChatMessage {
   content: string;
 }
 
-/** One rule an answer must meet. Exactly one of the check keys is set. */
-export type Criterion =
-  | { kind: 'includes'; any: string[]; note?: string }
-  | { kind: 'includesAll'; all: string[]; note?: string }
-  | { kind: 'excludes'; none: string[]; note?: string }
-  | { kind: 'regex'; pattern: string; note?: string }
-  | { kind: 'notRegex'; pattern: string; note?: string }
-  | { kind: 'judge'; text: string; note?: string };
+/**
+ * One rule an answer must meet. Exactly one of the check keys is set.
+ * With `step`, a text rule checks what that agent or tool of the trace produced instead of the final reply.
+ */
+export type TextCriterion =
+  | { kind: 'includes'; any: string[]; note?: string; step?: string }
+  | { kind: 'includesAll'; all: string[]; note?: string; step?: string }
+  | { kind: 'excludes'; none: string[]; note?: string; step?: string }
+  | { kind: 'regex'; pattern: string; note?: string; step?: string }
+  | { kind: 'notRegex'; pattern: string; note?: string; step?: string };
+
+/** Rules about which agents and tools ran (they need a trace from the system). */
+export type TraceCriterion =
+  | { kind: 'calls'; names: string[]; note?: string }
+  | { kind: 'notCalls'; names: string[]; note?: string }
+  | { kind: 'order'; names: string[]; note?: string };
+
+export type Criterion = TextCriterion | TraceCriterion | { kind: 'judge'; text: string; note?: string; step?: string };
+
+/** One step of a multi-agent or tool-using system: an agent's turn or a tool call. */
+export interface TraceStep {
+  /** Agent or tool name, as criteria refer to it with `step`, `calls`, `notCalls` and `order`. */
+  name: string;
+  /** "agent", "tool", or whatever the system calls it. */
+  type?: string;
+  input?: string;
+  output?: string;
+  ms?: number;
+}
 
 export interface CaseDef {
   /** Stable id: `<node id>#<hash of the conversation>`. */
@@ -52,6 +73,8 @@ export interface CheckResult {
   label: string;
   pass: boolean;
   detail?: string;
+  /** Where the rule looked: a step name, "trace" for calls/notCalls/order; absent for the final reply. */
+  step?: string;
 }
 
 export interface Attempt {
@@ -64,6 +87,8 @@ export interface Attempt {
   servedBy?: string;
   /** True when a fallback model answered instead of the configured one. */
   fallback?: boolean;
+  /** Steps the system reported (command or replay provider). */
+  trace?: TraceStep[];
   ms: number;
 }
 

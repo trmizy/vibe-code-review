@@ -1,0 +1,7 @@
+# Same assistant after a triage "refactor" (agent.mjs --v2).
+cases: cases
+repeats: 1
+target:
+  provider: command
+  command: ["node", "agent.mjs", "--v2"]
+  fingerprint: ["agent.mjs", "casemap.v2.yaml"]

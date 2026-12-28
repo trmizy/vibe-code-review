@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, isAbsolute, relative, resolve } from 'node:path';
 import { ConfigError, loadConfig, readSystem, UserError, type Config } from './config.js';
-import { diffRuns, formatDiff, quote, type RunDiff } from './diff.js';
+import { diffRuns, earliestFailing, failingSteps, formatDiff, formatSteps, quote, type RunDiff } from './diff.js';
 import { acceptProposal, expandNode, writeProposal } from './expand.js';
 import { buildExport, formatSplit, readManifest, splitSummary, writeExport, type ExportOptions } from './export.js';
 import { hashPaths } from './fingerprint.js';
@@ -35,6 +35,7 @@ Commands:
   export [<run>]           Training data from a run's passing answers (default: latest run)
       [--out <dir>] [--format openai|trl] [--holdout <node id>]... [--holdout-share 0.2]
       [--per-case 1] [--max-per-leaf n] [--base <run>] [--include-fallback] [--no-system]
+      [--step <name>]      Data for one agent of a multi-agent system: its input and output
   feedback "<text>"        Send a note about casemap itself to your collector (CASEMAP_REPORT_URL)
   version                  Print the casemap version
 
@@ -177,6 +178,12 @@ async function run(config: Config, args: Args): Promise<number> {
   for (const c of result.cases.filter((x) => x.status === 'fail')) {
     const input = c.messages.at(-1)?.content ?? '';
     process.stdout.write(`  FAIL ${c.nodeId}  ${quote(input)}  ${c.passes}/${c.attempts.length - c.errors}\n`);
+  }
+  const failingCases = result.cases.filter((x) => x.status === 'fail');
+  const failing = failingSteps(failingCases);
+  if (failing.some((f) => f.step !== '')) {
+    process.stdout.write(`  Where they fail (cases): ${formatSteps(failing)}\n`);
+    process.stdout.write(`  Earliest failing step (look here first): ${formatSteps(earliestFailing(failingCases))}\n`);
   }
   if (errored.length) {
     const reasons = new Map<string, number>();
@@ -326,6 +333,8 @@ function exportRun(config: Config, args: Args): number {
   }
   const base = flag(args, '--base');
   if (base) opts.base = readRun(resolveRun(config.runs, base));
+  const step = flag(args, '--step');
+  if (step) opts.step = step;
   const result = buildExport(run, opts);
   const out = resolve(flag(args, '--out') ?? resolve(config.runs, '..', 'export', run.id));
   writeExport(out, result, format);
@@ -343,9 +352,10 @@ function exportRun(config: Config, args: Args): number {
     const ids = bySplit(split);
     if (ids.length) process.stdout.write(`${text}: ${ids.join(', ')}\n`);
   }
-  if (!m.systemIncluded) process.stdout.write('The run has no system prompt (your harness builds it), so samples hold only the conversation.\n');
+  if (m.step) process.stdout.write(`Samples are the input and output of step "${m.step}" where every rule on that step passed.${m.counts.train + m.counts.heldout === 0 ? ' None found: add rules with "step: ' + m.step + '" and make the trace include each step\'s "input".' : ''}\n`);
+  else if (!m.systemIncluded) process.stdout.write('The run has no system prompt (your harness builds it), so samples hold only the conversation.\n');
   if (m.counts.keywordOnly) process.stdout.write(`${m.counts.keywordOnly} sample(s) were checked only by keywords or patterns, not by a judge: read them before training.\n`);
-  if (run.target.provider === 'command') process.stdout.write('The answers came from your whole harness (retrieval, tools); a model trained on them sees only the conversation.\n');
+  if (run.target.provider === 'command' && !m.step) process.stdout.write('The answers came from your whole harness (retrieval, tools); a model trained on them sees only the conversation.\n');
   process.stdout.write(`\nAfter training, point "target" at the trained model and run:\n  casemap run --label trained\n  casemap diff ${run.label ?? run.id} trained --split ${rel(out)}\n`);
   return 0;
 }

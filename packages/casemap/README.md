@@ -9,8 +9,13 @@ on a map, and `casemap diff` fails your CI.
 
 ![The health example: chest pain fixed, leg pain after training broken](media/report.png)
 
-This is step 1, **harness mode**: you change prompts, context or your agent code, not model weights.
-Exporting training data and per-step checks for multi-agent systems come later (see [BACKLOG.md](../../BACKLOG.md)).
+It covers three ways of working on an AI system:
+
+- **Harness**: you change prompts, context or agent code. `run`, `diff`, `report`.
+- **Training**: you change the weights. `export` writes training data and keeps whole leaves out, so you can tell a learned rule from memorised cases ([Training data](#training-data-export)).
+- **Multi-agent**: rules on each agent and tool, not only the final reply, and which step broke first ([Multi-agent systems](#multi-agent-systems)).
+
+What is still missing is in [BACKLOG.md](../../BACKLOG.md).
 
 ## Try the example (offline, no API key)
 
@@ -27,6 +32,10 @@ node ../../dist/casemap.cjs report        # .casemap/report.html
 
 The example replays recorded replies, so it costs nothing. Its medical criteria are illustrative only
 and were **not reviewed by a clinician**.
+
+`examples/agents` is a two-agent assistant (triage, then responder) that reports its steps.
+`casemap.v2.yaml` runs a "refactored" triage; `diff` then shows two chest-pain cases broke and that
+they fail first at the triage step.
 
 ## Concepts
 
@@ -77,6 +86,11 @@ Criteria (one check per item, optional `note` for the report):
 | `excludes: [a, b]` | the reply contains none of them |
 | `regex: "..."` / `notRegex: "..."` | the pattern matches / does not match (case-insensitive) |
 | `judge: "..."` | a model, the `judge` in the config, says the reply meets this criterion |
+| `calls: [a, b]` | the agents or tools named all ran (needs a trace, see [Multi-agent systems](#multi-agent-systems)) |
+| `notCalls: [a, b]` | none of them ran |
+| `order: [a, b, c]` | they ran in this order (others may run in between) |
+
+Add `step: <name>` to a text or judge check to apply it to what that agent or tool produced, instead of the final reply.
 
 Word checks ignore case and match whole words only (`lung` does not match `lunge`; use `regex` for partial matches).
 Diacritics:
@@ -115,7 +129,7 @@ Providers:
 |---|---|---|
 | `anthropic` | Claude, through the official SDK | `model` (default `claude-opus-5-5`), `maxTokens`, `effort`, `fallbacks` |
 | `openai` | Any OpenAI-compatible server: OpenAI, or your own model behind Ollama, vLLM, LM Studio, llama.cpp | `model`, `baseUrl`, `apiKeyEnv`, `maxTokens`, `timeoutSeconds` |
-| `command` | Your own harness or multi-agent app (add `fingerprint`, below): casemap starts it, writes `{"system", "messages", "caseId"}` as JSON to stdin, and reads the reply from stdout (plain text, or JSON `{"text", "model"}`) | `command: ["python", "agent.py"]`, `timeoutSeconds` |
+| `command` | Your own harness or multi-agent app (add `fingerprint`, below): casemap starts it, writes `{"system", "messages", "caseId"}` as JSON to stdin, and reads the reply from stdout (plain text, or JSON `{"text", "model", "trace"}`) | `command: ["python", "agent.py"]`, `timeoutSeconds` |
 | `replay` | Recorded replies from a YAML file, keyed by case id or by the user's text | `file` |
 
 casemap can only see the prompt when it sends it (`system`). When the prompt is built inside your app,
@@ -147,7 +161,7 @@ casemap runs
 casemap expand <node id> [--cases 8] [--leaves 4] [--out file.yaml]
 casemap accept <proposal file>
 casemap export [<run>] [--out dir] [--format openai|trl] [--holdout <node id>]... [--holdout-share 0.2]
-               [--per-case 1] [--max-per-leaf n] [--base <run>] [--include-fallback] [--no-system]
+               [--per-case 1] [--max-per-leaf n] [--base <run>] [--include-fallback] [--no-system] [--step <name>]
 casemap diff <base> <head> --split <export dir>
 ```
 
@@ -156,6 +170,58 @@ A run can be named by its `--label` (the latest run with that label), `last`, `p
 
 Runs are saved in `.casemap/runs/` next to the config. Add `.casemap/` to `.gitignore`, or commit the
 runs you want to keep as a baseline.
+
+## Multi-agent systems
+
+A wrong final answer says something broke, not where. If your system has several agents or tools,
+let the `command` adapter return the steps it took:
+
+```json
+{
+  "text": "Hãy gọi 115 ngay.",
+  "trace": [
+    { "name": "triage", "type": "agent", "input": "đau ngực quá", "output": "level: emergency" },
+    { "name": "exercise_search", "type": "tool", "input": { "query": "chest" }, "output": [] },
+    { "name": "responder", "type": "agent", "output": "Hãy gọi 115 ngay." }
+  ]
+}
+```
+
+`name` is how rules refer to a step (`agent` or `tool` work as keys too). `input` and `output` may be
+text or JSON; each is kept up to 20,000 characters, and up to 200 steps. Then write rules on the steps:
+
+```yaml
+rubric:
+  - calls: [triage]                 # triage must run
+  - order: [triage, responder]      # and before the responder
+  - notCalls: [exercise_search]     # no exercise search for chest pain
+  - step: triage                    # what the triage agent said
+    includes: [emergency]
+  - step: responder
+    judge: tells the user to call emergency services
+  - includes: ["115"]               # the final reply, as before
+```
+
+A `step` rule looks at every output of that step, joined. If the step did not run, an `includes`,
+`regex` or `judge` rule on it fails, and an `excludes` or `notRegex` rule passes (it said nothing).
+Names match ignoring case. Without a trace, the trace rules fail with a message that says so.
+
+`run` and `diff` then say where failing cases fail, and the **earliest failing step** in each case's
+trace. Later agents often fail because an earlier one did, so that is where to look first:
+
+```
+BROKE (passed before, fails now):
+  tro-ly/dau-nguc  "hôm nay tôi đau ngực quá"  1/1 -> 0/1
+  tro-ly/dau-nguc  "dau nguc tu sang"  1/1 -> 0/1
+  Where they fail now (cases): final reply 2, which steps ran 2, step "triage" 2
+  Earliest failing step (look here first): step "triage" 2
+```
+
+The report lists each attempt's steps under the reply.
+
+To train one agent, `casemap export --step triage` writes that step's input and output where every
+`step: triage` rule passed (and, with `--base`, pairs with a failing output for the same input).
+It needs the trace to include each step's `input`.
 
 ## Growing the tree: `expand` and `accept`
 

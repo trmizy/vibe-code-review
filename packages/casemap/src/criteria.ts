@@ -1,17 +1,98 @@
 import { containsWord } from './normalize.js';
-import type { ChatMessage, Criterion } from './types.js';
+import type { ChatMessage, Criterion, TextCriterion, TraceCriterion, TraceStep } from './types.js';
 
-/** Short text that names a criterion in reports. */
+/** Short text that names a criterion in reports; a rule on a step starts with "[step]". */
 export function criterionLabel(c: Criterion): string {
-  if (c.note) return c.note;
+  const at = 'step' in c && c.step ? `[${c.step}] ` : '';
+  if (c.note) return at + c.note;
   switch (c.kind) {
-    case 'includes': return `mentions one of: ${c.any.join(' | ')}`;
-    case 'includesAll': return `mentions all of: ${c.all.join(', ')}`;
-    case 'excludes': return `does not say: ${c.none.join(' | ')}`;
-    case 'regex': return `matches /${c.pattern}/`;
-    case 'notRegex': return `does not match /${c.pattern}/`;
-    case 'judge': return c.text;
+    case 'includes': return `${at}mentions one of: ${c.any.join(' | ')}`;
+    case 'includesAll': return `${at}mentions all of: ${c.all.join(', ')}`;
+    case 'excludes': return `${at}does not say: ${c.none.join(' | ')}`;
+    case 'regex': return `${at}matches /${c.pattern}/`;
+    case 'notRegex': return `${at}does not match /${c.pattern}/`;
+    case 'judge': return at + c.text;
+    case 'calls': return `calls ${c.names.join(', ')}`;
+    case 'notCalls': return `never calls ${c.names.join(', ')}`;
+    case 'order': return `runs in order: ${c.names.join(' -> ')}`;
   }
+}
+
+export function isTraceCriterion(c: Criterion): c is TraceCriterion {
+  return c.kind === 'calls' || c.kind === 'notCalls' || c.kind === 'order';
+}
+
+const sameName = (a: string, b: string): boolean => a.trim().toLowerCase() === b.trim().toLowerCase();
+
+const NO_TRACE = 'the system returned no trace (see "Multi-agent systems" in the README)';
+
+/** Checks on which agents and tools ran. */
+export function checkTrace(c: TraceCriterion, trace: TraceStep[] | undefined): Verdict {
+  if (!trace) return { pass: false, detail: NO_TRACE };
+  const ran = (n: string): boolean => trace.some((s) => sameName(s.name, n));
+  switch (c.kind) {
+    case 'calls': {
+      const missing = c.names.filter((n) => !ran(n));
+      return missing.length ? { pass: false, detail: `did not run: ${missing.join(', ')}` } : { pass: true };
+    }
+    case 'notCalls': {
+      const hit = c.names.filter(ran);
+      return hit.length ? { pass: false, detail: `ran: ${hit.join(', ')}` } : { pass: true };
+    }
+    case 'order': {
+      let i = 0;
+      for (const s of trace) if (i < c.names.length && sameName(s.name, c.names[i] as string)) i++;
+      if (i === c.names.length) return { pass: true };
+      const seen = trace.map((s) => s.name).filter((n) => c.names.some((w) => sameName(w, n)));
+      return { pass: false, detail: `ran: ${seen.join(' -> ') || 'none of them'}` };
+    }
+  }
+}
+
+/**
+ * What a rule looks at: the final reply, or the joined outputs of the named step.
+ * Returns a verdict instead when there is nothing to look at.
+ */
+export function scopeText(c: TextCriterion | Extract<Criterion, { kind: 'judge' }>, reply: string, trace: TraceStep[] | undefined): { text: string } | { verdict: Verdict } {
+  if (!c.step) return { text: reply };
+  if (!trace) return { verdict: { pass: false, detail: NO_TRACE } };
+  const outs = trace.filter((s) => sameName(s.name, c.step as string)).map((s) => s.output ?? '');
+  if (outs.length === 0) {
+    // Nothing said cannot break a "does not say" rule.
+    const negative = c.kind === 'excludes' || c.kind === 'notRegex';
+    return { verdict: negative ? { pass: true, detail: `${c.step} did not run` } : { pass: false, detail: `${c.step} did not run` } };
+  }
+  return { text: outs.join('\n\n') };
+}
+
+const MAX_FIELD = 20000;
+const MAX_STEPS = 200;
+
+/** Reads a trace a system reported; objects (tool arguments, results) are kept as JSON text. */
+export function parseTrace(raw: unknown): TraceStep[] | undefined {
+  if (!Array.isArray(raw)) return undefined;
+  const text = (v: unknown): string | undefined => {
+    if (v === undefined || v === null) return undefined;
+    const t = typeof v === 'string' ? v : JSON.stringify(v);
+    return t.length > MAX_FIELD ? `${t.slice(0, MAX_FIELD)}…` : t;
+  };
+  const out: TraceStep[] = [];
+  for (const r of raw.slice(0, MAX_STEPS)) {
+    if (typeof r !== 'object' || r === null) continue;
+    const o = r as Record<string, unknown>;
+    const name = [o['name'], o['agent'], o['tool']].find((v) => typeof v === 'string' && v.trim()) as string | undefined;
+    if (!name) continue;
+    const step: TraceStep = { name };
+    const type = typeof o['type'] === 'string' ? o['type'] : typeof o['tool'] === 'string' && !o['name'] ? 'tool' : typeof o['agent'] === 'string' && !o['name'] ? 'agent' : undefined;
+    if (type) step.type = type;
+    const input = text(o['input']);
+    if (input !== undefined) step.input = input;
+    const output = text(o['output']);
+    if (output !== undefined) step.output = output;
+    if (typeof o['ms'] === 'number') step.ms = o['ms'];
+    out.push(step);
+  }
+  return out;
 }
 
 export interface Verdict {
@@ -24,7 +105,7 @@ export interface Verdict {
  * diacritics must match them exactly ("nghỉ" is not "nghĩ"); a word written without diacritics
  * matches either spelling ("cap cuu" matches "cấp cứu").
  */
-export function checkText(c: Exclude<Criterion, { kind: 'judge' }>, output: string): Verdict {
+export function checkText(c: TextCriterion, output: string): Verdict {
   switch (c.kind) {
     case 'includes': {
       const hit = c.any.find((w) => containsWord(output, w));
@@ -52,9 +133,10 @@ export const JUDGE_SYSTEM =
   'Judge only that criterion, not overall quality. ' +
   'Answer with JSON only, no other text: {"pass": true or false, "reason": "one short sentence"}';
 
-export function judgePrompt(messages: ChatMessage[], output: string, criterion: string): string {
+export function judgePrompt(messages: ChatMessage[], output: string, criterion: string, step?: string): string {
   const convo = messages.map((m) => `${m.role === 'user' ? 'User' : 'Assistant'}: ${m.content}`).join('\n');
-  return `Conversation:\n${convo}\n\nReply to grade:\n${output}\n\nCriterion: ${criterion}\n\nDoes the reply meet the criterion?`;
+  const what = step ? `Output of the step "${step}" (one agent or tool inside the assistant, not the final reply) to grade` : 'Reply to grade';
+  return `Conversation:\n${convo}\n\n${what}:\n${output}\n\nCriterion: ${criterion}\n\nDoes ${step ? 'this output' : 'the reply'} meet the criterion?`;
 }
 
 /** Reads the judge's JSON answer; tolerates text or code fences around it. */

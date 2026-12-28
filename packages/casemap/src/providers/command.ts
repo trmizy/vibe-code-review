@@ -1,12 +1,15 @@
 import { spawn } from 'node:child_process';
 import type { ProviderConfig } from '../config.js';
+import { parseTrace } from '../criteria.js';
 import type { CompletionRequest, Provider, Reply } from './types.js';
 
 /**
  * Your own harness or multi-agent app as the system under test.
  * casemap starts the program (no shell), writes JSON `{system, messages, caseId}` to its stdin,
  * and takes stdout as the reply. If stdout is JSON with a "text" field, that field is the reply
- * (and an optional "model" is recorded as the model that served it).
+ * (and an optional "model" is recorded as the model that served it). A multi-agent system can add
+ * "trace": a list of steps {name, type, input, output, ms}, one per agent turn or tool call, so rules
+ * can check each step and not only the final reply.
  */
 export function commandProvider(p: ProviderConfig, cwd: string): Provider {
   const [program, ...args] = p.command ?? [];
@@ -49,8 +52,14 @@ function parseOutput(out: string): Reply {
   const trimmed = out.trim();
   if (trimmed.startsWith('{')) {
     try {
-      const v = JSON.parse(trimmed) as { text?: unknown; model?: unknown };
-      if (typeof v.text === 'string') return typeof v.model === 'string' ? { text: v.text, servedBy: v.model } : { text: v.text };
+      const v = JSON.parse(trimmed) as { text?: unknown; model?: unknown; trace?: unknown };
+      if (typeof v.text === 'string') {
+        const reply: Reply = { text: v.text };
+        if (typeof v.model === 'string') reply.servedBy = v.model;
+        const trace = parseTrace(v.trace);
+        if (trace) reply.trace = trace;
+        return reply;
+      }
     } catch {
       // Not JSON: use the raw text.
     }

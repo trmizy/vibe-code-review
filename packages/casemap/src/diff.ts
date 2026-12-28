@@ -52,6 +52,57 @@ export interface RunDiff {
   onlyInHead: string[];
   /** Every node with at least one compared case below it, regressions first. */
   nodes: NodeChange[];
+  /** Where the broken cases fail now: final reply, a step, or which steps ran. */
+  brokeAt: StepCount[];
+  /** The earliest failing place in each broken case's trace. */
+  brokeFirstAt: StepCount[];
+}
+
+export interface StepCount {
+  /** "" for the final reply, "trace" for calls/notCalls/order, else the step name. */
+  step: string;
+  /** Cases with at least one failing check there. */
+  cases: number;
+}
+
+/**
+ * Counts, per place (final reply, each step, the trace), how many of the given cases have a failing
+ * check there in some attempt. Tells which agent or tool to look at first.
+ */
+export function failingSteps(cases: CaseResult[]): StepCount[] {
+  const acc = new Map<string, number>();
+  for (const c of cases) {
+    const places = new Set<string>();
+    for (const a of c.attempts) if (!a.error) for (const k of a.checks) if (!k.pass) places.add(k.step ?? '');
+    for (const p of places) acc.set(p, (acc.get(p) ?? 0) + 1);
+  }
+  return [...acc.entries()].map(([step, n]) => ({ step, cases: n })).sort((a, b) => b.cases - a.cases || a.step.localeCompare(b.step));
+}
+
+/**
+ * For each case, the earliest place in its trace where a rule failed: a step with a failing
+ * `step:` rule, else the final reply, else "trace" when only calls/notCalls/order failed.
+ * Agents later in the chain often fail because an earlier one did, so this is where to look first.
+ */
+export function earliestFailing(cases: CaseResult[]): StepCount[] {
+  const acc = new Map<string, number>();
+  for (const c of cases) {
+    const a = c.attempts.find((x) => !x.error && !x.pass);
+    if (!a) continue;
+    const failed = a.checks.filter((k) => !k.pass);
+    const named = failed.filter((k) => k.step && k.step !== 'trace').map((k) => k.step as string);
+    const pos = (name: string): number => {
+      const i = (a.trace ?? []).findIndex((t) => t.name.trim().toLowerCase() === name.trim().toLowerCase());
+      return i < 0 ? Number.MAX_SAFE_INTEGER : i;
+    };
+    const first = named.sort((x, y) => pos(x) - pos(y))[0] ?? (failed.some((k) => k.step === undefined) ? '' : 'trace');
+    acc.set(first, (acc.get(first) ?? 0) + 1);
+  }
+  return [...acc.entries()].map(([step, n]) => ({ step, cases: n })).sort((a, b) => b.cases - a.cases || a.step.localeCompare(b.step));
+}
+
+export function formatSteps(counts: StepCount[]): string {
+  return counts.map((c) => `${c.step === '' ? 'final reply' : c.step === 'trace' ? 'which steps ran' : `step "${c.step}"`} ${c.cases}`).join(', ');
 }
 
 export function diffRuns(base: RunFile, head: RunFile): RunDiff {
@@ -94,6 +145,8 @@ export function diffRuns(base: RunFile, head: RunFile): RunDiff {
     onlyInBase: base.cases.filter((c) => !headIds.has(c.id)).map((c) => c.id),
     onlyInHead: head.cases.filter((c) => !baseById.has(c.id)).map((c) => c.id),
     nodes: nodeChanges(cases, head.nodes),
+    brokeAt: failingSteps(head.cases.filter((c) => cases.some((x) => x.id === c.id && x.change === 'regressed'))),
+    brokeFirstAt: earliestFailing(head.cases.filter((c) => cases.some((x) => x.id === c.id && x.change === 'regressed'))),
   };
 }
 
@@ -160,6 +213,10 @@ export function formatDiff(d: RunDiff): string {
   if (d.regressed.length) {
     lines.push('', 'BROKE (passed before, fails now):');
     d.regressed.forEach((c) => lines.push(row(c)));
+    if (d.brokeAt.some((b) => b.step !== '')) {
+      lines.push(`  Where they fail now (cases): ${formatSteps(d.brokeAt)}`);
+      lines.push(`  Earliest failing step (look here first): ${formatSteps(d.brokeFirstAt)}`);
+    }
   }
   if (d.fixed.length) {
     lines.push('', 'Fixed:');

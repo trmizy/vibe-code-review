@@ -45,7 +45,7 @@ export interface ReportCase {
   messages: { role: string; content: string }[];
   status: 'pass' | 'fail' | 'error';
   passes: number;
-  attempts: { output: string; pass: boolean; error?: string; refusal?: boolean; servedBy?: string; fallback?: boolean; checks: { label: string; pass: boolean; detail?: string }[] }[];
+  attempts: { output: string; pass: boolean; error?: string; refusal?: boolean; servedBy?: string; fallback?: boolean; checks: { label: string; pass: boolean; detail?: string }[]; trace?: { name: string; type?: string; output?: string }[] }[];
   change?: Change;
 }
 
@@ -153,6 +153,7 @@ export function buildReportData(head: RunFile, base?: RunFile): ReportData {
           ...(a.refusal ? { refusal: true } : {}),
           ...(a.servedBy ? { servedBy: a.servedBy } : {}),
           ...(a.fallback ? { fallback: true } : {}),
+          ...(a.trace ? { trace: a.trace.map((t) => ({ name: t.name, ...(t.type ? { type: t.type } : {}), ...(t.output !== undefined ? { output: t.output.slice(0, 2000) } : {}) })) } : {}),
         })),
       };
       const ch = changeById.get(c.id);
@@ -308,6 +309,7 @@ ul.plain li { margin: 3px 0; }
 .tag.regressed, .tag.fail { color: var(--fail); } .tag.fixed, .tag.pass { color: var(--pass); }
 .attempt { margin-top: 6px; padding-top: 6px; border-top: 1px dashed var(--line); }
 .reply { white-space: pre-wrap; color: var(--fg); font-size: 13px; background: color-mix(in srgb, var(--line) 25%, transparent); border-radius: 4px; padding: 6px 8px; margin: 4px 0; }
+.trace { margin: 4px 0; font-size: 12.5px; } .trace summary { cursor: pointer; color: var(--muted); } .trace .step { margin-left: 12px; }
 .check { font-size: 12.5px; } .check.no { color: var(--fail); } .check.yes { color: var(--muted); }
 .muted { color: var(--muted); }
 .links button { margin: 2px 4px 2px 0; text-align: left; }
@@ -412,6 +414,17 @@ const APP = `
       if (a.error) box.appendChild(el('div', 'check no', 'Error: ' + a.error));
       else if (a.refusal) box.appendChild(el('div', 'check no', 'The model declined to answer.'));
       else box.appendChild(el('div', 'reply', a.output));
+      if (a.trace && a.trace.length) {
+        var steps = el('details', 'trace');
+        steps.appendChild(el('summary', null, 'Steps (' + a.trace.length + '): ' + a.trace.map(function (t) { return t.name; }).join(' \u2192 ')));
+        a.trace.forEach(function (t) {
+          var row = el('div', 'step');
+          row.appendChild(el('div', 'muted', t.name + (t.type ? ' \u00b7 ' + t.type : '')));
+          if (t.output) row.appendChild(el('div', 'reply', t.output));
+          steps.appendChild(row);
+        });
+        box.appendChild(steps);
+      }
       a.checks.forEach(function (k) {
         if (k.pass && a.pass) return;
         box.appendChild(el('div', 'check ' + (k.pass ? 'yes' : 'no'), (k.pass ? '\\u2713 ' : '\\u2717 ') + k.label + (k.detail ? ' (' + k.detail + ')' : '')));

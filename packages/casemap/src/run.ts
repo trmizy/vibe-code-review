@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { checkText, criterionLabel, JUDGE_SYSTEM, judgePrompt, parseJudge } from './criteria.js';
+import { checkText, checkTrace, criterionLabel, isTraceCriterion, JUDGE_SYSTEM, judgePrompt, parseJudge, scopeText } from './criteria.js';
 import { effectiveRubric } from './tree.js';
 import type { Provider } from './providers/index.js';
 import type { Attempt, CaseDef, CaseResult, CaseTree, CheckResult, RunFile, RunNode } from './types.js';
@@ -96,26 +96,40 @@ async function runAttempt(tree: CaseTree, c: CaseDef, attempt: number, opts: Run
   const checks: CheckResult[] = [];
   for (const [index, crit] of rubric.entries()) {
     const label = criterionLabel(crit);
+    const at = isTraceCriterion(crit) ? { step: 'trace' } : crit.step ? { step: crit.step } : {};
+    const push = (v: { pass: boolean; detail?: string }): void => {
+      checks.push({ index, kind: crit.kind, label, ...at, ...v });
+    };
     if (reply.refusal) {
-      checks.push({ index, kind: crit.kind, label, pass: false, detail: 'model declined to answer' });
+      push({ pass: false, detail: 'model declined to answer' });
+      continue;
+    }
+    if (isTraceCriterion(crit)) {
+      push(checkTrace(crit, reply.trace));
+      continue;
+    }
+    const scope = scopeText(crit, reply.text, reply.trace);
+    if ('verdict' in scope) {
+      push(scope.verdict);
       continue;
     }
     if (crit.kind !== 'judge') {
-      checks.push({ index, kind: crit.kind, label, ...checkText(crit, reply.text) });
+      push(checkText(crit, scope.text));
       continue;
     }
     try {
-      const answer = await (opts.judge as Provider).complete({ system: JUDGE_SYSTEM, messages: [{ role: 'user', content: judgePrompt(c.messages, reply.text, crit.text) }] });
+      const answer = await (opts.judge as Provider).complete({ system: JUDGE_SYSTEM, messages: [{ role: 'user', content: judgePrompt(c.messages, scope.text, crit.text, crit.step) }] });
       const v = parseJudge(answer.text);
-      checks.push(v ? { index, kind: 'judge', label, ...v } : { index, kind: 'judge', label, pass: false, detail: `judge answer unreadable: ${answer.text.slice(0, 120)}` });
+      push(v ?? { pass: false, detail: `judge answer unreadable: ${answer.text.slice(0, 120)}` });
     } catch (e) {
-      checks.push({ index, kind: 'judge', label, pass: false, detail: `judge failed: ${(e as Error).message}` });
+      push({ pass: false, detail: `judge failed: ${(e as Error).message}` });
     }
   }
   const out: Attempt = { output: reply.text, pass: checks.every((k) => k.pass), checks, ms };
   if (reply.refusal) out.refusal = true;
   if (reply.servedBy) out.servedBy = reply.servedBy;
   if (reply.fallback) out.fallback = true;
+  if (reply.trace) out.trace = reply.trace;
   return out;
 }
 

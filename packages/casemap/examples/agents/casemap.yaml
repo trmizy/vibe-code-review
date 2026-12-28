@@ -1,0 +1,7 @@
+# Offline example: a two-agent assistant that reports its steps (see agent.mjs).
+cases: cases
+repeats: 1
+target:
+  provider: command
+  command: ["node", "agent.mjs"]
+  fingerprint: ["agent.mjs"]

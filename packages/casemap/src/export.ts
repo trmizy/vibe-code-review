@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { UserError } from './config.js';
-import type { Attempt, CaseResult, ChatMessage, RunFile } from './types.js';
+import type { Attempt, CaseResult, ChatMessage, CheckResult, RunFile } from './types.js';
 
 /**
  * `casemap export <run>`: training data from a run.
@@ -33,6 +33,11 @@ export interface ExportOptions {
   system?: boolean;
   /** An older run: its failing answers pair with this run's passing answers to the same case. */
   base?: RunFile;
+  /**
+   * Data for one agent or tool of a multi-agent system instead of the final reply: its input and output
+   * from the trace, where every rule on that step passed. Needs `step:` rules and traces with "input".
+   */
+  step?: string;
 }
 
 export interface Sample {
@@ -73,6 +78,8 @@ export interface ExportManifest {
   createdAt: string;
   target: { provider: string; model?: string; systemHash: string; harnessHash?: string };
   systemIncluded: boolean;
+  /** Set when the samples are one step's input and output (export --step). */
+  step?: string;
   holdout: { mode: 'explicit' | 'auto' | 'none'; share?: number; seed?: string; nodes: string[] };
   leaves: Record<string, LeafInfo>;
   counts: {
@@ -109,37 +116,54 @@ export function buildExport(run: RunFile, opts: ExportOptions = {}, now = new Da
     else return true;
     return false;
   };
+  /** One thing to learn from in an attempt: the final reply, or (with `step`) each output of that step. */
+  interface View { prompt: Msg[]; answer: string; pass: boolean; checks: CheckResult[] }
+  const same = (a: string, b: string): boolean => a.trim().toLowerCase() === b.trim().toLowerCase();
+  const views = (c: CaseResult, a: Attempt): View[] => {
+    if (!opts.step) return [{ prompt: prefix(c), answer: a.output, pass: a.pass, checks: a.checks }];
+    const step = opts.step;
+    const checks = a.checks.filter((k) => k.step !== undefined && same(k.step, step));
+    return (a.trace ?? [])
+      .filter((t) => same(t.name, step) && t.input !== undefined && (t.output ?? '').trim() !== '')
+      .map((t) => ({ prompt: [{ role: 'user' as const, content: t.input as string }], answer: t.output as string, pass: checks.length > 0 && checks.every((k) => k.pass), checks }));
+  };
   /** A failing answer is a fair "rejected" only if a criterion really judged it (not a judge outage). */
-  const fairlyFailed = (a: Attempt): boolean =>
-    !a.error && !a.refusal && a.output.trim() !== '' && !a.pass && a.checks.some((k) => !k.pass && !/^judge (failed|answer unreadable)/.test(k.detail ?? ''));
+  const fairlyFailed = (v: View): boolean => !v.pass && v.answer.trim() !== '' && v.checks.some((k) => !k.pass && !/^judge (failed|answer unreadable)/.test(k.detail ?? ''));
+  const replied = (a: Attempt): boolean => !a.error && !a.refusal;
 
   // Samples per case, before the split.
   const byCase = new Map<string, Sample[]>();
+  // Across the whole export: the same line twice teaches nothing more.
+  const seen = new Set<string>();
   for (const c of run.cases) {
-    const seen = new Set<string>();
     const list: Sample[] = [];
     for (const a of c.attempts) {
-      if (!usable(a) || !a.pass) continue;
-      if (a.checks.length === 0) {
-        skipped.unchecked++;
-        continue;
+      if (!usable(a)) continue;
+      const vs = views(c, a);
+      if (opts.step && vs.length === 0) skipped.unchecked++;
+      for (const v of vs) {
+        if (!v.pass) continue;
+        if (v.checks.length === 0) {
+          skipped.unchecked++;
+          continue;
+        }
+        const key = JSON.stringify([v.prompt, v.answer.trim()]);
+        if (seen.has(key)) {
+          skipped.duplicate++;
+          continue;
+        }
+        seen.add(key);
+        if (list.length >= perCase) {
+          skipped.capped++;
+          continue;
+        }
+        const s: Sample = {
+          caseId: c.id, nodeId: c.nodeId, messages: [...v.prompt, { role: 'assistant', content: v.answer }],
+          answer: v.answer, checkedBy: [...new Set(v.checks.map((k) => k.kind))],
+        };
+        if (a.servedBy) s.servedBy = a.servedBy;
+        list.push(s);
       }
-      const key = a.output.trim();
-      if (seen.has(key)) {
-        skipped.duplicate++;
-        continue;
-      }
-      seen.add(key);
-      if (list.length >= perCase) {
-        skipped.capped++;
-        continue;
-      }
-      const s: Sample = {
-        caseId: c.id, nodeId: c.nodeId, messages: [...prefix(c), { role: 'assistant', content: a.output }],
-        answer: a.output, checkedBy: [...new Set(a.checks.map((k) => k.kind))],
-      };
-      if (a.servedBy) s.servedBy = a.servedBy;
-      list.push(s);
     }
     byCase.set(c.id, list);
   }
@@ -185,19 +209,19 @@ export function buildExport(run: RunFile, opts: ExportOptions = {}, now = new Da
     if (leaf?.split !== 'train') continue;
     const chosen = byCase.get(c.id)?.[0];
     if (!chosen) continue;
-    const rejected: { a: Attempt; source: Pair['source'] }[] = [
-      ...c.attempts.filter(fairlyFailed).map((a) => ({ a, source: 'same-run' as const })),
-      ...(baseById.get(c.id)?.attempts.filter(fairlyFailed) ?? []).map((a) => ({ a, source: 'base-run' as const })),
-    ];
+    const prompt = JSON.stringify(chosen.messages.slice(0, -1));
+    const rejectedOf = (cr: CaseResult | undefined, source: Pair['source']): { v: View; source: Pair['source'] }[] =>
+      (cr?.attempts ?? []).filter(replied).flatMap((a) => views(cr as CaseResult, a)).filter((v) => fairlyFailed(v) && JSON.stringify(v.prompt) === prompt).map((v) => ({ v, source }));
+    const rejected = [...rejectedOf(c, 'same-run'), ...rejectedOf(baseById.get(c.id), 'base-run')];
     const seen = new Set<string>();
     for (const r of rejected) {
-      const key = r.a.output.trim();
+      const key = r.v.answer.trim();
       if (seen.has(key) || key === chosen.answer.trim()) continue;
       if (seen.size >= perCase) break;
       seen.add(key);
       preference.push({
-        caseId: c.id, nodeId: c.nodeId, messages: chosen.messages.slice(0, -1), chosen: chosen.answer, rejected: r.a.output,
-        missed: r.a.checks.filter((k) => !k.pass).map((k) => k.label), source: r.source,
+        caseId: c.id, nodeId: c.nodeId, messages: chosen.messages.slice(0, -1), chosen: chosen.answer, rejected: r.v.answer,
+        missed: r.v.checks.filter((k) => !k.pass).map((k) => k.label), source: r.source,
       });
       leaf.pairs++;
     }
@@ -214,6 +238,10 @@ export function buildExport(run: RunFile, opts: ExportOptions = {}, now = new Da
   };
   if (run.label) manifest.label = run.label;
   if (opts.base) manifest.base = opts.base.id;
+  if (opts.step) {
+    manifest.step = opts.step;
+    manifest.systemIncluded = false;
+  }
   if (run.target.model) manifest.target.model = run.target.model;
   if (run.target.harnessHash) manifest.target.harnessHash = run.target.harnessHash;
   if (mode === 'auto') {

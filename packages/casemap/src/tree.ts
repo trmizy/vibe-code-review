@@ -267,6 +267,8 @@ export function caseId(nodeId: string, messages: ChatMessage[]): string {
 
 const LIST_KINDS = { includes: 'any', includesAll: 'all', excludes: 'none' } as const;
 const TEXT_KINDS = ['regex', 'notRegex', 'judge'] as const;
+const TRACE_KINDS = ['calls', 'notCalls', 'order'] as const;
+const ALL_KINDS = 'includes, includesAll, excludes, regex, notRegex, judge, calls, notCalls, order';
 
 export function parseRubric(raw: unknown, where: string, errors: string[]): Criterion[] {
   if (raw === undefined) return [];
@@ -287,15 +289,32 @@ function parseCriterion(raw: unknown, where: string, errors: string[]): Criterio
     errors.push(`${where}: a criterion is a mapping such as {includes: [...]} or {judge: "..."}`);
     return undefined;
   }
-  const kinds = Object.keys(raw).filter((k) => k !== 'note');
+  const kinds = Object.keys(raw).filter((k) => k !== 'note' && k !== 'step');
   if (kinds.length !== 1) {
-    errors.push(`${where}: use exactly one of includes, includesAll, excludes, regex, notRegex, judge (got ${kinds.join(', ') || 'none'})`);
+    errors.push(`${where}: use exactly one of ${ALL_KINDS} (got ${kinds.join(', ') || 'none'})`);
     return undefined;
   }
   const kind = kinds[0] as string;
   const note = typeof raw['note'] === 'string' ? raw['note'] : undefined;
+  const step = raw['step'];
+  if (step !== undefined && (typeof step !== 'string' || !step.trim())) {
+    errors.push(`${where}: "step" must be the name of an agent or tool`);
+    return undefined;
+  }
+  if (step !== undefined && (TRACE_KINDS as readonly string[]).includes(kind)) {
+    errors.push(`${where}: "step" does not go with "${kind}" (it already names steps)`);
+    return undefined;
+  }
   const value = raw[kind];
-  const withNote = <T extends Criterion>(c: T): T => (note ? { ...c, note } : c);
+  const withNote = <T extends Criterion>(c: T): T => ({ ...c, ...(note ? { note } : {}), ...(step ? { step } : {}) });
+  if ((TRACE_KINDS as readonly string[]).includes(kind)) {
+    const names = typeof value === 'string' ? [value] : Array.isArray(value) ? value.map(String) : [];
+    if (names.length === 0 || names.some((s) => !s.trim()) || (kind === 'order' && names.length < 2)) {
+      errors.push(`${where}: "${kind}" needs ${kind === 'order' ? 'two or more step names' : 'a step name or a list of them'}`);
+      return undefined;
+    }
+    return withNote({ kind: kind as 'calls' | 'notCalls' | 'order', names });
+  }
   if (kind in LIST_KINDS) {
     const list = typeof value === 'string' ? [value] : Array.isArray(value) ? value.map(String) : [];
     if (list.length === 0 || list.some((s) => !s.trim())) {
@@ -320,6 +339,6 @@ function parseCriterion(raw: unknown, where: string, errors: string[]): Criterio
     }
     return withNote({ kind: kind as 'regex' | 'notRegex', pattern: value });
   }
-  errors.push(`${where}: unknown criterion "${kind}"`);
+  errors.push(`${where}: unknown criterion "${kind}" (use one of ${ALL_KINDS})`);
   return undefined;
 }

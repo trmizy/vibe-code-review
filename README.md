@@ -80,7 +80,7 @@ The first CLI call parses the whole repository (about 100 files take under half 
 
 ## Also in this repository: casemap (experimental)
 
-[casemap](packages/casemap/README.md) applies the same idea, "what does this change break", to AI behaviour. You keep a tree of cases (for example chest pain, leg pain after training, leg swelling), run them all after each prompt or harness change, and get a map of the cases that broke. It is a separate command-line tool, not part of the extension, and it does call the model you configure.
+[casemap](packages/casemap/README.md) applies the same idea, "what does this change break", to AI behaviour. You keep a tree of cases (for example chest pain, leg pain after training, leg swelling), run them all after each prompt or harness change, and get a map of the cases that broke. It can also grow the tree with a model's suggestions (you approve each one), export training data with whole leaves held out, and check each agent and tool of a multi-agent system. It is a separate command-line tool, not part of the extension, and it does call the model you configure.
 
 ## Development
 

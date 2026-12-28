@@ -1,4 +1,4 @@
-import type { ChatMessage } from '../types.js';
+import type { ChatMessage, TraceStep } from '../types.js';
 
 export interface CompletionRequest {
   system?: string;
@@ -14,6 +14,8 @@ export interface Reply {
   refusal?: boolean;
   servedBy?: string;
   fallback?: boolean;
+  /** Agents and tools that ran to produce the reply, when the system reports them. */
+  trace?: TraceStep[];
 }
 
 export interface Provider {
