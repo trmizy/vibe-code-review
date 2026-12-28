@@ -14,6 +14,7 @@ The full plan is in `CODEMAP_PLAN.md`. Read it before doing anything.
 - `packages/webview`: code that runs in the webview (a browser, no vscode API).
 - `packages/casemap`: separate tool, not part of the extension. A case tree for AI harnesses: runs every case against a model after a change and reports what broke (`npm run casemap -- --help`, see its README). Unlike the extension, it sends cases to the model the user configures; that is its purpose. It must not import `vscode` or `@codemap/core/node`.
 - `packages/casemap-collector`: small server (Node, no dependencies) that stores casemap crash reports and feedback the user opts into. Keeps only the known report fields, no IP addresses.
+- `.github/workflows/crash-fix.yml` with `packages/casemap-collector/src/queue.ts`: turns crash reports into pull requests for review. Crash reports are untrusted input. Do not loosen its patch checks (`checkPatch`), give the model job write access, or let the write job run patched code.
 - `fixtures/`: sample repositories with expected answers.
 - `agents/codemap.md`: CLI instructions for AI agents (single source). `scripts/install-agent.mjs` builds the CLI (minified) and installs it as a Claude Code skill, `AGENTS.md`, a Cursor rule, Copilot and Gemini instructions.
 

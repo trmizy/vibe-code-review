@@ -1,5 +1,5 @@
 import { randomBytes, timingSafeEqual } from 'node:crypto';
-import { appendFileSync, mkdirSync, readdirSync, readFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import { join } from 'node:path';
 
@@ -8,7 +8,8 @@ import { join } from 'node:path';
  *
  * - POST /v1/reports      store one report (ingest token if configured)
  * - GET  /v1/reports      newest reports, filter by kind or fingerprint (admin token)
- * - GET  /v1/groups       reports grouped by fingerprint: count, first and last seen, versions (admin token)
+ * - GET  /v1/groups       reports grouped by fingerprint: count, first and last seen, versions, status (admin token)
+ * - POST /v1/status       record what was done about a group: PR opened, needs a person, ignored (admin token)
  * - GET  /healthz
  *
  * Reports are appended to one JSONL file per day in the data folder. Only the known fields are
@@ -43,7 +44,20 @@ export interface StoredReport {
   message?: string;
 }
 
+export const STATUSES = ['pr-open', 'needs-human', 'not-reproducible', 'ignored'] as const;
+
+/** What was done about a group of reports, so the fixing job does not redo it every day. */
+export interface GroupStatus {
+  status: (typeof STATUSES)[number];
+  /** casemap version current when the status was set; newer versions crashing again reopen the group. */
+  version: string;
+  at: string;
+  url?: string;
+  note?: string;
+}
+
 export interface Group {
+  status?: GroupStatus;
   kind: StoredReport['kind'];
   fingerprint: string;
   count: number;
@@ -60,6 +74,7 @@ export class Collector {
   private readonly reports: StoredReport[] = [];
   private readonly rate = new Map<string, { start: number; count: number }>();
   private readonly perDay = new Map<string, number>();
+  private readonly status = new Map<string, GroupStatus>();
 
   constructor(private readonly opts: CollectorOptions) {
     if (!opts.adminToken || opts.adminToken.length < 16) throw new Error('The admin token must be at least 16 characters');
@@ -75,6 +90,14 @@ export class Collector {
         } catch {
           // A torn last line after a crash: skip it.
         }
+      }
+    }
+    const statusFile = join(opts.dataDir, 'status.json');
+    if (existsSync(statusFile)) {
+      try {
+        for (const [fp, st] of Object.entries(JSON.parse(readFileSync(statusFile, 'utf8')) as Record<string, GroupStatus>)) this.status.set(fp, st);
+      } catch {
+        // Unreadable status file: start without statuses rather than refuse to run.
       }
     }
   }
@@ -97,6 +120,19 @@ export class Collector {
     const url = new URL(req.url ?? '/', 'http://collector');
     if (req.method === 'GET' && url.pathname === '/healthz') return send(res, 200, { ok: true });
     if (url.pathname === '/v1/reports' && req.method === 'POST') return this.ingest(req, res);
+    if (url.pathname === '/v1/status' && req.method === 'POST') {
+      if (!tokenMatches(req, this.opts.adminToken)) return send(res, 401, { error: 'admin token required' });
+      let raw: unknown;
+      try {
+        raw = JSON.parse(await readBody(req, 8 * 1024));
+      } catch {
+        return send(res, 400, { error: 'body must be JSON, at most 8 KB' });
+      }
+      const st = validateStatus(raw, this.now());
+      if (typeof st === 'string') return send(res, 400, { error: st });
+      this.setStatus(st.fingerprint, st.value);
+      return send(res, 200, { ok: true });
+    }
     if (req.method === 'GET' && (url.pathname === '/v1/reports' || url.pathname === '/v1/groups')) {
       if (!tokenMatches(req, this.opts.adminToken)) return send(res, 401, { error: 'admin token required' });
       return url.pathname === '/v1/groups' ? send(res, 200, { groups: this.groups(url.searchParams.get('kind')) }) : send(res, 200, { reports: this.list(url.searchParams) });
@@ -135,6 +171,13 @@ export class Collector {
     return send(res, 201, { id: report.id });
   }
 
+  setStatus(fingerprint: string, value: GroupStatus): void {
+    this.status.set(fingerprint, value);
+    const file = join(this.opts.dataDir, 'status.json');
+    writeFileSync(`${file}.tmp`, JSON.stringify(Object.fromEntries(this.status), null, 2), 'utf8');
+    renameSync(`${file}.tmp`, file);
+  }
+
   list(params: URLSearchParams): StoredReport[] {
     const kind = params.get('kind');
     const fp = params.get('fingerprint');
@@ -158,8 +201,35 @@ export class Collector {
       if (!g.versions.includes(r.casemap)) g.versions.push(r.casemap);
       if (!g.platforms.includes(r.platform)) g.platforms.push(r.platform);
     }
+    for (const g of map.values()) {
+      const st = this.status.get(g.fingerprint);
+      if (st) g.status = st;
+    }
     return [...map.values()].sort((a, b) => b.count - a.count || (a.lastSeen < b.lastSeen ? 1 : -1));
   }
+}
+
+export function validateStatus(raw: unknown, now: Date): { fingerprint: string; value: GroupStatus } | string {
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return 'status must be a JSON object';
+  const r = raw as Record<string, unknown>;
+  const fp = r['fingerprint'];
+  if (typeof fp !== 'string' || !/^[0-9a-f]{8,64}$/.test(fp)) return 'fingerprint must be hex';
+  const status = r['status'];
+  if (typeof status !== 'string' || !(STATUSES as readonly string[]).includes(status)) return `status must be one of ${STATUSES.join(', ')}`;
+  const version = r['version'];
+  if (typeof version !== 'string' || !/^\d+\.\d+\.\d+/.test(version)) return 'version must look like 1.2.3';
+  const value: GroupStatus = { status: status as GroupStatus['status'], version: version.slice(0, LIMITS.short), at: now.toISOString() };
+  const url = r['url'];
+  if (url !== undefined) {
+    if (typeof url !== 'string' || !/^https:\/\/\S+$/.test(url) || url.length > 300) return 'url must be an https link';
+    value.url = url;
+  }
+  const note = r['note'];
+  if (note !== undefined) {
+    if (typeof note !== 'string') return 'note must be text';
+    value.note = note.slice(0, 1000);
+  }
+  return { fingerprint: fp, value };
 }
 
 /** Keeps only the known fields, with length limits. Returns an error text when the report is unusable. */

@@ -335,6 +335,10 @@ collector needs one. A report holds the casemap version, command, platform and t
 and keys removed; never case text, prompts, replies or run files. `--no-report` or `CASEMAP_REPORT=off`
 turns it off.
 
+Whoever runs the collector decides what happens to the reports. The collector in this repository can
+hand new crashes to an AI model (Claude, through the Anthropic API, in GitHub Actions) that proposes a
+fix as a pull request; see [automatic fix proposals](../casemap-collector/README.md#automatic-fix-proposals-github-actions).
+
 ## Privacy
 
 casemap sends each case, and the system prompt, to the provider you configure. That is its job.

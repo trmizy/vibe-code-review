@@ -103,4 +103,23 @@ describe('validate', () => {
     const long = validate({ ...crash(), command: 'c'.repeat(500) });
     expect(typeof long !== 'string' && long.command.length).toBe(64);
   });
+
+  it('records a status per group, needs the admin token, and keeps it across restarts', async () => {
+    const { url, dir } = await start();
+    await post(url, crash());
+    const setStatus = (body: unknown, token = ADMIN): Promise<Response> =>
+      fetch(`${url}/v1/status`, { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` }, body: JSON.stringify(body) });
+    expect((await setStatus({ fingerprint: 'abcdef0123456789', status: 'pr-open', version: '0.0.1' }, INGEST)).status).toBe(401);
+    expect((await setStatus({ fingerprint: 'abcdef0123456789', status: 'merged', version: '0.0.1' })).status).toBe(400);
+    expect((await setStatus({ fingerprint: 'abcdef0123456789', status: 'pr-open', version: 'x' })).status).toBe(400);
+    expect((await setStatus({ fingerprint: 'abcdef0123456789', status: 'pr-open', version: '0.0.1', url: 'javascript:alert(1)' })).status).toBe(400);
+    const ok = await setStatus({ fingerprint: 'abcdef0123456789', status: 'pr-open', version: '0.0.1', url: 'https://github.com/o/r/pull/1', note: 'n'.repeat(5000) });
+    expect(ok.status).toBe(200);
+    const groups = async (u: string) => ((await (await get(u, '/v1/groups')).json()) as { groups: { status?: { status: string; url?: string; note?: string } }[] }).groups;
+    const g = (await groups(url))[0];
+    expect(g?.status).toMatchObject({ status: 'pr-open', url: 'https://github.com/o/r/pull/1' });
+    expect(g?.status?.note).toHaveLength(1000);
+    const again = await start({ dataDir: dir });
+    expect((await groups(again.url))[0]?.status?.status).toBe('pr-open');
+  });
 });

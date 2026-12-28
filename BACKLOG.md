@@ -105,3 +105,5 @@ Steps 1, 2 and 3 are done in a first version. Step 1, harness mode: YAML case tr
 - Statistics: a proper test for "broke" when repeats are few (e.g. flag only when the drop is unlikely under the old pass rate).
 - Report: cost and latency per run, filter by dimension, side-by-side reply of base vs head for a broken case.
 - Publishing: decide whether casemap becomes its own repo and npm package, and whether its map UI is shared with CodeMap's webview.
+- Crash reports from people who download casemap: decide whether casemap ships with the maintainer's collector URL as an opt-in default (`CASEMAP_REPORT=on`), once the collector is deployed; today each user sets `CASEMAP_REPORT_URL`.
+- Crash-fix workflow follow-ups: test it end to end once the owner adds the secrets; labels on its pull requests; a weekly summary of feedback reports (no code changes); handle more than one group per run when the queue grows.
