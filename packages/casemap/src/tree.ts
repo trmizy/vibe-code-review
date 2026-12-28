@@ -9,10 +9,15 @@ import type { CaseDef, CaseNode, CaseTree, ChatMessage, Criterion } from './type
  *
  * A node has an `id`, an optional `title`, `dims` (the dimensions it fixes, e.g. body part),
  * a `rubric` (criteria every case below it must meet; children inherit them), `cases` and `children`.
+ *
+ * A file can also add to a node defined elsewhere: `attach: <full node id>` with `cases` and/or
+ * `children` (no rubric: the node's criteria stay where they were written). `casemap accept` writes
+ * such files, so accepted proposals never rewrite the files people wrote by hand.
  */
 
 const NODE_KEYS = new Set(['id', 'title', 'dims', 'rubric', 'cases', 'children']);
 const CASE_KEYS = new Set(['id', 'input', 'messages', 'rubric', 'note']);
+const ATTACH_KEYS = new Set(['attach', 'cases', 'children']);
 const ID_RE = /^[\p{L}\p{N}_.-]+$/u;
 
 export interface LoadResult {
@@ -25,6 +30,7 @@ export function loadTree(dir: string): LoadResult {
   const files = listYaml(dir);
   if (files.length === 0) errors.push(`No .yaml files in ${dir}`);
   const roots: CaseNode[] = [];
+  const attachments: { target: string; raw: Record<string, unknown>; file: string }[] = [];
   for (const file of files) {
     const rel = relative(dir, file).replace(/\\/g, '/');
     let doc: unknown;
@@ -37,11 +43,65 @@ export function loadTree(dir: string): LoadResult {
     if (doc === undefined || doc === null) continue;
     const items = Array.isArray(doc) ? doc : [doc];
     for (const item of items) {
+      if (isObject(item) && 'attach' in item) {
+        const target = item['attach'];
+        if (typeof target !== 'string' || !target) errors.push(`${rel}: "attach" must be the full id of a node`);
+        else attachments.push({ target, raw: item, file: rel });
+        continue;
+      }
       const node = parseNode(item, undefined, rel, errors);
       if (node) roots.push(node);
     }
   }
+  applyAttachments(roots, attachments, errors);
   return { tree: buildTree(roots, errors), errors };
+}
+
+/** Adds the cases and children of `attach` files to their nodes; an attachment may target a node another one added. */
+function applyAttachments(roots: CaseNode[], pending: { target: string; raw: Record<string, unknown>; file: string }[], errors: string[]): void {
+  if (pending.length === 0) return;
+  const byId = new Map<string, CaseNode>();
+  const index = (n: CaseNode): void => {
+    byId.set(n.id, n);
+    n.children.forEach(index);
+  };
+  roots.forEach(index);
+  let left = pending;
+  while (left.length > 0) {
+    const next: typeof left = [];
+    for (const a of left) {
+      const node = byId.get(a.target);
+      if (!node) {
+        next.push(a);
+        continue;
+      }
+      for (const k of Object.keys(a.raw)) if (!ATTACH_KEYS.has(k)) errors.push(`${a.file}: "${k}" is not allowed in an attach file (allowed: ${[...ATTACH_KEYS].join(', ')})`);
+      const rawCases = a.raw['cases'];
+      if (rawCases !== undefined) {
+        if (!Array.isArray(rawCases)) errors.push(`${a.file}: "cases" must be a list`);
+        else rawCases.forEach((rc, i) => {
+          const c = parseCase(rc, node.id, `${a.file}: case ${i + 1} attached to "${node.id}"`, errors);
+          if (c) node.cases.push(c);
+        });
+      }
+      const rawChildren = a.raw['children'];
+      if (rawChildren !== undefined) {
+        if (!Array.isArray(rawChildren)) errors.push(`${a.file}: "children" must be a list`);
+        else for (const rc of rawChildren) {
+          const child = parseNode(rc, node.id, a.file, errors);
+          if (child) {
+            node.children.push(child);
+            index(child);
+          }
+        }
+      }
+    }
+    if (next.length === left.length) {
+      for (const a of next) errors.push(`${a.file}: attach target "${a.target}" does not exist`);
+      return;
+    }
+    left = next;
+  }
 }
 
 /** Builds a tree from already parsed roots (also used by tests). */
@@ -208,7 +268,7 @@ export function caseId(nodeId: string, messages: ChatMessage[]): string {
 const LIST_KINDS = { includes: 'any', includesAll: 'all', excludes: 'none' } as const;
 const TEXT_KINDS = ['regex', 'notRegex', 'judge'] as const;
 
-function parseRubric(raw: unknown, where: string, errors: string[]): Criterion[] {
+export function parseRubric(raw: unknown, where: string, errors: string[]): Criterion[] {
   if (raw === undefined) return [];
   if (!Array.isArray(raw)) {
     errors.push(`${where}: "rubric" must be a list`);

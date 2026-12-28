@@ -1,7 +1,8 @@
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
-import { dirname, relative, resolve } from 'node:path';
+import { dirname, isAbsolute, relative, resolve } from 'node:path';
 import { ConfigError, loadConfig, readSystem, UserError, type Config } from './config.js';
 import { diffRuns, formatDiff, quote, type RunDiff } from './diff.js';
+import { acceptProposal, expandNode, writeProposal } from './expand.js';
 import { hashPaths } from './fingerprint.js';
 import { createProvider } from './providers/index.js';
 import { renderReport } from './report.js';
@@ -25,6 +26,10 @@ Commands:
   report [<run>]           Write an HTML map of a run (default: latest, compared with the one before)
       [--base <run>|--no-base] [--out <file>]
   runs                     List saved runs
+  expand <node id>         Ask the expander model for other ways to say the node's cases and for
+                           related situations the tree misses. Writes a proposal file to review
+      [--cases <n>] [--leaves <n>] [--out <file>]
+  accept <proposal file>   Add the items marked "keep: true" to the tree (cases/added/)
   feedback "<text>"        Send a note about casemap itself to your collector (CASEMAP_REPORT_URL)
   version                  Print the casemap version
 
@@ -88,6 +93,8 @@ async function main(argv: string[]): Promise<number> {
     case 'diff': return diff(findConfig(args), args);
     case 'report': return report(findConfig(args), args);
     case 'runs': return runs(findConfig(args));
+    case 'expand': return expand(findConfig(args), args);
+    case 'accept': return accept(findConfig(args), args);
     case 'feedback': return feedback(args);
     case 'version':
       process.stdout.write(`${VERSION}\n`);
@@ -228,6 +235,66 @@ function runs(config: Config): number {
     const graded = r.cases.length - err;
     process.stdout.write(`${r.id}${r.label ? `  [${r.label}]` : ''}  ${pass}/${graded} pass${err ? `  ${err} error` : ''}  ${r.target.provider}${r.target.model ? `/${r.target.model}` : ''}  prompt ${r.target.systemHash}${r.target.harnessHash ? `  harness ${r.target.harnessHash}` : ''}\n`);
   }
+  return 0;
+}
+
+function count(args: Args, name: string, def: number, max: number): number {
+  const v = flag(args, name);
+  if (v === undefined) return def;
+  const n = Number(v);
+  if (!Number.isInteger(n) || n < 0 || n > max) throw new ConfigError(`${name} must be a whole number from 0 to ${max}`);
+  return n;
+}
+
+/** True if `path` is `dir` or somewhere below it. */
+function inside(dir: string, path: string): boolean {
+  const r = relative(resolve(dir), resolve(path));
+  return r === '' || (!r.startsWith('..') && !isAbsolute(r));
+}
+
+async function expand(config: Config, args: Args): Promise<number> {
+  const nodeId = args.positional[0];
+  if (!nodeId) throw new UserError('Usage: casemap expand <node id>   (see the ids with: casemap validate)');
+  const { tree, errors } = loadTree(config.cases);
+  if (errors.length) {
+    for (const e of errors) process.stderr.write(`error: ${e}\n`);
+    process.stderr.write('Fix the case files first (casemap validate).\n');
+    return 1;
+  }
+  if (!tree.byId.has(nodeId)) throw new UserError(`No node "${nodeId}". Node ids look like ${[...tree.byId.keys()].slice(0, 3).join(', ')}`);
+  const conf = config.expander ?? config.judge;
+  if (!conf) throw new ConfigError('Add an "expander:" model to casemap.yaml (same keys as "target"), or a "judge:" to reuse it.');
+  const want = { cases: count(args, '--cases', 8, 30), leaves: count(args, '--leaves', 4, 12) };
+  if (want.cases + want.leaves === 0) throw new ConfigError('Nothing to ask for: --cases and --leaves are both 0');
+  const out = flag(args, '--out');
+  if (out && inside(config.cases, resolve(out))) throw new ConfigError('Write the proposal outside the cases folder: it is not part of the tree until you accept it.');
+  const provider = createProvider(conf, config.dir);
+  process.stderr.write(`Asking ${provider.name}${provider.model ? ` / ${provider.model}` : ''} for ${want.cases} case(s) and ${want.leaves} situation(s) around ${nodeId}...\n`);
+  const { proposal, dropped } = await expandNode(tree, nodeId, provider, want);
+  let path: string;
+  if (out) {
+    path = resolve(out);
+    if (existsSync(path)) throw new UserError(`${rel(path)} already exists`);
+    writeProposal(dirname(path), proposal, path);
+  } else {
+    if (inside(config.cases, config.proposals)) throw new ConfigError('"proposals" must be outside the cases folder.');
+    path = writeProposal(config.proposals, proposal);
+  }
+  process.stdout.write(`${proposal.cases.length} new way(s) to say it, ${proposal.leaves.length} related situation(s). Wrote ${rel(path)}\n`);
+  if (dropped.length) process.stdout.write(`Left out ${dropped.length}: ${dropped.slice(0, 5).join('; ')}${dropped.length > 5 ? '; ...' : ''}\n`);
+  process.stdout.write(`Review it: set "keep: true" on what you want (edit freely), then: casemap accept ${rel(path)}\n`);
+  return 0;
+}
+
+function accept(config: Config, args: Args): number {
+  const file = args.positional[0];
+  if (!file) throw new UserError('Usage: casemap accept <proposal file>');
+  const res = acceptProposal(resolve(file), config.cases);
+  process.stdout.write(`Added ${res.cases} case(s) and ${res.leaves} situation(s) in ${rel(res.file)}\n`);
+  if (res.skipped) process.stdout.write(`${res.skipped} kept case(s) were already in the tree.\n`);
+  for (const r of res.renamed) process.stdout.write(`Renamed a situation whose id was taken: ${r}\n`);
+  if (res.leaves) process.stdout.write('The criteria of new situations are drafts: have someone who knows the domain check them.\n');
+  process.stdout.write('Next: casemap run, to see how the system does on them.\n');
   return 0;
 }
 

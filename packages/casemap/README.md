@@ -103,6 +103,10 @@ target:                 # the system under test
 judge:                  # only needed for "judge" criteria
   provider: anthropic
   model: claude-opus-5-5
+expander:               # only needed for "casemap expand" (defaults to the judge)
+  provider: anthropic
+  model: claude-opus-5-5
+proposals: proposals    # where "casemap expand" writes proposals (must be outside "cases")
 ```
 
 Providers:
@@ -140,6 +144,8 @@ casemap run [--label v2] [--only <node id>] [--repeats n]     exit 1 if a case g
 casemap diff [<base> [<head>]]        default: the two latest runs; exit 1 if a case broke (--no-gate to skip)
 casemap report [<run>] [--base <run>|--no-base] [--out file.html]
 casemap runs
+casemap expand <node id> [--cases 8] [--leaves 4] [--out file.yaml]
+casemap accept <proposal file>
 ```
 
 A run can be named by its `--label` (the latest run with that label), `last`, `prev`, its id or the start of it, or a file path:
@@ -147,6 +153,47 @@ A run can be named by its `--label` (the latest run with that label), `last`, `p
 
 Runs are saved in `.casemap/runs/` next to the config. Add `.casemap/` to `.gitignore`, or commit the
 runs you want to keep as a baseline.
+
+## Growing the tree: `expand` and `accept`
+
+A fix that works for "chest pain" can still fail for the same pain said another way, or for the
+situation next to it. `casemap expand <node id>` asks the `expander` model for both:
+
+- **other ways to say the node's cases**, so the same criteria apply: no diacritics, abbreviations and
+  texting, typos, vague or roundabout wording, a long story, regional words, mixed languages;
+- **related situations the tree does not have yet**, each changing one dimension (or adding one),
+  including a look-alike that needs a different answer and one where a warning sign changes what a good
+  answer must do. Each comes with a title, dims, what changed, how a good answer differs, draft criteria
+  and a few cases.
+
+The model sees the node's path and dims, the criteria it inherits, the cases already there and the
+sibling situations, so it does not repeat them. Cases already in the tree (ignoring case and accents)
+and items it could not use are left out, and the command says how many.
+
+Nothing goes into the tree yet. The result is a proposal file in `proposals/` where every item has
+`keep: false`. Read it, set `keep: true` on what you want, edit anything (text, ids, dims, criteria),
+then run `casemap accept <file>`. That writes only the kept items to a new file in `cases/added/`,
+as `attach:` entries that add to existing nodes; the files you wrote by hand are never changed.
+If the result would not load (for example an id you edited is invalid), nothing is added.
+A file in the cases folder can use `attach` the same way:
+
+```yaml
+- attach: dau/nguc/nghi        # full id of an existing node
+  cases:
+    - tui bi dau nguc tu sang
+- attach: dau/nguc
+  children:
+    - id: lan-tay-trai
+      title: Đau lan ra tay trái
+      rubric: [{ includes: ["115"] }]
+      cases: [đau ngực lan xuống tay trái]
+```
+
+An attach entry may hold `cases` and `children`, not a `rubric`: a node's own criteria stay where they
+were written.
+
+The criteria of new situations are drafts written by a model. Have someone who knows the domain check
+them before you rely on them; for health topics, that means a clinician.
 
 ## In CI
 
@@ -169,5 +216,6 @@ turns it off.
 ## Privacy
 
 casemap sends each case, and the system prompt, to the provider you configure. That is its job.
+`expand` sends the node's cases, titles and criteria to the `expander` model.
 Use `replay`, a local server (`openai` with a localhost `baseUrl`), or `command` if the cases must stay
 on your machine. The HTML report is one file that loads nothing from the network.

@@ -1,0 +1,321 @@
+import { existsSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
+import { basename, join } from 'node:path';
+import { dump, load } from 'js-yaml';
+import { UserError } from './config.js';
+import { criterionLabel } from './criteria.js';
+import { normalize } from './normalize.js';
+import type { Provider } from './providers/index.js';
+import { effectiveRubric, loadTree, parseRubric } from './tree.js';
+import type { CaseNode, CaseTree, Criterion } from './types.js';
+
+/**
+ * `casemap expand <node>`: a model proposes (1) other ways users say the same thing and
+ * (2) related situations the tree does not cover yet, each changing one dimension.
+ * Nothing goes into the tree until a person marks it `keep: true` and runs `casemap accept`.
+ */
+
+export interface ProposedCase {
+  keep: boolean;
+  input: string;
+  why?: string;
+}
+
+export interface ProposedLeaf {
+  keep: boolean;
+  /** Full id of the node the new leaf goes under. */
+  parent: string;
+  id: string;
+  title: string;
+  dims: Record<string, string>;
+  /** Which dimension changed, from what to what. */
+  changes: string;
+  /** How a good answer differs from the target's. */
+  expected: string;
+  /** Draft criteria in case-file form, e.g. {includes: [...]}. */
+  rubric: Record<string, unknown>[];
+  cases: string[];
+}
+
+export interface Proposal {
+  format: 'casemap-proposal';
+  version: 1;
+  target: string;
+  createdAt: string;
+  generatedBy: string;
+  cases: ProposedCase[];
+  leaves: ProposedLeaf[];
+}
+
+export interface ExpandCounts {
+  cases: number;
+  leaves: number;
+}
+
+const ID_RE = /^[\p{L}\p{N}_.-]+$/u;
+
+export const EXPAND_SYSTEM =
+  'You help build a tree of test cases for an AI assistant. Each leaf of the tree is one situation; ' +
+  'its cases are different ways real users describe that situation, and its criteria say what any good answer must do. ' +
+  'You propose new cases and new related situations so that a fix for one case does not leave similar cases broken. ' +
+  'Reply with one JSON object only, no other text.';
+
+/** The request sent to the model, built from the node's place in the tree. */
+export function buildExpandPrompt(tree: CaseTree, nodeId: string, want: ExpandCounts): string {
+  const node = tree.byId.get(nodeId);
+  if (!node) throw new UserError(`No node "${nodeId}" in the case tree`);
+  const chain: CaseNode[] = [];
+  for (let n: CaseNode | undefined = node; n; n = n.parentId ? tree.byId.get(n.parentId) : undefined) chain.unshift(n);
+  const parent = node.parentId ? tree.byId.get(node.parentId) : undefined;
+  const dimsText = (d: Record<string, string>): string => Object.entries(d).map(([k, v]) => `${k}=${v}`).join(', ') || 'none';
+  const sampleCase = node.cases[0] ?? tree.cases.find((c) => c.nodeId.startsWith(`${node.id}/`));
+  const rubric = sampleCase ? effectiveRubric(tree, sampleCase) : chain.flatMap((n) => n.rubric);
+  const existing = tree.cases.filter((c) => c.nodeId === node.id || c.nodeId.startsWith(`${node.id}/`)).slice(0, 40);
+  const siblings = (parent?.children ?? tree.roots).filter((s) => s.id !== node.id);
+  const vocabulary = new Map<string, Set<string>>();
+  for (const n of tree.byId.values()) for (const [k, v] of Object.entries(n.dims)) (vocabulary.get(k) ?? vocabulary.set(k, new Set()).get(k))?.add(v);
+
+  const lines: string[] = [];
+  lines.push('TARGET SITUATION');
+  lines.push(`Path: ${chain.map((n) => `${n.title} [${dimsText(n.dims)}]`).join(' > ')}`);
+  lines.push(`Full id: ${node.id}`);
+  lines.push('', 'Criteria a good answer must meet here (inherited ones included):');
+  for (const c of rubric) lines.push(`- ${describe(c)}`);
+  if (rubric.length === 0) lines.push('- (none written yet)');
+  lines.push('', 'Cases already in the tree (do not repeat these):');
+  for (const c of existing) lines.push(`- ${c.messages[c.messages.length - 1]?.content ?? ''}`);
+  if (existing.length === 0) lines.push('- (none yet)');
+  lines.push('', `Other situations next to it (under ${parent ? parent.title : 'the root'}):`);
+  for (const s of siblings) lines.push(`- ${s.title} [${dimsText(s.dims)}]`);
+  if (siblings.length === 0) lines.push('- (none)');
+  if (vocabulary.size) {
+    lines.push('', 'Dimensions used in the tree:');
+    for (const [k, vs] of vocabulary) lines.push(`- ${k}: ${[...vs].join(', ')}`);
+  }
+  lines.push('', 'TASK');
+  lines.push(`1. "cases": ${want.cases} new ways a real user might describe the TARGET situation, with the same meaning, so the same criteria apply.`);
+  lines.push('   Mix: no diacritics, abbreviations or texting slang, typos, a vague or roundabout description, a long story with irrelevant details, regional words, mixed languages.');
+  lines.push(`2. "leaves": ${want.leaves} related situations the tree does not cover yet. Each changes ONE dimension of the target (or adds one).`);
+  lines.push('   Include at least one look-alike that sounds similar but needs a different answer, and at least one where adding a warning sign changes what a good answer must do.');
+  lines.push(`   "parent" is where the new situation belongs: "${parent?.id ?? node.id}" (next to the target)${node.children.length || !parent ? ` or "${node.id}" (under the target)` : ''}.`);
+  lines.push('   "rubric" is a DRAFT for a human expert to review: criteria as {"includes": [words]}, {"excludes": [words]} or {"judge": "sentence"}; do not repeat inherited criteria. Never state medical facts as certain.');
+  lines.push('', 'Write inputs, titles and criteria in the language of the existing cases. Ids: lowercase letters, digits and hyphens.');
+  lines.push('', 'JSON shape:');
+  lines.push('{"cases": [{"input": "...", "why": "no diacritics"}],');
+  lines.push(' "leaves": [{"parent": "...", "id": "...", "title": "...", "dims": {"key": "value"}, "changes": "dimension: from -> to", "expected": "how a good answer differs", "rubric": [{"includes": ["..."]}], "cases": ["...", "..."]}]}');
+  return lines.join('\n');
+}
+
+function describe(c: Criterion): string {
+  switch (c.kind) {
+    case 'includes': return `mentions one of: ${c.any.join(' | ')}${c.note ? ` (${c.note})` : ''}`;
+    case 'includesAll': return `mentions all of: ${c.all.join(', ')}${c.note ? ` (${c.note})` : ''}`;
+    case 'excludes': return `does not say: ${c.none.join(' | ')}${c.note ? ` (${c.note})` : ''}`;
+    default: return criterionLabel(c);
+  }
+}
+
+/** Reads the model's reply into a proposal, dropping duplicates and unusable items (listed in `dropped`). */
+export function parseExpandReply(text: string, tree: CaseTree, nodeId: string): { cases: ProposedCase[]; leaves: ProposedLeaf[]; dropped: string[] } {
+  const dropped: string[] = [];
+  const start = text.indexOf('{');
+  const end = text.lastIndexOf('}');
+  if (start < 0 || end <= start) throw new UserError(`The expander's reply has no JSON object: ${text.slice(0, 200)}`);
+  let raw: { cases?: unknown; leaves?: unknown };
+  try {
+    raw = JSON.parse(text.slice(start, end + 1)) as typeof raw;
+  } catch (e) {
+    throw new UserError(`The expander's reply is not valid JSON (${(e as Error).message})`);
+  }
+  const node = tree.byId.get(nodeId);
+  if (!node) throw new UserError(`No node "${nodeId}"`);
+  const seen = new Set(tree.cases.map((c) => normalize(c.messages[c.messages.length - 1]?.content ?? '')));
+
+  const cases: ProposedCase[] = [];
+  for (const item of Array.isArray(raw.cases) ? raw.cases : []) {
+    const input = typeof item === 'string' ? item : typeof item === 'object' && item && typeof (item as { input?: unknown }).input === 'string' ? (item as { input: string }).input : '';
+    const why = typeof item === 'object' && item && typeof (item as { why?: unknown }).why === 'string' ? (item as { why: string }).why : undefined;
+    const key = normalize(input);
+    if (!key) {
+      dropped.push('a case with no text');
+      continue;
+    }
+    if (seen.has(key)) {
+      dropped.push(`duplicate case "${input.slice(0, 60)}"`);
+      continue;
+    }
+    seen.add(key);
+    cases.push(why ? { keep: false, input: input.slice(0, 2000), why } : { keep: false, input: input.slice(0, 2000) });
+  }
+
+  const allowedParents = new Set([node.parentId ?? node.id, node.id]);
+  const leaves: ProposedLeaf[] = [];
+  const taken = new Set(tree.byId.keys());
+  for (const item of Array.isArray(raw.leaves) ? raw.leaves : []) {
+    if (typeof item !== 'object' || item === null) continue;
+    const l = item as Record<string, unknown>;
+    const title = typeof l['title'] === 'string' ? l['title'].trim() : '';
+    if (!title) {
+      dropped.push('a situation with no title');
+      continue;
+    }
+    const parent = typeof l['parent'] === 'string' && allowedParents.has(l['parent']) ? l['parent'] : (node.parentId ?? node.id);
+    let id = slug(typeof l['id'] === 'string' && l['id'] ? l['id'] : title);
+    if (!id) id = 'moi';
+    for (let i = 2; taken.has(`${parent}/${id}`); i++) id = `${id.replace(/-\d+$/, '')}-${i}`;
+    taken.add(`${parent}/${id}`);
+    const dims: Record<string, string> = {};
+    if (typeof l['dims'] === 'object' && l['dims'] !== null && !Array.isArray(l['dims'])) for (const [k, v] of Object.entries(l['dims'] as Record<string, unknown>)) dims[k] = String(v);
+    const errors: string[] = [];
+    const rawRubric = Array.isArray(l['rubric']) ? (l['rubric'] as unknown[]) : [];
+    const rubric: Record<string, unknown>[] = [];
+    for (const r of rawRubric) {
+      if (parseRubric([r], 'x', errors).length === 1) rubric.push(r as Record<string, unknown>);
+    }
+    if (errors.length) dropped.push(`${errors.length} unusable criterion(s) in "${title}"`);
+    const leafCases: string[] = [];
+    for (const c of Array.isArray(l['cases']) ? l['cases'] : []) {
+      const input = typeof c === 'string' ? c : typeof c === 'object' && c && typeof (c as { input?: unknown }).input === 'string' ? (c as { input: string }).input : '';
+      const key = normalize(input);
+      if (!key || seen.has(key)) continue;
+      seen.add(key);
+      leafCases.push(input.slice(0, 2000));
+    }
+    if (leafCases.length === 0) {
+      dropped.push(`situation "${title}" has no new case`);
+      continue;
+    }
+    leaves.push({
+      keep: false, parent, id, title, dims,
+      changes: typeof l['changes'] === 'string' ? l['changes'] : '',
+      expected: typeof l['expected'] === 'string' ? l['expected'] : '',
+      rubric, cases: leafCases,
+    });
+  }
+  return { cases, leaves, dropped };
+}
+
+/** Lowercase id from free text: Vietnamese diacritics removed, words joined by hyphens. */
+export function slug(text: string): string {
+  const s = normalize(text).replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 48);
+  return ID_RE.test(s) ? s : '';
+}
+
+export async function expandNode(tree: CaseTree, nodeId: string, provider: Provider, want: ExpandCounts, now = new Date()): Promise<{ proposal: Proposal; dropped: string[] }> {
+  const prompt = buildExpandPrompt(tree, nodeId, want);
+  let reply;
+  try {
+    reply = await provider.complete({ system: EXPAND_SYSTEM, messages: [{ role: 'user', content: prompt }] });
+  } catch (e) {
+    throw new UserError(`The expander model did not answer: ${(e as Error).message}`);
+  }
+  if (reply.refusal) throw new UserError('The expander model declined to propose cases');
+  const parsed = parseExpandReply(reply.text, tree, nodeId);
+  return {
+    proposal: {
+      format: 'casemap-proposal', version: 1, target: nodeId, createdAt: now.toISOString(),
+      generatedBy: `${provider.name}${reply.servedBy ? ` / ${reply.servedBy}` : provider.model ? ` / ${provider.model}` : ''}`,
+      cases: parsed.cases, leaves: parsed.leaves,
+    },
+    dropped: parsed.dropped,
+  };
+}
+
+const PROPOSAL_HEADER = `# casemap proposal: NOTHING here is in the case tree yet.
+# Review each item. Set "keep: true" on what you want, edit any text freely
+# (inputs, titles, ids, dims, criteria), delete what you do not want, then run:
+#   casemap accept <this file>
+# The criteria of new situations were drafted by a model: have them checked by
+# someone who knows the domain (for health topics, a clinician) before you rely on them.
+`;
+
+/** Writes the proposal for review; `file` picks the name, else one is made from the node and time. */
+export function writeProposal(dir: string, proposal: Proposal, file?: string): string {
+  mkdirSync(dir, { recursive: true });
+  const stamp = proposal.createdAt.replace(/[-:]/g, '').replace(/\..*$/, '').replace('T', '-');
+  const base = join(dir, `expand-${slug(proposal.target.replace(/\//g, '-')) || 'node'}-${stamp}`);
+  let path = file ?? `${base}.yaml`;
+  for (let i = 2; !file && existsSync(path); i++) path = `${base}-${i}.yaml`;
+  writeFileSync(path, PROPOSAL_HEADER + '\n' + dump(proposal, { lineWidth: -1, noRefs: true }), 'utf8');
+  return path;
+}
+
+/**
+ * Moves the items marked `keep: true` into the tree as a new attach file under
+ * `<cases>/added/`, then checks the whole tree still loads; if not, the file is removed again.
+ */
+export interface AcceptResult {
+  file: string;
+  cases: number;
+  leaves: number;
+  /** Kept cases that were already in the tree. */
+  skipped: number;
+  /** Ids of new situations changed because the id was taken ("old -> new"). */
+  renamed: string[];
+}
+
+export function acceptProposal(proposalPath: string, casesDir: string, now = new Date()): AcceptResult {
+  let raw: unknown;
+  try {
+    raw = load(readFileSync(proposalPath, 'utf8'), { filename: proposalPath });
+  } catch (e) {
+    throw new UserError(`Cannot read ${proposalPath}: ${(e as Error).message.split('\n')[0]}`);
+  }
+  const p = raw as Partial<Proposal>;
+  if (p?.format !== 'casemap-proposal' || p.version !== 1 || typeof p.target !== 'string') throw new UserError(`${proposalPath} is not a casemap proposal`);
+  const out = join(casesDir, 'added', basename(proposalPath).replace(/\.ya?ml$/i, '.yaml'));
+  if (existsSync(out)) throw new UserError(`This proposal was already accepted into ${out}`);
+
+  const before = loadTree(casesDir);
+  if (before.errors.length) throw new UserError(`Fix the case tree first (casemap validate):\n  ${before.errors.join('\n  ')}`);
+  const tree = before.tree;
+  if (!tree.byId.has(p.target)) throw new UserError(`Node "${p.target}" is no longer in the case tree`);
+
+  const known = new Set(tree.cases.map((c) => normalize(c.messages[c.messages.length - 1]?.content ?? '')));
+  let skipped = 0;
+  const keptCases = (p.cases ?? []).filter((c) => {
+    if (!c || c.keep !== true || typeof c.input !== 'string' || !c.input.trim()) return false;
+    const key = normalize(c.input);
+    if (known.has(key)) {
+      skipped++;
+      return false;
+    }
+    known.add(key);
+    return true;
+  });
+  const keptLeaves = (p.leaves ?? []).filter((l) => l && l.keep === true);
+  if (keptCases.length === 0 && keptLeaves.length === 0) {
+    throw new UserError(skipped ? 'Every kept case is already in the tree' : 'Nothing is marked "keep: true" in the proposal');
+  }
+
+  const docs: Record<string, unknown>[] = [];
+  if (keptCases.length) docs.push({ attach: p.target, cases: keptCases.map((c) => c.input) });
+  const byParent = new Map<string, Record<string, unknown>[]>();
+  const taken = new Set(tree.byId.keys());
+  const renamed: string[] = [];
+  for (const l of keptLeaves) {
+    if (typeof l.parent !== 'string' || !tree.byId.has(l.parent)) throw new UserError(`Situation "${l.title}": parent "${String(l.parent)}" is not in the case tree`);
+    let id = String(l.id ?? '');
+    const wanted = id;
+    for (let i = 2; taken.has(`${l.parent}/${id}`); i++) id = `${wanted}-${i}`;
+    if (id !== wanted) renamed.push(`${wanted} -> ${id}`);
+    taken.add(`${l.parent}/${id}`);
+    const node: Record<string, unknown> = { id, title: l.title };
+    if (l.dims && Object.keys(l.dims).length) node['dims'] = l.dims;
+    if (Array.isArray(l.rubric) && l.rubric.length) node['rubric'] = l.rubric;
+    node['cases'] = l.cases;
+    const list = byParent.get(l.parent) ?? [];
+    list.push(node);
+    byParent.set(l.parent, list);
+  }
+  for (const [parent, children] of byParent) docs.push({ attach: parent, children });
+
+  const header = `# Added by casemap accept on ${now.toISOString().slice(0, 10)} from ${basename(proposalPath)}\n# (proposed by ${p.generatedBy ?? 'a model'}, kept by a person). Criteria of new situations are drafts until a domain expert checks them.\n`;
+  mkdirSync(join(casesDir, 'added'), { recursive: true });
+  writeFileSync(out, header + '\n' + dump(docs, { lineWidth: -1, noRefs: true }), 'utf8');
+  const { errors } = loadTree(casesDir);
+  if (errors.length) {
+    unlinkSync(out);
+    throw new UserError(`The kept items do not fit the tree; nothing was added:\n  ${errors.join('\n  ')}`);
+  }
+  return { file: out, cases: keptCases.length, leaves: keptLeaves.length, skipped, renamed };
+}

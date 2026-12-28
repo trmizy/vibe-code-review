@@ -8,3 +8,4 @@ export { runTree, selectCases, systemHash, type RunOptions } from './run.js';
 export { diffRuns, formatDiff, type RunDiff, type CaseChange, type NodeChange } from './diff.js';
 export { saveRun, readRun, listRuns, resolveRun } from './store.js';
 export { renderReport, buildReportData, squarify } from './report.js';
+export { buildExpandPrompt, parseExpandReply, expandNode, writeProposal, acceptProposal, slug, type Proposal, type ProposedCase, type ProposedLeaf, type AcceptResult } from './expand.js';

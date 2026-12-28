@@ -49,11 +49,15 @@ export interface Config {
   minCases: number;
   target: ProviderConfig;
   judge?: ProviderConfig;
+  /** Model that proposes new cases for `casemap expand` (falls back to the judge). */
+  expander?: ProviderConfig;
+  /** Folder for `casemap expand` proposals. */
+  proposals: string;
 }
 
 const PROVIDERS: ProviderName[] = ['anthropic', 'openai', 'command', 'replay'];
 const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'];
-const TOP_KEYS = new Set(['cases', 'runs', 'repeats', 'passThreshold', 'concurrency', 'minCases', 'target', 'judge']);
+const TOP_KEYS = new Set(['cases', 'runs', 'repeats', 'passThreshold', 'concurrency', 'minCases', 'target', 'judge', 'expander', 'proposals']);
 const PROVIDER_KEYS = new Set(['provider', 'model', 'system', 'systemText', 'baseUrl', 'apiKeyEnv', 'command', 'timeoutSeconds', 'file', 'maxTokens', 'effort', 'fallbacks', 'fingerprint']);
 
 /** A mistake in what the user asked for or wrote (not a bug in casemap). */
@@ -87,6 +91,7 @@ export function parseConfig(raw: unknown, path: string): Config {
     file: path,
     cases: resolve(dir, typeof r['cases'] === 'string' ? r['cases'] : 'cases'),
     runs: resolve(dir, typeof r['runs'] === 'string' ? r['runs'] : '.casemap/runs'),
+    proposals: resolve(dir, typeof r['proposals'] === 'string' ? r['proposals'] : 'proposals'),
     repeats: Math.round(num('repeats', 1, 1, 50)),
     passThreshold: num('passThreshold', 1, 0.01, 1),
     concurrency: Math.round(num('concurrency', 4, 1, 64)),
@@ -94,6 +99,7 @@ export function parseConfig(raw: unknown, path: string): Config {
     target: parseProvider(r['target'], `${path}: target`),
   };
   if (r['judge'] !== undefined) config.judge = parseProvider(r['judge'], `${path}: judge`);
+  if (r['expander'] !== undefined) config.expander = parseProvider(r['expander'], `${path}: expander`);
   return config;
 }
 
