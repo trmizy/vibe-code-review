@@ -245,7 +245,19 @@ sibling situations, so it does not repeat them. Cases already in the tree (ignor
 and items it could not use are left out, and the command says how many.
 
 Nothing goes into the tree yet. The result is a proposal file in `proposals/` where every item has
-`keep: false`. Read it, set `keep: true` on what you want, edit anything (text, ids, dims, criteria),
+`keep: false`.
+
+Before you review, `casemap try <file>` (or `expand --try`) runs the proposed cases on the system
+under test, with the criteria they would get in the tree: the node's inherited ones for new ways to say
+it, the parents' plus the draft ones for new situations. Each item gets a `tried:` entry with how many
+attempts passed, which criteria failed and the start of a reply; the console lists the ones that
+already fail. Those show a gap and are usually worth keeping; a case that passes adds little. For a new
+situation, a fail can also mean the draft criterion is wrong: read the reply. `--kept` tries only the
+items marked `keep: true` (after you edit them), `--dry-run` counts the calls first. Results are not
+saved as a run, so `diff` is unaffected. Comments you add to the file are not kept when `try`
+rewrites it.
+
+Read it, set `keep: true` on what you want, edit anything (text, ids, dims, criteria),
 then run `casemap accept <file>`. That writes only the kept items to a new file in `cases/added/`,
 as `attach:` entries that add to existing nodes; the files you wrote by hand are never changed.
 If the result would not load (for example an id you edited is invalid), nothing is added.

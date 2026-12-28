@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, isAbsolute, relative, resolve } from 'node:path';
 import { ConfigError, loadConfig, readSystem, UserError, type Config } from './config.js';
 import { diffRuns, earliestFailing, failingSteps, formatDiff, formatSteps, quote, type RunDiff } from './diff.js';
-import { acceptProposal, expandNode, writeProposal } from './expand.js';
+import { acceptProposal, expandNode, readProposal, writeProposal, type Proposal } from './expand.js';
 import { buildExport, formatSplit, readManifest, splitSummary, writeExport, type ExportOptions } from './export.js';
 import { hashPaths } from './fingerprint.js';
 import { createProvider } from './providers/index.js';
@@ -11,6 +11,8 @@ import { crashPayload, feedbackPayload, reportTarget, sendReport, VERSION } from
 import { planRun, runTree, selectCases } from './run.js';
 import { listRuns, readRun, resolveRun, saveRun } from './store.js';
 import { coverage, loadTree } from './tree.js';
+import { proposalTree, tryProposal } from './try.js';
+import type { CaseTree } from './types.js';
 
 const HELP = `casemap: run every case of an AI harness after a change, and see what broke.
 
@@ -32,6 +34,10 @@ Commands:
   expand <node id>         Ask the expander model for other ways to say the node's cases and for
                            related situations the tree misses. Writes a proposal file to review
       [--cases <n>] [--leaves <n>] [--out <file>]
+      [--try]              Then run the proposed cases on the target, as "try" does
+  try <proposal file>      Run the proposed cases on the target before you review them, and write
+                           the results into the file ("tried:"). Cases that already fail show a gap
+      [--kept] [--repeats <n>] [--dry-run]
   accept <proposal file>   Add the items marked "keep: true" to the tree (cases/added/)
   export [<run>]           Training data from a run's passing answers (default: latest run)
       [--out <dir>] [--format openai|trl] [--holdout <node id>]... [--holdout-share 0.2]
@@ -60,7 +66,7 @@ interface Args {
 export function parseArgs(argv: string[]): Args {
   const flags = new Map<string, string[]>();
   const positional: string[] = [];
-  const bool = new Set(['--dry-run', '--no-gate', '--no-base', '--no-report', '--include-fallback', '--no-system', '--help', '-h']);
+  const bool = new Set(['--dry-run', '--try', '--kept', '--no-gate', '--no-base', '--no-report', '--include-fallback', '--no-system', '--help', '-h']);
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i] as string;
     if (a.startsWith('-')) {
@@ -101,6 +107,7 @@ async function main(argv: string[]): Promise<number> {
     case 'report': return report(findConfig(args), args);
     case 'runs': return runs(findConfig(args));
     case 'expand': return expand(findConfig(args), args);
+    case 'try': return tryCmd(findConfig(args), args);
     case 'accept': return accept(findConfig(args), args);
     case 'export': return exportRun(findConfig(args), args);
     case 'feedback': return feedback(args);
@@ -309,6 +316,67 @@ async function expand(config: Config, args: Args): Promise<number> {
   }
   process.stdout.write(`${proposal.cases.length} new way(s) to say it, ${proposal.leaves.length} related situation(s). Wrote ${rel(path)}\n`);
   if (dropped.length) process.stdout.write(`Left out ${dropped.length}: ${dropped.slice(0, 5).join('; ')}${dropped.length > 5 ? '; ...' : ''}\n`);
+  if (args.flags.has('--try')) {
+    process.stdout.write('\n');
+    await tryFile(config, tree, path, proposal, args);
+    return 0;
+  }
+  process.stdout.write(`Before you review, see how the system does on them: casemap try ${rel(path)}\n`);
+  process.stdout.write(`Review it: set "keep: true" on what you want (edit freely), then: casemap accept ${rel(path)}\n`);
+  return 0;
+}
+
+async function tryCmd(config: Config, args: Args): Promise<number> {
+  const file = args.positional[0];
+  if (!file) throw new UserError('Usage: casemap try <proposal file>');
+  const { tree, errors } = loadTree(config.cases);
+  if (errors.length) {
+    for (const e of errors) process.stderr.write(`error: ${e}\n`);
+    process.stderr.write('Fix the case files first (casemap validate).\n');
+    return 1;
+  }
+  const path = resolve(file);
+  return tryFile(config, tree, path, readProposal(path), args);
+}
+
+async function tryFile(config: Config, tree: CaseTree, path: string, proposal: Proposal, args: Args): Promise<number> {
+  const repeatsFlag = flag(args, '--repeats');
+  const repeats = repeatsFlag ? Number(repeatsFlag) : config.repeats;
+  if (!Number.isInteger(repeats) || repeats < 1 || repeats > 50) throw new ConfigError('--repeats must be a whole number from 1 to 50');
+  const kept = args.flags.has('--kept');
+  if (args.flags.has('--dry-run')) {
+    const built = proposalTree(tree, proposal, kept);
+    if (built.refs.length === 0) throw new UserError(kept ? 'Nothing is marked "keep: true" in the proposal' : 'The proposal has no case to try');
+    const plan = planRun(built.tree, repeats);
+    process.stdout.write(`Dry run: nothing is sent.\n  ${plan.cases} proposed cases x ${repeats} attempts = ${plan.targetCalls} calls to the target`);
+    process.stdout.write(`${plan.judgeCalls ? `, up to ${plan.judgeCalls} calls to the judge` : ''}\n`);
+    return 0;
+  }
+  const target = createProvider(config.target, config.dir);
+  const judge = config.judge ? createProvider(config.judge, config.dir) : undefined;
+  const system = readSystem(config, config.target);
+  process.stderr.write(`Trying the proposed cases x ${repeats} on ${target.name}${target.model ? ` / ${target.model}` : ''}\n`);
+  const tty = process.stderr.isTTY;
+  const summary = await tryProposal(tree, proposal, {
+    target, repeats, passThreshold: config.passThreshold, concurrency: config.concurrency,
+    ...(judge ? { judge } : {}), ...(system !== undefined ? { system } : {}),
+    onProgress: (done, total) => {
+      if (tty) process.stderr.write(`\r  ${done}/${total}`);
+      else if (done === total) process.stderr.write(`  ${done}/${total}\n`);
+    },
+  }, kept);
+  if (tty) process.stderr.write('\n');
+  writeProposal(dirname(path), proposal, path);
+  process.stdout.write(`${summary.fail} of ${summary.tried} proposed cases already fail, ${summary.pass} pass${summary.error ? `, ${summary.error} got no reply` : ''}. Results are in ${rel(path)} under "tried:".\n`);
+  if (summary.failing.length) {
+    process.stdout.write('Already failing (they show a gap; usually worth keeping):\n');
+    for (const f of summary.failing) {
+      process.stdout.write(`  ${f.where}  ${quote(f.input)}  ${f.result.passes}/${f.result.attempts}${f.result.failed ? `  missed: ${f.result.failed.join('; ')}` : ''}\n`);
+    }
+    if (summary.failing.some((f) => f.where !== 'new way to say it')) {
+      process.stdout.write('New situations are checked against draft criteria: a fail there can be the draft\'s fault. Read the reply in the file.\n');
+    }
+  }
   process.stdout.write(`Review it: set "keep: true" on what you want (edit freely), then: casemap accept ${rel(path)}\n`);
   return 0;
 }

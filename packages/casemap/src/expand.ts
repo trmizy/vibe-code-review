@@ -6,6 +6,7 @@ import { criterionLabel } from './criteria.js';
 import { normalize } from './normalize.js';
 import type { Provider } from './providers/index.js';
 import { effectiveRubric, loadTree, parseRubric } from './tree.js';
+import type { TriedResult } from './try.js';
 import type { CaseNode, CaseTree, Criterion } from './types.js';
 
 /**
@@ -18,6 +19,8 @@ export interface ProposedCase {
   keep: boolean;
   input: string;
   why?: string;
+  /** Written by `casemap try`. */
+  tried?: TriedResult;
 }
 
 export interface ProposedLeaf {
@@ -34,6 +37,8 @@ export interface ProposedLeaf {
   /** Draft criteria in case-file form, e.g. {includes: [...]}. */
   rubric: Record<string, unknown>[];
   cases: string[];
+  /** Written by `casemap try`: one result per case, in the same order. */
+  tried?: (TriedResult | null)[];
 }
 
 export interface Proposal {
@@ -44,6 +49,8 @@ export interface Proposal {
   generatedBy: string;
   cases: ProposedCase[];
   leaves: ProposedLeaf[];
+  /** When `casemap try` last ran the proposal, on which target, with how many attempts per case. */
+  tried?: { at: string; model: string; repeats: number };
 }
 
 export interface ExpandCounts {
@@ -224,6 +231,7 @@ const PROPOSAL_HEADER = `# casemap proposal: NOTHING here is in the case tree ye
 # Review each item. Set "keep: true" on what you want, edit any text freely
 # (inputs, titles, ids, dims, criteria), delete what you do not want, then run:
 #   casemap accept <this file>
+# To see first which proposed cases the system already fails: casemap try <this file>
 # The criteria of new situations were drafted by a model: have them checked by
 # someone who knows the domain (for health topics, a clinician) before you rely on them.
 `;
@@ -253,15 +261,23 @@ export interface AcceptResult {
   renamed: string[];
 }
 
-export function acceptProposal(proposalPath: string, casesDir: string, now = new Date()): AcceptResult {
+/** Reads a proposal file, as `expand` wrote it and a person edited it. */
+export function readProposal(path: string): Proposal {
   let raw: unknown;
   try {
-    raw = load(readFileSync(proposalPath, 'utf8'), { filename: proposalPath });
+    raw = load(readFileSync(path, 'utf8'), { filename: path });
   } catch (e) {
-    throw new UserError(`Cannot read ${proposalPath}: ${(e as Error).message.split('\n')[0]}`);
+    throw new UserError(`Cannot read ${path}: ${(e as Error).message.split('\n')[0]}`);
   }
   const p = raw as Partial<Proposal>;
-  if (p?.format !== 'casemap-proposal' || p.version !== 1 || typeof p.target !== 'string') throw new UserError(`${proposalPath} is not a casemap proposal`);
+  if (p?.format !== 'casemap-proposal' || p.version !== 1 || typeof p.target !== 'string') throw new UserError(`${path} is not a casemap proposal`);
+  if (!Array.isArray(p.cases)) p.cases = [];
+  if (!Array.isArray(p.leaves)) p.leaves = [];
+  return p as Proposal;
+}
+
+export function acceptProposal(proposalPath: string, casesDir: string, now = new Date()): AcceptResult {
+  const p = readProposal(proposalPath);
   const out = join(casesDir, 'added', basename(proposalPath).replace(/\.ya?ml$/i, '.yaml'));
   if (existsSync(out)) throw new UserError(`This proposal was already accepted into ${out}`);
 
@@ -272,7 +288,7 @@ export function acceptProposal(proposalPath: string, casesDir: string, now = new
 
   const known = new Set(tree.cases.map((c) => normalize(c.messages[c.messages.length - 1]?.content ?? '')));
   let skipped = 0;
-  const keptCases = (p.cases ?? []).filter((c) => {
+  const keptCases = p.cases.filter((c) => {
     if (!c || c.keep !== true || typeof c.input !== 'string' || !c.input.trim()) return false;
     const key = normalize(c.input);
     if (known.has(key)) {
@@ -282,7 +298,7 @@ export function acceptProposal(proposalPath: string, casesDir: string, now = new
     known.add(key);
     return true;
   });
-  const keptLeaves = (p.leaves ?? []).filter((l) => l && l.keep === true);
+  const keptLeaves = p.leaves.filter((l) => l && l.keep === true);
   if (keptCases.length === 0 && keptLeaves.length === 0) {
     throw new UserError(skipped ? 'Every kept case is already in the tree' : 'Nothing is marked "keep: true" in the proposal');
   }
@@ -309,7 +325,7 @@ export function acceptProposal(proposalPath: string, casesDir: string, now = new
   }
   for (const [parent, children] of byParent) docs.push({ attach: parent, children });
 
-  const header = `# Added by casemap accept on ${now.toISOString().slice(0, 10)} from ${basename(proposalPath)}\n# (proposed by ${p.generatedBy ?? 'a model'}, kept by a person). Criteria of new situations are drafts until a domain expert checks them.\n`;
+  const header = `# Added by casemap accept on ${now.toISOString().slice(0, 10)} from ${basename(proposalPath)}\n# (proposed by ${p.generatedBy || 'a model'}, kept by a person). Criteria of new situations are drafts until a domain expert checks them.\n`;
   mkdirSync(join(casesDir, 'added'), { recursive: true });
   writeFileSync(out, header + '\n' + dump(docs, { lineWidth: -1, noRefs: true }), 'utf8');
   const { errors } = loadTree(casesDir);
