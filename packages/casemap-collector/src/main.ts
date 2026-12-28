@@ -13,7 +13,8 @@ const port = Number(env['PORT'] ?? 8787);
 const host = env['HOST'] ?? '127.0.0.1';
 const dataDir = resolve(env['DATA_DIR'] ?? 'data');
 
-const collector = new Collector({ dataDir, adminToken, ...(ingestToken ? { ingestToken } : {}) });
+const trustProxy = env['TRUST_PROXY'] === '1';
+const collector = new Collector({ dataDir, adminToken, trustProxy, ...(ingestToken ? { ingestToken } : {}) });
 const server = collector.server();
 server.listen(port, host, () => {
   process.stdout.write(`casemap collector on http://${host}:${port} (data in ${dataDir}, ${collector.count} reports loaded${ingestToken ? '' : ', no ingest token: anyone with the URL can post'})\n`);

@@ -61,7 +61,11 @@ describe('collector', () => {
     expect(line).not.toContain('secret case text');
     expect(line).not.toContain('1.2.3.4');
     expect(line).not.toContain('127.0.0.1');
-    expect(Object.keys(JSON.parse(line) as object).sort()).toEqual(['arch', 'casemap', 'command', 'error', 'fingerprint', 'id', 'kind', 'node', 'platform', 'receivedAt']);
+    const stored = JSON.parse(line) as { source?: string };
+    expect(Object.keys(stored).sort()).toEqual(['arch', 'casemap', 'command', 'error', 'fingerprint', 'id', 'kind', 'node', 'platform', 'receivedAt', 'source']);
+    // The source is a keyed hash of the network, not the address.
+    expect(stored.source).toMatch(/^[0-9a-f]{16}$/);
+    expect(stored.source).not.toContain('127');
   });
 
   it('reloads stored reports after a restart', async () => {
@@ -92,6 +96,18 @@ describe('collector', () => {
     const { url } = await start({ maxPerDay: 1 });
     expect((await post(url, crash())).status).toBe(201);
     expect((await post(url, crash())).status).toBe(429);
+  });
+
+  it('behind a proxy, takes the address the proxy added, not one the sender wrote', async () => {
+    const { url } = await start({ trustProxy: true });
+    const send = (xff: string) =>
+      fetch(`${url}/v1/reports`, { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${INGEST}`, 'x-forwarded-for': xff }, body: JSON.stringify(crash()) });
+    // The same real client (203.0.113.7) pretends to come from two other networks.
+    expect((await send('198.51.100.1, 203.0.113.7')).status).toBe(201);
+    expect((await send('192.0.2.1, 203.0.113.7')).status).toBe(201);
+    expect((await send('203.0.113.99')).status).toBe(201);
+    const groups = (await (await get(url, '/v1/groups')).json()) as { groups: { count: number; sources: number }[] };
+    expect(groups.groups[0]).toMatchObject({ count: 3, sources: 1 });
   });
 });
 

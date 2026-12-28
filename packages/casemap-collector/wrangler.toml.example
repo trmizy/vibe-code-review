@@ -1,0 +1,11 @@
+# Copy to wrangler.toml and fill in database_id (from: npx wrangler d1 create casemap-collector).
+# wrangler.toml is ignored by git, so the id stays on your machine.
+name = "casemap-collector"
+main = "dist/worker.js"
+compatibility_date = "2026-12-01"
+workers_dev = true
+
+[[d1_databases]]
+binding = "DB"
+database_name = "casemap-collector"
+database_id = "PUT-YOUR-DATABASE-ID-HERE"

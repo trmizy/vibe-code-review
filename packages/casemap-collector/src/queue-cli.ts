@@ -1,7 +1,8 @@
 import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { checkPatch, groupMeta, parseNameStatus, parseResult, pickNext, prBody, taskMarkdown, type GroupMeta } from './queue.js';
-import type { Group } from './server.js';
+import { findSecrets } from './key-proxy.js';
+import { checkPatch, groupMeta, parseNameStatus, parseResult, pickNext, prBody, taskMarkdown, whyNot, type GroupMeta } from './queue.js';
+import type { Group } from './core.js';
 
 /**
  * Steps of .github/workflows/crash-fix.yml:
@@ -10,6 +11,8 @@ import type { Group } from './server.js';
  *   check-patch < name-status        refuse a patch that touches what it must not
  *   pr-body <meta.json> <result.json> <out.md>
  *   mark <meta.json> <status> [<url>] [<note file>]
+ *   scan <file>...                   fail if a file holds a secret (ANTHROPIC_API_KEY, COLLECTOR_ADMIN_TOKEN,
+ *                                    one per line in SCAN_SECRETS_FILE) or secret-shaped text
  * Collector access comes from COLLECTOR_URL and COLLECTOR_ADMIN_TOKEN (never printed).
  */
 
@@ -54,13 +57,19 @@ async function main(argv: string[]): Promise<number> {
     case 'next': {
       const out = rest[rest.indexOf('--out') + 1] ?? '.crash-task';
       const { groups } = (await call('/v1/groups?kind=crash')) as { groups: Group[] };
-      const g = pickNext(groups);
+      const current = currentVersion();
+      const minSources = Number(process.env['CRASH_FIX_MIN_SOURCES'] ?? 2) || 2;
+      const g = pickNext(groups, { current, minSources });
       if (!g) {
-        process.stdout.write(`No crash group needs work (${groups.length} group(s) on the collector).\n`);
+        const reasons = new Map<string, number>();
+        for (const x of groups) {
+          const why = whyNot(x, { current, minSources }) ?? '?';
+          reasons.set(why.replace(/\d+/g, 'N'), (reasons.get(why.replace(/\d+/g, 'N')) ?? 0) + 1);
+        }
+        process.stdout.write(`No crash group needs work (${groups.length} group(s): ${[...reasons].map(([k, n]) => `${n} ${k}`).join(', ') || 'none'}).\n`);
         output({ found: 'false' });
         return 0;
       }
-      const current = currentVersion();
       const meta = groupMeta(g, current);
       mkdirSync(out, { recursive: true });
       writeFileSync(join(out, 'task.md'), taskMarkdown(g, current), 'utf8');
@@ -120,8 +129,29 @@ async function main(argv: string[]): Promise<number> {
       process.stdout.write(`Marked ${meta.fingerprint} as ${status}.\n`);
       return 0;
     }
+    case 'scan': {
+      const exact = [process.env['ANTHROPIC_API_KEY'], process.env['COLLECTOR_ADMIN_TOKEN']].filter((x): x is string => Boolean(x));
+      // A file only root can read, so the secrets need not sit in the environment of a runner process.
+      // If it is named but cannot be read, refuse rather than pass files unchecked.
+      const secretsFile = process.env['SCAN_SECRETS_FILE'];
+      if (secretsFile) exact.push(...readFileSync(secretsFile, 'utf8').split(/\r?\n/).map((l) => l.trim()).filter(Boolean));
+      let bad = 0;
+      for (const f of rest) {
+        let text = '';
+        try {
+          text = readFileSync(f, 'utf8');
+        } catch {
+          continue;
+        }
+        for (const what of findSecrets(text, exact)) {
+          process.stderr.write(`refused: ${f} contains ${what}\n`);
+          bad++;
+        }
+      }
+      return bad ? 1 : 0;
+    }
     default:
-      process.stderr.write('usage: queue next|result|check-patch|pr-body|mark ...\n');
+      process.stderr.write('usage: queue next|result|check-patch|pr-body|mark|scan ...\n');
       return 2;
   }
 }

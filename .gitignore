@@ -7,3 +7,5 @@ coverage/
 .env*
 .casemap/
 .crash-task/
+packages/casemap-collector/wrangler.toml
+packages/casemap-collector/.wrangler/
