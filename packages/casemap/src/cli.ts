@@ -1,10 +1,11 @@
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, relative, resolve } from 'node:path';
-import { ConfigError, loadConfig, readSystem, type Config } from './config.js';
+import { ConfigError, loadConfig, readSystem, UserError, type Config } from './config.js';
 import { diffRuns, formatDiff, quote, type RunDiff } from './diff.js';
 import { hashPaths } from './fingerprint.js';
 import { createProvider } from './providers/index.js';
 import { renderReport } from './report.js';
+import { crashPayload, feedbackPayload, reportTarget, sendReport, VERSION } from './reporting.js';
 import { runTree, selectCases } from './run.js';
 import { listRuns, readRun, resolveRun, saveRun } from './store.js';
 import { coverage, loadTree } from './tree.js';
@@ -24,9 +25,16 @@ Commands:
   report [<run>]           Write an HTML map of a run (default: latest, compared with the one before)
       [--base <run>|--no-base] [--out <file>]
   runs                     List saved runs
+  feedback "<text>"        Send a note about casemap itself to your collector (CASEMAP_REPORT_URL)
+  version                  Print the casemap version
 
 Options:
   --config <file>          Config file (default: casemap.yaml in the current folder)
+  --no-report              Do not send a crash report for this command
+
+Crash reports (opt-in): set CASEMAP_REPORT_URL (and CASEMAP_REPORT_TOKEN if your collector needs one).
+A report holds the casemap version, command, platform and the error, with paths and keys removed;
+never case text, prompts, replies or keys. CASEMAP_REPORT=off turns it off.
 
 A run can be named by "last", "prev", its --label, its id (or the start of it), or its file path.
 `;
@@ -40,7 +48,7 @@ interface Args {
 export function parseArgs(argv: string[]): Args {
   const flags = new Map<string, string[]>();
   const positional: string[] = [];
-  const bool = new Set(['--no-gate', '--no-base', '--help', '-h']);
+  const bool = new Set(['--no-gate', '--no-base', '--no-report', '--help', '-h']);
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i] as string;
     if (a.startsWith('-')) {
@@ -80,6 +88,10 @@ async function main(argv: string[]): Promise<number> {
     case 'diff': return diff(findConfig(args), args);
     case 'report': return report(findConfig(args), args);
     case 'runs': return runs(findConfig(args));
+    case 'feedback': return feedback(args);
+    case 'version':
+      process.stdout.write(`${VERSION}\n`);
+      return 0;
     default:
       process.stderr.write(`Unknown command "${args.command}".\n\n${HELP}`);
       return 2;
@@ -219,10 +231,48 @@ function runs(config: Config): number {
   return 0;
 }
 
-main(process.argv.slice(2)).then(
+async function feedback(args: Args): Promise<number> {
+  const message = args.positional.join(' ').trim();
+  if (!message) throw new UserError('Usage: casemap feedback "what went wrong or what you need"');
+  const target = reportTarget();
+  if (!target) throw new UserError('Set CASEMAP_REPORT_URL to your collector (https, or http://localhost) to send feedback.');
+  const res = await sendReport(target, feedbackPayload(message));
+  if (!res.ok) {
+    process.stderr.write(`Could not send feedback to ${new URL(target.url).host}: ${res.error}\n`);
+    return 1;
+  }
+  process.stdout.write(`Sent feedback ${res.id} to ${new URL(target.url).host}.\n`);
+  return 0;
+}
+
+/** True for what looks like a bug in casemap, not a user mistake or a missing file or network. */
+function isBug(e: unknown): boolean {
+  if (e instanceof UserError) return false;
+  const code = (e as { code?: unknown; syscall?: unknown } | null)?.code;
+  return !(typeof code === 'string' && (e as { syscall?: unknown }).syscall !== undefined);
+}
+
+async function onCrash(e: unknown, argv: string[]): Promise<void> {
+  process.stderr.write(`casemap: ${e instanceof Error ? e.message : String(e)}\n`);
+  if (!isBug(e)) return;
+  const target = argv.includes('--no-report') ? undefined : reportTarget();
+  if (!target) {
+    process.stderr.write('This looks like a bug in casemap. Please report it at https://github.com/trmizy/vibe-code-review/issues (set CASEMAP_REPORT_URL to send crash reports to your own collector).\n');
+    return;
+  }
+  const command = argv.find((a) => !a.startsWith('-')) ?? 'help';
+  const res = await sendReport(target, crashPayload(e, command));
+  const host = new URL(target.url).host;
+  process.stderr.write(res.ok
+    ? `Sent crash report ${res.id} to ${host} (version, command, platform and the error with paths and keys removed).\n`
+    : `Could not send the crash report to ${host}: ${res.error}\n`);
+}
+
+const argv = process.argv.slice(2);
+main(argv).then(
   (code) => process.exit(code),
-  (e: unknown) => {
-    process.stderr.write(`casemap: ${e instanceof Error ? e.message : String(e)}\n`);
-    process.exit(e instanceof ConfigError ? 2 : 1);
+  async (e: unknown) => {
+    await onCrash(e, argv);
+    process.exit(e instanceof UserError ? 2 : 1);
   },
 );

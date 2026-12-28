@@ -19,7 +19,7 @@ export default tseslint.config(
   },
   {
     // casemap is a separate tool: no VS Code API, and no CodeMap parser code.
-    files: ['packages/casemap/**/*.ts'],
+    files: ['packages/casemap/**/*.ts', 'packages/casemap-collector/**/*.ts'],
     rules: {
       'no-restricted-imports': ['error', { paths: [
         { name: 'vscode', message: 'casemap is not part of the extension (see AGENTS.md).' },

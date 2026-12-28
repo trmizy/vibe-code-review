@@ -1,7 +1,7 @@
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { loadConfig, readSystem } from '../src/config.js';
+import { loadConfig, readSystem, UserError } from '../src/config.js';
 import { hashPaths } from '../src/fingerprint.js';
 import { diffRuns, formatDiff } from '../src/diff.js';
 import { createProvider, type Provider } from '../src/providers/index.js';
@@ -155,6 +155,8 @@ describe('store', () => {
     expect(() => resolveRun(dir, '2026')).toThrow('matches 2 runs');
     expect(readRun(resolveRun(dir, 'v1')).id).toBe(v1.id);
     expect(() => resolveRun(dir, 'nope')).toThrow('No run with id or label "nope"');
+    writeFileSync(join(dir, 'broken.json'), '{broken');
+    expect(() => readRun(join(dir, 'broken.json'))).toThrow(UserError);
   });
 });
 

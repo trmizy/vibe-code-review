@@ -56,7 +56,9 @@ const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'];
 const TOP_KEYS = new Set(['cases', 'runs', 'repeats', 'passThreshold', 'concurrency', 'minCases', 'target', 'judge']);
 const PROVIDER_KEYS = new Set(['provider', 'model', 'system', 'systemText', 'baseUrl', 'apiKeyEnv', 'command', 'timeoutSeconds', 'file', 'maxTokens', 'effort', 'fallbacks', 'fingerprint']);
 
-export class ConfigError extends Error {}
+/** A mistake in what the user asked for or wrote (not a bug in casemap). */
+export class UserError extends Error {}
+export class ConfigError extends UserError {}
 
 export function loadConfig(file: string): Config {
   const path = resolve(file);

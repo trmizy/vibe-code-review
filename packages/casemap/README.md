@@ -157,6 +157,15 @@ Commit one run you trust as the baseline (copy it from `.casemap/runs/`), then c
 - run: node packages/casemap/dist/casemap.cjs diff ci/baseline.json last
 ```
 
+## Crash reports and feedback (opt-in)
+
+If you run the [casemap collector](../casemap-collector/README.md) on a server of yours, casemap can send
+it a report when casemap itself crashes, and `casemap feedback "..."` sends a note. Nothing is sent
+until you set `CASEMAP_REPORT_URL` (HTTPS, or `http://localhost`), plus `CASEMAP_REPORT_TOKEN` if the
+collector needs one. A report holds the casemap version, command, platform and the error with paths
+and keys removed; never case text, prompts, replies or run files. `--no-report` or `CASEMAP_REPORT=off`
+turns it off.
+
 ## Privacy
 
 casemap sends each case, and the system prompt, to the provider you configure. That is its job.

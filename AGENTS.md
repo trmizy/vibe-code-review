@@ -13,6 +13,7 @@ The full plan is in `CODEMAP_PLAN.md`. Read it before doing anything.
 - `packages/extension`: VS Code API. `esbuild.mjs` bundles both the extension and the webview into `packages/extension/dist`.
 - `packages/webview`: code that runs in the webview (a browser, no vscode API).
 - `packages/casemap`: separate tool, not part of the extension. A case tree for AI harnesses: runs every case against a model after a change and reports what broke (`npm run casemap -- --help`, see its README). Unlike the extension, it sends cases to the model the user configures; that is its purpose. It must not import `vscode` or `@codemap/core/node`.
+- `packages/casemap-collector`: small server (Node, no dependencies) that stores casemap crash reports and feedback the user opts into. Keeps only the known report fields, no IP addresses.
 - `fixtures/`: sample repositories with expected answers.
 - `agents/codemap.md`: CLI instructions for AI agents (single source). `scripts/install-agent.mjs` builds the CLI (minified) and installs it as a Claude Code skill, `AGENTS.md`, a Cursor rule, Copilot and Gemini instructions.
 
@@ -20,7 +21,7 @@ The full plan is in `CODEMAP_PLAN.md`. Read it before doing anything.
 
 - `npm run build`: type-check all 3 packages, then bundle.
 - `npm run lint`
-- `npm test`: vitest for core, then for casemap.
+- `npm test`: vitest for core, then casemap, then the collector.
 - F5 in VS Code: run the extension in an Extension Development Host window.
 
 ## Rules

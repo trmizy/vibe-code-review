@@ -1,0 +1,106 @@
+import { mkdtempSync, readdirSync, readFileSync } from 'node:fs';
+import type { AddressInfo } from 'node:net';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, describe, expect, it } from 'vitest';
+import { Collector, validate } from '../src/server.js';
+
+const ADMIN = 'admin-token-0123456789';
+const INGEST = 'ingest-token-xyz';
+const servers: { close(): void }[] = [];
+afterEach(() => servers.splice(0).forEach((s) => s.close()));
+
+async function start(opts: Partial<ConstructorParameters<typeof Collector>[0]> = {}): Promise<{ url: string; dir: string; collector: Collector }> {
+  const dir = opts.dataDir ?? mkdtempSync(join(tmpdir(), 'collector-'));
+  const collector = new Collector({ dataDir: dir, adminToken: ADMIN, ingestToken: INGEST, ...opts });
+  const server = collector.server();
+  servers.push(server);
+  await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
+  return { url: `http://127.0.0.1:${(server.address() as AddressInfo).port}`, dir, collector };
+}
+
+const crash = (fp = 'abcdef0123456789', version = '0.0.1') => ({
+  schema: 1, kind: 'crash', casemap: version, command: 'run', node: '24.0.0', platform: 'win32', arch: 'x64', fingerprint: fp,
+  error: { name: 'TypeError', message: 'x is undefined', stack: 'TypeError: x\n    at f (<cwd>/a.js:1:2)' },
+});
+
+function post(url: string, body: unknown, token = INGEST): Promise<Response> {
+  return fetch(`${url}/v1/reports`, { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` }, body: typeof body === 'string' ? body : JSON.stringify(body) });
+}
+function get(url: string, path: string, token = ADMIN): Promise<Response> {
+  return fetch(`${url}${path}`, { headers: { authorization: `Bearer ${token}` } });
+}
+
+describe('collector', () => {
+  it('stores a report, lists it and groups the same bug', async () => {
+    const { url, dir } = await start();
+    const r1 = await post(url, crash());
+    expect(r1.status).toBe(201);
+    const { id } = (await r1.json()) as { id: string };
+    expect(id).toMatch(/^r_[0-9a-f]{12}$/);
+    await post(url, crash('abcdef0123456789', '0.0.2'));
+    await post(url, crash('1111111111111111'));
+    await post(url, { schema: 1, kind: 'feedback', fingerprint: '2222222222222222', message: 'diff should accept labels' });
+
+    const list = (await (await get(url, '/v1/reports?kind=crash&limit=10')).json()) as { reports: { id: string }[] };
+    expect(list.reports).toHaveLength(3);
+    expect(list.reports[2]?.id).toBe(id);
+    const groups = (await (await get(url, '/v1/groups')).json()) as { groups: { fingerprint: string; count: number; versions: string[] }[] };
+    expect(groups.groups[0]).toMatchObject({ fingerprint: 'abcdef0123456789', count: 2, versions: ['0.0.1', '0.0.2'] });
+    expect(groups.groups).toHaveLength(3);
+
+    const files = readdirSync(dir);
+    expect(files).toHaveLength(1);
+    expect(readFileSync(join(dir, files[0] as string), 'utf8').trim().split('\n')).toHaveLength(4);
+  });
+
+  it('keeps only known fields and stores no IP address', async () => {
+    const { url, dir } = await start();
+    await post(url, { ...crash(), cases: ['secret case text'], ip: '1.2.3.4', extra: { a: 1 } });
+    const line = readFileSync(join(dir, readdirSync(dir)[0] as string), 'utf8');
+    expect(line).not.toContain('secret case text');
+    expect(line).not.toContain('1.2.3.4');
+    expect(line).not.toContain('127.0.0.1');
+    expect(Object.keys(JSON.parse(line) as object).sort()).toEqual(['arch', 'casemap', 'command', 'error', 'fingerprint', 'id', 'kind', 'node', 'platform', 'receivedAt']);
+  });
+
+  it('reloads stored reports after a restart', async () => {
+    const first = await start();
+    await post(first.url, crash());
+    const second = await start({ dataDir: first.dir });
+    expect(second.collector.count).toBe(1);
+  });
+
+  it('checks tokens', async () => {
+    const { url } = await start();
+    expect((await post(url, crash(), 'wrong')).status).toBe(401);
+    expect((await get(url, '/v1/reports', INGEST)).status).toBe(401);
+    expect((await fetch(`${url}/v1/groups`)).status).toBe(401);
+    expect((await fetch(`${url}/healthz`)).status).toBe(200);
+    expect(() => new Collector({ dataDir: mkdtempSync(join(tmpdir(), 'c-')), adminToken: 'short' })).toThrow('at least 16');
+  });
+
+  it('rejects bad, oversized and too frequent reports', async () => {
+    const { url } = await start({ maxBodyBytes: 2000, ratePerMinute: 3 });
+    expect((await post(url, 'not json')).status).toBe(400);
+    expect((await post(url, { ...crash(), fingerprint: 'not-hex!' })).status).toBe(400);
+    expect((await post(url, { ...crash(), error: { name: 'E', message: 'x'.repeat(5000), stack: '' } })).status).toBe(413);
+    expect((await post(url, crash())).status).toBe(429);
+  });
+
+  it('caps reports per day', async () => {
+    const { url } = await start({ maxPerDay: 1 });
+    expect((await post(url, crash())).status).toBe(201);
+    expect((await post(url, crash())).status).toBe(429);
+  });
+});
+
+describe('validate', () => {
+  it('needs an error for crashes and a message for feedback, and caps lengths', () => {
+    expect(validate({ ...crash(), error: undefined })).toBe('a crash report needs "error"');
+    expect(validate({ schema: 1, kind: 'feedback', fingerprint: 'abcdef01' })).toBe('feedback needs "message"');
+    expect(validate({ schema: 2 })).toBe('unsupported schema');
+    const long = validate({ ...crash(), command: 'c'.repeat(500) });
+    expect(typeof long !== 'string' && long.command.length).toBe(64);
+  });
+});

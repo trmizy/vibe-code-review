@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
+import { UserError } from './config.js';
 
 const SKIP = new Set(['node_modules', '.git', 'dist', 'build', 'coverage', '.casemap', '.next', '__pycache__', '.venv', 'venv']);
 
@@ -16,7 +17,7 @@ export function hashPaths(baseDir: string, paths: string[]): string {
     try {
       st = statSync(full);
     } catch {
-      throw new Error(`fingerprint: ${p} does not exist (relative to ${baseDir})`);
+      throw new UserError(`fingerprint: ${p} does not exist (relative to ${baseDir})`);
     }
     if (st.isDirectory()) walk(full, files);
     else files.push(full);

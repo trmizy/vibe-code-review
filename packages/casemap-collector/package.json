@@ -1,0 +1,9 @@
+{
+  "name": "@trmizy/casemap-collector",
+  "version": "0.0.1",
+  "private": true,
+  "description": "Small server that collects casemap crash reports and feedback.",
+  "type": "module",
+  "license": "AGPL-3.0-only",
+  "main": "src/server.ts"
+}

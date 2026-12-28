@@ -1,5 +1,6 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
+import { UserError } from './config.js';
 import type { RunFile } from './types.js';
 
 /** Saves a run as `<runs dir>/<run id>.json` and returns the path. */
@@ -18,8 +19,14 @@ export function listRuns(dir: string): string[] {
 }
 
 export function readRun(path: string): RunFile {
-  const data = JSON.parse(readFileSync(path, 'utf8')) as Partial<RunFile>;
-  if (data.format !== 'casemap-run' || data.version !== 1) throw new Error(`${path} is not a casemap run file`);
+  let data: Partial<RunFile>;
+  try {
+    data = JSON.parse(readFileSync(path, 'utf8')) as Partial<RunFile>;
+  } catch (e) {
+    if (e instanceof SyntaxError) throw new UserError(`${path} is not valid JSON (${e.message}); delete or restore it`);
+    throw e;
+  }
+  if (data.format !== 'casemap-run' || data.version !== 1) throw new UserError(`${path} is not a casemap run file`);
   const run = data as RunFile;
   // Runs saved before the "error" status existed: count errors so old and new runs compare fairly.
   for (const c of run.cases) {
@@ -42,7 +49,7 @@ export function resolveRun(dir: string, ref: string): string {
   const runs = listRuns(dir);
   if (ref === 'last' || ref === 'prev') {
     const path = runs[runs.length - (ref === 'last' ? 1 : 2)];
-    if (!path) throw new Error(ref === 'last' ? `No runs in ${dir} yet` : 'Need at least two runs to compare');
+    if (!path) throw new UserError(ref === 'last' ? `No runs in ${dir} yet` : 'Need at least two runs to compare');
     return path;
   }
   if (existsSync(ref)) return resolve(ref);
@@ -56,6 +63,6 @@ export function resolveRun(dir: string, ref: string): string {
   if (labelled.length) return labelled[labelled.length - 1] as string;
   const matches = runs.filter((p) => p.slice(dir.length + 1).startsWith(ref));
   if (matches.length === 1) return matches[0] as string;
-  if (matches.length > 1) throw new Error(`"${ref}" matches ${matches.length} runs; give more of the id`);
-  throw new Error(`No run with id or label "${ref}" in ${dir} (see: casemap runs)`);
+  if (matches.length > 1) throw new UserError(`"${ref}" matches ${matches.length} runs; give more of the id`);
+  throw new UserError(`No run with id or label "${ref}" in ${dir} (see: casemap runs)`);
 }
