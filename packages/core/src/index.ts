@@ -17,4 +17,6 @@ export { impactReport, findRoute, routeNodes, STATIC_LIMITS_NOTE, staticLimitsNo
 export { L, plural, setLang, getLang, langFromLocale, parseLang } from './l10n.js';
 export type { Lang } from './l10n.js';
 export { SelectionHistory } from './history.js';
+export { buildErrorReport, scrubError, fnv64 } from './errorReport.js';
+export type { ErrorReport, ErrorReportInput } from './errorReport.js';
 export type { ImpactReport, ImpactEntry, ImpactCategory, RouteResult } from './analysis.js';

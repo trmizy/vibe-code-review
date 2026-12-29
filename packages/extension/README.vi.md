@@ -2,7 +2,7 @@
 
 CodeMap vẽ cả repo thành một bản đồ: thư mục, file, hàm, API và bảng DB nằm chung một chỗ. Bạn tìm bằng tiếng Việt, bấm vào một hàm để thấy ai gọi nó và nó gọi gì, trích xuất code để dán cho AI, xem sửa một chỗ thì ảnh hưởng tới đâu, và xem AI vừa đụng vào những gì.
 
-Mọi thứ chạy trên máy bạn: không server, không tài khoản, không gọi AI, không gửi dữ liệu đi đâu.
+Mọi thứ chạy trên máy bạn: không server, không tài khoản, không gọi AI. Thứ duy nhất có thể rời máy là báo cáo lỗi của chính CodeMap, và chỉ khi bạn đồng ý ([chi tiết](#dữ-liệu-không-rời-máy)).
 
 [English](README.md)
 
@@ -108,7 +108,7 @@ CodeMap tự bỏ qua thư mục và file theo `.gitignore`, `node_modules`, mô
 
 Đây là điều đã kiểm tra trong code, không chỉ là lời hứa:
 
-- Extension không gọi mạng. Không có `fetch`, `http`, `https`, `net` hay WebSocket nào trong code của CodeMap.
+- Extension chỉ gọi mạng cho một việc: báo cáo lỗi của chính CodeMap, và chỉ khi bạn đồng ý. Lần đầu CodeMap gặp lỗi trong một phiên, nó hỏi (**Gửi**, **Luôn gửi**, **Không gửi nữa**, hoặc **Xem nội dung** để đọc trước); setting `codemap.errorReports` (`ask`, `always`, `never`) giữ lựa chọn của bạn, và không gửi gì khi telemetry của VS Code đang tắt. Báo cáo gồm phiên bản CodeMap và VS Code, hệ điều hành, chỗ xảy ra lỗi (quét, trích xuất, một lệnh) và lỗi đã xoá thư mục, tên file, key và email. Không bao giờ có code, tên file hay tên workspace. Báo cáo gửi tới collector của CodeMap, nơi không lưu địa chỉ IP. Ngoài ra không có `fetch`, `http`, `https`, `net` hay WebSocket nào khác trong code của CodeMap.
 - Giao diện bản đồ chạy với Content Security Policy `default-src 'none'`: chỉ chạy script của chính extension (có nonce), không tải gì từ mạng.
 - CodeMap chỉ **đọc** file trong repo và không bao giờ chạy code của dự án. Chương trình ngoài duy nhất nó gọi là `git`, và chỉ với các lệnh đọc (`rev-parse`, `status`, `diff`, `cat-file`). Các lệnh này chạy với `core.fsmonitor=false`, `--no-ext-diff`, `--no-textconv` và `GIT_OPTIONAL_LOCKS=0`, để cấu hình của repo không thể khiến git chạy chương trình khác hay ghi vào repo.
 - Cache chỉ mục nằm trong thư mục lưu trữ riêng của extension mà VS Code cấp, không ghi vào repo của bạn.

@@ -6,5 +6,9 @@
   "codemap.extract.title": "Extract",
   "codemap.dictionary.description": "Your own Vietnamese → English dictionary for the search box, added to the built-in one. Example: `{ \"chuyển khoản\": [\"transfer\", \"bank\"] }`. Accents are optional.",
   "codemap.language.description": "Language of the CodeMap interface and of extracts. `auto` follows VS Code's display language.",
-  "codemap.language.auto": "Follow VS Code's display language"
+  "codemap.language.auto": "Follow VS Code's display language",
+  "codemap.errorReports.description": "Error reports to CodeMap's author when CodeMap itself fails. A report holds the CodeMap and VS Code versions, the platform and the error with folders, file names, keys and emails removed; never code or file names. Nothing is sent while VS Code telemetry is off (`telemetry.telemetryLevel`).",
+  "codemap.errorReports.ask": "Ask once per session, on the first error (you can read the report first).",
+  "codemap.errorReports.always": "Send without asking.",
+  "codemap.errorReports.never": "Never send."
 }

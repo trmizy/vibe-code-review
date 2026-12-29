@@ -2,6 +2,7 @@ import { randomBytes } from 'node:crypto';
 import * as vscode from 'vscode';
 import { getLang, isDictionary, isToExtensionMessage, L, type ToWebviewMessage } from '@codemap/core';
 import { applyLanguage } from './language';
+import { reportError } from './errorReports';
 import { Extractor } from './extractor';
 import type { WorkspaceIndex } from './workspaceIndex';
 
@@ -70,7 +71,7 @@ export class MapPanel {
   showChanges(): void {
     if (this.ready) {
       this.post({ type: 'showChanges' });
-      void this.sendChanges();
+      this.sendChanges().catch((err: unknown) => reportError(err, 'changes'));
     } else this.pendingChanges = true;
   }
 
@@ -112,7 +113,7 @@ export class MapPanel {
         if (this.pendingChanges) {
           this.pendingChanges = false;
           this.post({ type: 'showChanges' });
-          void this.sendChanges();
+          this.sendChanges().catch((err: unknown) => reportError(err, 'changes'));
         }
         if (this.pendingExtract) {
           this.post({ type: 'openExtract', id: this.pendingExtract });
@@ -126,10 +127,13 @@ export class MapPanel {
         void this.index.rescanAll(true);
         break;
       case 'changes':
-        void this.sendChanges();
+        this.sendChanges().catch((err: unknown) => reportError(err, 'changes'));
         break;
       case 'openAt':
         void this.openAt(message.file, message.line);
+        break;
+      case 'clientError':
+        reportError({ name: message.name, message: message.message, stack: message.stack }, 'webview');
         break;
       case 'extractRoute': {
         const { requestId } = message;
@@ -138,7 +142,10 @@ export class MapPanel {
             if (reply.preview) this.post({ type: 'extractPreview', requestId, ...reply.preview });
             if (reply.done) this.post({ type: 'extractDone', requestId, ...reply.done });
           },
-          (err: unknown) => this.post({ type: 'extractDone', requestId, ok: false, text: `${L('Lỗi', 'Error')}: ${err instanceof Error ? err.message : String(err)}` }),
+          (err: unknown) => {
+            this.post({ type: 'extractDone', requestId, ok: false, text: `${L('Lỗi', 'Error')}: ${err instanceof Error ? err.message : String(err)}` });
+            reportError(err, 'extract');
+          },
         );
         break;
       }
@@ -149,7 +156,10 @@ export class MapPanel {
             if (reply.preview) this.post({ type: 'extractPreview', requestId, ...reply.preview });
             if (reply.done) this.post({ type: 'extractDone', requestId, ...reply.done });
           },
-          (err: unknown) => this.post({ type: 'extractDone', requestId, ok: false, text: `${L('Lỗi', 'Error')}: ${err instanceof Error ? err.message : String(err)}` }),
+          (err: unknown) => {
+            this.post({ type: 'extractDone', requestId, ok: false, text: `${L('Lỗi', 'Error')}: ${err instanceof Error ? err.message : String(err)}` });
+            reportError(err, 'extract');
+          },
         );
         break;
       }

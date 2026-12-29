@@ -116,6 +116,7 @@ describe('validate', () => {
     expect(validate({ ...crash(), error: undefined })).toBe('a crash report needs "error"');
     expect(validate({ schema: 1, kind: 'feedback', fingerprint: 'abcdef01' })).toBe('feedback needs "message"');
     expect(validate({ schema: 2 })).toBe('unsupported schema');
+    expect(validate({ ...crash(), product: 'other' })).toBe('unknown product');
     const long = validate({ ...crash(), command: 'c'.repeat(500) });
     expect(typeof long !== 'string' && long.command.length).toBe(64);
   });
@@ -137,5 +138,16 @@ describe('validate', () => {
     expect(g?.status?.note).toHaveLength(1000);
     const again = await start({ dataDir: dir });
     expect((await groups(again.url))[0]?.status?.status).toBe('pr-open');
+  });
+});
+
+describe('reports from CodeMap (the VS Code extension)', () => {
+  it('are kept apart from casemap reports by their version field', () => {
+    const r = validate({ ...crash(), product: 'codemap', casemap: 'codemap@0.1.6', node: 'vscode@1.96.2' });
+    expect(r).toMatchObject({ product: 'codemap', casemap: 'codemap@0.1.6', node: 'vscode@1.96.2' });
+    const bare = validate({ ...crash(), product: 'codemap', casemap: '0.1.6' });
+    expect(typeof bare !== 'string' && bare.casemap).toBe('codemap@0.1.6');
+    const plain = validate(crash());
+    expect(typeof plain !== 'string' && plain.product).toBeUndefined();
   });
 });

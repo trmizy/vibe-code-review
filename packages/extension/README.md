@@ -2,7 +2,7 @@
 
 CodeMap draws your whole repository as one map: folders, files, functions, API routes and database tables. Click a function to see who calls it and what it calls, search in plain English or Vietnamese, extract exact code context to paste into an AI, see what a change would break, and review what an AI agent just touched.
 
-Everything runs on your machine: no server, no account, no AI calls, no telemetry.
+Everything runs on your machine: no server, no account, no AI calls. The one thing that can leave it is an error report about CodeMap itself, and only if you say yes ([details](#your-code-stays-on-your-machine)).
 
 [Tiếng Việt](README.vi.md)
 
@@ -105,7 +105,7 @@ CodeMap skips files ignored by `.gitignore`, `node_modules`, Python virtual envi
 
 This is checked in the code, not just promised:
 
-- The extension makes no network requests: there is no `fetch`, `http`, `https`, `net` or WebSocket in CodeMap's code.
+- The extension makes one kind of network request: an error report about CodeMap itself, sent only with your consent. The first time CodeMap fails in a session it asks (**Send**, **Always send**, **Don't send**, or **Show report** to read it first); the setting `codemap.errorReports` (`ask`, `always`, `never`) keeps your answer, and nothing is sent while VS Code telemetry is off. A report holds the CodeMap and VS Code versions, the platform, where the error happened (scan, extract, a command) and the error with folders, file names, keys and emails removed. Never code, file names or the workspace name. It goes to CodeMap's collector, which keeps no IP address. There is no other `fetch`, `http`, `https`, `net` or WebSocket in CodeMap's code.
 - The map runs under a Content Security Policy of `default-src 'none'`, loads only the extension's own nonce-tagged script, and fetches nothing from the network.
 - CodeMap only **reads** files and never runs your project's code. The only external program it calls is `git`, with read-only commands (`rev-parse`, `status`, `diff`, `cat-file`), run with `core.fsmonitor=false`, `--no-ext-diff`, `--no-textconv` and `GIT_OPTIONAL_LOCKS=0` so repository config cannot make git run other programs or write to the repository.
 - The index cache lives in the storage folder VS Code gives the extension, never in your repository.

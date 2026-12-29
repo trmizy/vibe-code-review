@@ -71,7 +71,9 @@ export type ToExtensionMessage =
   /** Yêu cầu tính "Vừa sửa". */
   | { type: 'changes' }
   /** Mở file (đường dẫn như trên bản đồ) tại một dòng, ví dụ dòng chứng minh liên kết. */
-  | { type: 'openAt'; file: string; line: number };
+  | { type: 'openAt'; file: string; line: number }
+  /** Lỗi JavaScript trong webview; extension chỉ gửi đi khi người dùng đồng ý (codemap.errorReports). */
+  | { type: 'clientError'; name: string; message: string; stack: string };
 
 function isObject(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null;
@@ -97,6 +99,12 @@ export function isToExtensionMessage(value: unknown): value is ToExtensionMessag
       );
     case 'open':
       return typeof value['id'] === 'string';
+    case 'clientError':
+      return (
+        typeof value['name'] === 'string' && value['name'].length <= 200 &&
+        typeof value['message'] === 'string' && value['message'].length <= 4000 &&
+        typeof value['stack'] === 'string' && value['stack'].length <= 8000
+      );
     case 'extract':
       return (
         typeof value['requestId'] === 'number' &&

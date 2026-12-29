@@ -31,6 +31,6 @@ The full plan is in `CODEMAP_PLAN.md`. Read it before doing anything.
 2. Do only the stage you were given. Ideas outside its scope go into `BACKLOG.md`; do not implement them on your own.
 3. Do not add a dependency without stating why (in your answer and in the commit message).
 4. Do not delete, skip or loosen tests to get a green result. Do not edit answer files (`expected.json`) to make tests pass; if an answer looks wrong, stop and explain why.
-5. The extension only reads the user's repository: it does not run code from it, does not write to it, and does not send data off the machine.
+5. The extension only reads the user's repository: it does not run code from it, does not write to it, and does not send data off the machine. The one exception is an error report about CodeMap itself (`packages/extension/src/errorReports.ts`, built by `packages/core/src/errorReport.ts`): sent only with the user's consent (`codemap.errorReports`, and never while VS Code telemetry is off), holding versions, platform and the scrubbed error, never code, file names or the workspace name. Do not add fields to it, send it without consent, or add any other network call.
 6. Put data into the webview UI with `textContent`, never `innerHTML`. The webview keeps a Content Security Policy with a nonce and loads nothing from the network.
 7. At the end of every stage, run `npm run build`, `npm run lint` and `npm test`, and report the real results, including failures.

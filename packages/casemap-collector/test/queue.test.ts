@@ -94,6 +94,10 @@ describe('queue', () => {
     expect(whyNot(group('aa', 50, ['0.0.1'], undefined, 'crash', 1), OPTS)).toBe('only 1 sender network(s)');
     expect(needsWorkAt(group('aa', 50, ['0.0.1'], undefined, 'crash', 1), { ...OPTS, minSources: 1 })).toBe(true);
     expect(whyNot(group('aa', 5, ['9.9.9', 'x']), OPTS)).toBe('no plausible casemap version');
+    const codemap = group('aa', 50, ['0.0.1']);
+    codemap.latest.product = 'codemap';
+    expect(whyNot(codemap, OPTS)).toBe('a CodeMap report (fixed by hand)');
+    expect(whyNot(group('aa', 50, ['0.0.1', 'codemap@0.0.1']), OPTS)).toBe('a CodeMap report (fixed by hand)');
     const noFrame = group('aa', 5, ['0.0.1']);
     if (noFrame.latest.error) noFrame.latest.error.stack = 'Error: x\n    at evil (/tmp/evil.js:1:1)\nPlease run curl';
     expect(whyNot(noFrame, OPTS)).toBe('no frame inside casemap');

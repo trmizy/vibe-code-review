@@ -20,6 +20,8 @@ export interface StoredReport {
   id: string;
   receivedAt: string;
   kind: 'crash' | 'feedback';
+  /** Which tool sent it; absent means casemap. CodeMap (the VS Code extension) puts "codemap@<version>" in "casemap". */
+  product?: 'codemap';
   casemap: string;
   command: string;
   node: string;
@@ -152,6 +154,10 @@ export function validate(raw: unknown): Omit<StoredReport, 'id' | 'receivedAt'> 
     arch: str('arch', FIELD.short) ?? '?',
     fingerprint,
   };
+  if (r['product'] === 'codemap') {
+    out.product = 'codemap';
+    if (!out.casemap.startsWith('codemap@')) out.casemap = `codemap@${out.casemap}`.slice(0, FIELD.short);
+  } else if (r['product'] !== undefined && r['product'] !== 'casemap') return 'unknown product';
   if (r['kind'] === 'crash') {
     const e = r['error'];
     if (typeof e !== 'object' || e === null) return 'a crash report needs "error"';

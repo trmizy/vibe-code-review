@@ -29,6 +29,16 @@ declare function acquireVsCodeApi(): VsCodeApi;
 const vscode = acquireVsCodeApi();
 const post = (m: ToExtensionMessage): void => vscode.postMessage(m);
 
+// Unexpected errors go to the extension, which sends a report only if the user agrees (codemap.errorReports).
+let errorsPosted = 0;
+function postError(e: unknown): void {
+  if (errorsPosted++ >= 3) return;
+  const err = e instanceof Error ? e : new Error(String(e));
+  post({ type: 'clientError', name: String(err.name).slice(0, 200), message: String(err.message).slice(0, 4000), stack: String(err.stack ?? '').slice(0, 8000) });
+}
+window.addEventListener('error', (ev: ErrorEvent) => postError((ev.error as unknown) ?? ev.message));
+window.addEventListener('unhandledrejection', (ev: PromiseRejectionEvent) => postError(ev.reason as unknown));
+
 // ---------- khung giao diện ----------
 const app = document.getElementById('app') ?? document.body;
 const title = el('span', { className: 'title', text: 'CodeMap' });

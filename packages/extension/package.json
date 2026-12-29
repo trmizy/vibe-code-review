@@ -2,7 +2,7 @@
   "name": "codemap-ai-context",
   "displayName": "CodeMap: Code Graph & AI Context",
   "description": "A map of your codebase: functions, API routes and DB tables in one graph. Search in English or Vietnamese, see the blast radius of a change, extract exact context for AI, and review what an AI agent just changed. Runs fully offline.",
-  "version": "0.1.5",
+  "version": "0.1.6",
   "publisher": "trmizy",
   "author": "trmizy",
   "private": true,
@@ -147,6 +147,14 @@
           "enumDescriptions": ["%codemap.language.auto%", "English", "Tiếng Việt"],
           "default": "auto",
           "markdownDescription": "%codemap.language.description%"
+        },
+        "codemap.errorReports": {
+          "type": "string",
+          "enum": ["ask", "always", "never"],
+          "enumDescriptions": ["%codemap.errorReports.ask%", "%codemap.errorReports.always%", "%codemap.errorReports.never%"],
+          "default": "ask",
+          "tags": ["telemetry"],
+          "markdownDescription": "%codemap.errorReports.description%"
         }
       }
     }

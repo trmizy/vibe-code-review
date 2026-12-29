@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.6
+
+- Error reports, only if you agree: the first time CodeMap fails in a session it asks whether to send a report to its author (you can read it first). Setting `codemap.errorReports`: `ask` (default), `always`, `never`. Nothing is sent while VS Code telemetry is off. A report holds versions, platform and the error with folders, file names, keys and emails removed; never code or file names.
+- Errors in the "Recent changes" view are now caught instead of failing silently.
+
 ## 0.1.5
 
 Easier to use with the mouse.

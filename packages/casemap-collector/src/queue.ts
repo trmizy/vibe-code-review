@@ -44,6 +44,7 @@ export function cleanFrames(stack: string): string[] {
 /** Why a group is not worked on automatically, or undefined when it may be. */
 export function whyNot(g: Group, opts: QueueOptions): string | undefined {
   if (g.kind !== 'crash') return 'not a crash';
+  if (g.latest.product === 'codemap' || g.versions.some((v) => v.startsWith('codemap@'))) return 'a CodeMap report (fixed by hand)';
   if (g.status?.status === 'ignored') return 'ignored';
   const versions = plausibleVersions(g, opts.current);
   if (versions.length === 0) return 'no plausible casemap version';

@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { readFile, stat } from 'node:fs/promises';
 import * as vscode from 'vscode';
 import { getLang, L, prefixGraph, prefixId, type ChangesPayload, type CodeEdge, type CodeNode, type GraphStats } from '@codemap/core';
+import { reportError } from './errorReports';
 import { analyzeChanges, buildIndex, deserializeState, Indexer, serializeState, type RepoState } from '@codemap/core/node';
 
 /**
@@ -317,6 +318,7 @@ export class WorkspaceIndex implements vscode.Disposable {
     const next = this.queue.then(job).catch((err: unknown) => {
       const message = err instanceof Error ? err.message : String(err);
       this.status('error', `${L('Lỗi khi quét', 'Scan error')}: ${message}`);
+      reportError(err, 'scan');
     });
     this.queue = next;
     return next;

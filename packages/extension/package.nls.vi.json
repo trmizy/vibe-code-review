@@ -6,5 +6,9 @@
   "codemap.extract.title": "Trích xuất",
   "codemap.dictionary.description": "Từ điển Việt → Anh riêng cho ô tìm kiếm, thêm vào từ điển có sẵn. Ví dụ: `{ \"chuyển khoản\": [\"transfer\", \"bank\"] }`. Viết có dấu hay không đều được.",
   "codemap.language.description": "Ngôn ngữ giao diện CodeMap và nội dung trích xuất. `auto` theo ngôn ngữ hiển thị của VS Code.",
-  "codemap.language.auto": "Theo ngôn ngữ hiển thị của VS Code"
+  "codemap.language.auto": "Theo ngôn ngữ hiển thị của VS Code",
+  "codemap.errorReports.description": "Báo cáo lỗi cho tác giả khi chính CodeMap gặp lỗi. Báo cáo gồm phiên bản CodeMap và VS Code, hệ điều hành và lỗi đã xoá thư mục, tên file, key và email; không bao giờ có code hay tên file. Không gửi gì khi telemetry của VS Code đang tắt (`telemetry.telemetryLevel`).",
+  "codemap.errorReports.ask": "Hỏi một lần mỗi phiên, khi gặp lỗi đầu tiên (có thể xem nội dung trước).",
+  "codemap.errorReports.always": "Gửi không cần hỏi.",
+  "codemap.errorReports.never": "Không bao giờ gửi."
 }

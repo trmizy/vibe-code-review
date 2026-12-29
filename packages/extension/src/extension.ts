@@ -1,11 +1,13 @@
 import * as vscode from 'vscode';
 import { L, nodeAt, type CodeNode } from '@codemap/core';
+import { guarded, initErrorReports } from './errorReports';
 import { applyLanguage } from './language';
 import { MapPanel } from './panel';
 import { WorkspaceIndex } from './workspaceIndex';
 
 export function activate(context: vscode.ExtensionContext): void {
   applyLanguage();
+  initErrorReports(context);
   const index = new WorkspaceIndex(context);
 
   /** Node tại con trỏ (hoặc file được chọn trong Explorer); chờ lần quét đầu nếu cần. */
@@ -34,28 +36,28 @@ export function activate(context: vscode.ExtensionContext): void {
 
   context.subscriptions.push(
     index,
-    vscode.commands.registerCommand('codemap.openMap', () => {
+    vscode.commands.registerCommand('codemap.openMap', guarded('codemap.openMap', () => {
       MapPanel.show(context.extensionUri, index);
-    }),
-    vscode.commands.registerCommand('codemap.search', () => {
+    })),
+    vscode.commands.registerCommand('codemap.search', guarded('codemap.search', () => {
       MapPanel.show(context.extensionUri, index).focusSearch();
-    }),
-    vscode.commands.registerCommand('codemap.changes', () => {
+    })),
+    vscode.commands.registerCommand('codemap.changes', guarded('codemap.changes', () => {
       MapPanel.show(context.extensionUri, index).showChanges();
-    }),
-    vscode.commands.registerCommand('codemap.revealInMap', async (uri?: vscode.Uri) => {
+    })),
+    vscode.commands.registerCommand('codemap.revealInMap', guarded('codemap.revealInMap', async (uri?: vscode.Uri) => {
       const panel = MapPanel.show(context.extensionUri, index);
       const hit = await nodeAtCursor(uri);
       if (hit) panel.reveal(hit.id);
-    }),
-    vscode.commands.registerCommand('codemap.extract', async (uri?: vscode.Uri) => {
+    })),
+    vscode.commands.registerCommand('codemap.extract', guarded('codemap.extract', async (uri?: vscode.Uri) => {
       const panel = MapPanel.show(context.extensionUri, index);
       const hit = await nodeAtCursor(uri);
       if (hit) {
         panel.reveal(hit.id);
         panel.openExtract(hit.id);
       }
-    }),
+    })),
   );
 }
 
