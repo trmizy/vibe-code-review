@@ -48,8 +48,8 @@ they fail first at the triage step.
 - **Error**: an attempt that got no reply (rate limit, network, crash). It counts neither as pass nor as
   fail; a case with no reply at all is ERROR, `run` exits with 1, and `diff` leaves it out of
   "broke" and "fixed" (listed as *not compared*).
-- **Broke**: passed in the base run, fails in the new run. A case that passes only sometimes is
-  flagged *unstable*: the change may be noise, so raise `repeats` before you trust it.
+- **Broke**: passed in the base run, fails in the new run. `diff` also says whether it is likely to be
+  real or may be the model answering differently ([Broke or noise?](#broke-or-noise)).
 
 ## Case files
 
@@ -158,7 +158,9 @@ so you can tell them apart. Set `fallbacks: false` to test the configured model 
 casemap validate                      check the case files; list leaves with no case and thin leaves
 casemap run [--label v2] [--only <node id>] [--repeats n]     exit 1 if a case got no reply
 casemap run --dry-run [--only <node id>] [--repeats n]       count the model calls, send nothing
-casemap diff [<base> [<head>]]        default: the two latest runs; exit 1 if a case broke (--no-gate to skip)
+casemap diff [<base> [<head>]]        default: the two latest runs; exit 1 if a case broke
+             [--no-gate] [--ignore-noise]   never exit 1 / exit 1 only for broke cases unlikely to be chance
+casemap try <proposal file> [--kept] [--repeats n] [--dry-run]
 casemap report [<run>] [--base <run>|--no-base] [--out file.html]
 casemap runs
 casemap expand <node id> [--cases 8] [--leaves 4] [--out file.yaml]
@@ -169,7 +171,34 @@ casemap diff <base> <head> --split <export dir>
 ```
 
 A run can be named by its `--label` (the latest run with that label), `last`, `prev`, its id or the start of it, or a file path:
-`casemap diff baseline after-fix`. With `repeats` below 3, `diff` warns that broke and fixed may be noise.
+`casemap diff baseline after-fix`.
+
+### Broke or noise?
+
+A model does not answer the same way twice, so a case can go from 3/3 to 1/3 with nothing changed.
+For every broke or fixed case, `diff` works out how often a change that big would happen by chance
+alone (Fisher's exact test on the attempts of both runs), and does the same for all the cases of
+its node pooled, since they are ways to say the same thing. A case is **maybe noise** when neither
+is at or below 5%:
+
+```
+Of the 7 broke, 6 are unlikely to be chance; 1 may be noise (the model answering differently, not your change). Raise repeats to tell.
+  ...
+  b  "b1"  3/3 -> 1/3  (may be noise: a change like this happens by chance 20% of the time)
+```
+
+What that means in practice:
+
+- With `repeats: 1`, one case going 1/1 -> 0/1 is a coin flip (50%). Five cases of one leaf all doing
+  it are not (0.4%): pooling is why a leaf with several ways to say it is worth more than one case.
+- With `repeats: 3`, 3/3 -> 0/3 is just at 5%; 3/3 -> 1/3 is 20%. Use 5 or more where you need to be sure.
+- Nodes where something broke get the same figure in "By node", except nodes where cases also got
+  fixed (the two would cancel out).
+- With many cases, about 1 in 20 changes that are really noise still come out "unlikely to be chance".
+  Treat the figure as a guide to where to look first.
+
+`diff` exits with 1 when any case broke. With `--ignore-noise` it exits with 1 only for broke cases
+that are unlikely to be chance, which suits a CI job that should not fail on model noise.
 
 Before a run that costs money, `casemap run --dry-run` prints how many calls it would make: cases x
 repeats to the target, plus up to one judge call per `judge` rule per attempt. Calls your harness makes
@@ -361,8 +390,10 @@ Commit one run you trust as the baseline (copy it from `.casemap/runs/`), then c
 
 ```yaml
 - run: node packages/casemap/dist/casemap.cjs run --label "${{ github.sha }}"
-- run: node packages/casemap/dist/casemap.cjs diff ci/baseline.json last
+- run: node packages/casemap/dist/casemap.cjs diff ci/baseline.json last --ignore-noise
 ```
+
+Leave out `--ignore-noise` to fail on any broke case, noise included.
 
 ## Crash reports and feedback (opt-in)
 

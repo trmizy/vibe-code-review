@@ -1,3 +1,4 @@
+import { chanceOf, formatChance, unlikelyChance } from './stats.js';
 import type { CaseResult, RunFile, RunNode } from './types.js';
 
 /** "notCompared": the case errored in one of the runs, so nothing can be said about it. */
@@ -13,6 +14,13 @@ export interface CaseChange {
   after: { passes: number; attempts: number; errors: number };
   /** Some attempts passed and some failed in one of the runs: the change may be noise. */
   unstable: boolean;
+  /**
+   * For broke and fixed cases: how likely a change this big is by chance alone (see stats.ts),
+   * for the case itself and for all compared cases of its node pooled (they are ways to say the same thing).
+   */
+  chance?: { case: number; node: number };
+  /** Broke or fixed, but neither the case nor its node changed more than chance would explain. */
+  maybeNoise?: boolean;
 }
 
 export interface NodeChange {
@@ -24,6 +32,13 @@ export interface NodeChange {
   compared: number;
   passBefore: number;
   passAfter: number;
+  /** Attempts in this node and below, pooled over the compared cases. */
+  attempts: { passesBefore: number; before: number; passesAfter: number; after: number };
+  /**
+   * When cases broke and none was fixed: how likely the drop in pooled attempts is by chance alone.
+   * Left out when both happened below the node, since the two would cancel out in the pool.
+   */
+  chance?: number;
 }
 
 export interface RunDiff {
@@ -43,6 +58,8 @@ export interface RunDiff {
   minRepeats: number;
   cases: CaseChange[];
   regressed: CaseChange[];
+  /** Broke cases that are unlikely to be the model varying (not maybeNoise). */
+  surelyRegressed: CaseChange[];
   fixed: CaseChange[];
   /** Cases that errored in either run. */
   notCompared: CaseChange[];
@@ -126,6 +143,8 @@ export function diffRuns(base: RunFile, head: RunFile): RunDiff {
       unstable: isUnstable(b) || isUnstable(h),
     });
   }
+  const nodes = nodeChanges(cases, head.nodes);
+  addChances(cases, nodes);
   const harnessTracked = Boolean(base.target.harnessHash && head.target.harnessHash);
   const promptTracked = base.target.system !== undefined || head.target.system !== undefined;
   return {
@@ -140,11 +159,12 @@ export function diffRuns(base: RunFile, head: RunFile): RunDiff {
     minRepeats: Math.min(base.repeats, head.repeats),
     cases,
     regressed: cases.filter((c) => c.change === 'regressed'),
+    surelyRegressed: cases.filter((c) => c.change === 'regressed' && !c.maybeNoise),
     fixed: cases.filter((c) => c.change === 'fixed'),
     notCompared: cases.filter((c) => c.change === 'notCompared'),
     onlyInBase: base.cases.filter((c) => !headIds.has(c.id)).map((c) => c.id),
     onlyInHead: head.cases.filter((c) => !baseById.has(c.id)).map((c) => c.id),
-    nodes: nodeChanges(cases, head.nodes),
+    nodes,
     brokeAt: failingSteps(head.cases.filter((c) => cases.some((x) => x.id === c.id && x.change === 'regressed'))),
     brokeFirstAt: earliestFailing(head.cases.filter((c) => cases.some((x) => x.id === c.id && x.change === 'regressed'))),
   };
@@ -173,10 +193,14 @@ function nodeChanges(cases: CaseChange[], nodes: RunNode[]): NodeChange[] {
     for (let id: string | undefined = c.nodeId; id; id = byId.get(id)?.parentId ?? parentOf(id)) {
       let n = acc.get(id);
       if (!n) {
-        n = { id, title: byId.get(id)?.title ?? id, regressed: 0, fixed: 0, compared: 0, passBefore: 0, passAfter: 0 };
+        n = { id, title: byId.get(id)?.title ?? id, regressed: 0, fixed: 0, compared: 0, passBefore: 0, passAfter: 0, attempts: { passesBefore: 0, before: 0, passesAfter: 0, after: 0 } };
         acc.set(id, n);
       }
       n.compared++;
+      n.attempts.passesBefore += c.before.passes;
+      n.attempts.before += c.before.attempts;
+      n.attempts.passesAfter += c.after.passes;
+      n.attempts.after += c.after.attempts;
       if (c.change === 'regressed') n.regressed++;
       if (c.change === 'fixed') n.fixed++;
       if (c.change === 'stillPassing' || c.change === 'regressed') n.passBefore++;
@@ -184,6 +208,28 @@ function nodeChanges(cases: CaseChange[], nodes: RunNode[]): NodeChange[] {
     }
   }
   return [...acc.values()].sort((a, b) => b.regressed - a.regressed || b.fixed - a.fixed || (a.id < b.id ? -1 : 1));
+}
+
+/**
+ * Chance figures for broke and fixed cases, and for nodes where something broke. A case is "maybe
+ * noise" when neither it nor its own node (the other ways to say the same thing, pooled) moved more
+ * than chance would explain. Pooling helps with few attempts: five cases of one leaf each going
+ * 1/1 -> 0/1 say little alone, and a lot together.
+ */
+function addChances(cases: CaseChange[], nodes: NodeChange[]): void {
+  const byId = new Map(nodes.map((n) => [n.id, n]));
+  for (const n of nodes) {
+    if (n.regressed && !n.fixed) n.chance = chanceOf('worse', n.attempts.passesBefore, n.attempts.before, n.attempts.passesAfter, n.attempts.after);
+  }
+  for (const c of cases) {
+    if (c.change !== 'regressed' && c.change !== 'fixed') continue;
+    const dir = c.change === 'regressed' ? 'worse' : 'better';
+    const own = chanceOf(dir, c.before.passes, c.before.attempts, c.after.passes, c.after.attempts);
+    const n = byId.get(c.nodeId);
+    const node = n ? chanceOf(dir, n.attempts.passesBefore, n.attempts.before, n.attempts.passesAfter, n.attempts.after) : own;
+    c.chance = { case: own, node };
+    c.maybeNoise = !unlikelyChance(own) && !unlikelyChance(node);
+  }
 }
 
 function parentOf(id: string): string | undefined {
@@ -203,16 +249,28 @@ export function formatDiff(d: RunDiff): string {
   if (d.changeUnknown) {
     lines.push('casemap cannot see the prompt or the harness code of this target; add target.fingerprint to the config to track them.');
   }
-  if (d.minRepeats < 3 && (d.regressed.length || d.fixed.length)) {
+  if (d.minRepeats < 3 && [...d.regressed, ...d.fixed].some((c) => c.maybeNoise)) {
     lines.push(`Warning: cases ran only ${d.minRepeats} time(s) each, so "broke" and "fixed" may be the model varying, not a real change. Set repeats: 3 or more before trusting them.`);
   }
   const count = (k: string): number => d.cases.filter((c) => c.change === k).length;
   lines.push(`Broke: ${d.regressed.length}   Fixed: ${d.fixed.length}   Still failing: ${count('stillFailing')}   Still passing: ${count('stillPassing')}${d.notCompared.length ? `   Not compared (errors): ${d.notCompared.length}` : ''}`);
+  const noisy = d.regressed.length - d.surelyRegressed.length;
+  if (noisy) {
+    lines.push(`Of the ${d.regressed.length} broke, ${d.surelyRegressed.length} are unlikely to be chance; ${noisy} may be noise (the model answering differently, not your change). Raise repeats to tell.`);
+  }
+  const why = (c: CaseChange): string => {
+    if (c.maybeNoise && c.chance) return `  (may be noise: a change like this happens by chance ${formatChance(Math.min(c.chance.case, c.chance.node))} of the time)`;
+    if (!c.unstable) return '';
+    return c.chance && !unlikelyChance(c.chance.case)
+      ? '  (unstable: passes only sometimes, may be noise on its own; with the other cases of its node, unlikely to be chance)'
+      : '  (unstable: passes only sometimes, may be noise)';
+  };
   const row = (c: CaseChange): string =>
-    `  ${c.nodeId}  ${quote(c.input)}  ${c.before.passes}/${c.before.attempts} -> ${c.after.passes}/${c.after.attempts}${c.unstable ? '  (unstable: passes only sometimes, may be noise)' : ''}`;
+    `  ${c.nodeId}  ${quote(c.input)}  ${c.before.passes}/${c.before.attempts} -> ${c.after.passes}/${c.after.attempts}${why(c)}`;
   if (d.regressed.length) {
     lines.push('', 'BROKE (passed before, fails now):');
-    d.regressed.forEach((c) => lines.push(row(c)));
+    // Unlikely-to-be-chance first: those are the ones to look at.
+    [...d.regressed].sort((a, b) => Number(Boolean(a.maybeNoise)) - Number(Boolean(b.maybeNoise))).forEach((c) => lines.push(row(c)));
     if (d.brokeAt.some((b) => b.step !== '')) {
       lines.push(`  Where they fail now (cases): ${formatSteps(d.brokeAt)}`);
       lines.push(`  Earliest failing step (look here first): ${formatSteps(d.brokeFirstAt)}`);
@@ -229,7 +287,10 @@ export function formatDiff(d: RunDiff): string {
   const touched = d.nodes.filter((n) => n.regressed || n.fixed);
   if (touched.length) {
     lines.push('', 'By node (passing before -> after):');
-    for (const n of touched) lines.push(`  ${n.id}  ${n.passBefore} -> ${n.passAfter} of ${n.compared}${n.regressed ? `  broke ${n.regressed}` : ''}${n.fixed ? `  fixed ${n.fixed}` : ''}`);
+    for (const n of touched) {
+      const chance = n.chance === undefined ? '' : unlikelyChance(n.chance) ? '  (unlikely to be chance)' : `  (may be noise, chance ${formatChance(n.chance)})`;
+      lines.push(`  ${n.id}  ${n.passBefore} -> ${n.passAfter} of ${n.compared}${n.regressed ? `  broke ${n.regressed}` : ''}${n.fixed ? `  fixed ${n.fixed}` : ''}${chance}`);
+    }
   }
   if (d.onlyInHead.length) lines.push('', `${d.onlyInHead.length} new case(s) not in the base run.`);
   if (d.onlyInBase.length) lines.push(`${d.onlyInBase.length} case(s) of the base run were not run this time.`);

@@ -27,6 +27,7 @@ Commands:
       [--dry-run]          Count the model calls it would make, and stop
   diff [<base> [<head>]]   Compare two runs (default: the two latest). Exits with 1 if a case broke
       [--no-gate]          Exit 0 even if a case broke
+      [--ignore-noise]     Exit 1 only for broke cases unlikely to be chance (see "Broke or noise?")
       [--split <export>]   Also count by part of an export: trained on, held out, no data
   report [<run>]           Write an HTML map of a run (default: latest, compared with the one before)
       [--base <run>|--no-base] [--out <file>]
@@ -66,7 +67,7 @@ interface Args {
 export function parseArgs(argv: string[]): Args {
   const flags = new Map<string, string[]>();
   const positional: string[] = [];
-  const bool = new Set(['--dry-run', '--try', '--kept', '--no-gate', '--no-base', '--no-report', '--include-fallback', '--no-system', '--help', '-h']);
+  const bool = new Set(['--dry-run', '--try', '--kept', '--no-gate', '--ignore-noise', '--no-base', '--no-report', '--include-fallback', '--no-system', '--help', '-h']);
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i] as string;
     if (a.startsWith('-')) {
@@ -213,7 +214,8 @@ async function run(config: Config, args: Args): Promise<number> {
   printCoverage(coverage(tree, config.minCases));
   if (previous) {
     const d = diffRuns(readRun(previous), result);
-    process.stdout.write(`\nSince ${d.base}: ${d.regressed.length} broke, ${d.fixed.length} fixed.${d.regressed.length ? ' Run "casemap diff" for details.' : ''}\n`);
+    const noisy = d.regressed.length - d.surelyRegressed.length;
+    process.stdout.write(`\nSince ${d.base}: ${d.regressed.length} broke${noisy ? ` (${noisy} may be noise)` : ''}, ${d.fixed.length} fixed.${d.regressed.length ? ' Run "casemap diff" for details.' : ''}\n`);
   }
   process.stdout.write(`Map: casemap report\n`);
   // Exit 1 when cases could not run: a CI job must not look green because the system was unreachable.
@@ -229,7 +231,10 @@ function diff(config: Config, args: Args): number {
   printDiff(d);
   const split = flag(args, '--split');
   if (split) process.stdout.write(formatSplit(splitSummary(d.cases, readManifest(resolve(split))), readManifest(resolve(split))));
-  return d.regressed.length && !args.flags.has('--no-gate') ? 1 : 0;
+  if (args.flags.has('--no-gate')) return 0;
+  // --ignore-noise: fail only for broke cases that are unlikely to be the model varying.
+  const broke = args.flags.has('--ignore-noise') ? d.surelyRegressed : d.regressed;
+  return broke.length ? 1 : 0;
 }
 
 function printDiff(d: RunDiff): void {
