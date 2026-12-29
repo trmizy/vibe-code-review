@@ -332,3 +332,31 @@ children:
     expect(languageOf([])).toBeUndefined();
   });
 });
+
+describe('expand: examples never contradict the target', () => {
+  it('uses the tree\'s own order rule, and a step the target must never call only as a notCalls example', () => {
+    const files = (order: string): Record<string, string> => ({
+      'cases/agent.yaml': `id: agent
+title: Agent
+rubric:
+  - notCalls: [createPTContractDraft]
+children:
+  - id: tim-pt
+    title: Tìm PT
+    rubric:
+      - calls: [createPTContractDraft]${order}
+      - maxCalls: { getUserFitnessContext: 1 }
+      - calls: [findPTCandidates]
+    cases: [tìm PT]
+`,
+    });
+    const own = buildExpandPrompt(loadTree(join(tempDir(files('\n      - order: [getUserFitnessContext, findPTCandidates]')), 'cases')).tree, 'agent/tim-pt', { cases: 1, leaves: 1 });
+    expect(own).toContain('{"order":["getUserFitnessContext","findPTCandidates"]}');
+    expect(own).toContain('{"notCalls": ["createPTContractDraft"]}');
+    expect(own).toContain('{"calls": ["getUserFitnessContext"]}');
+    expect(own).not.toContain('{"order": ["createPTContractDraft"');
+    const made = buildExpandPrompt(loadTree(join(tempDir(files('')), 'cases')).tree, 'agent/tim-pt', { cases: 1, leaves: 1 });
+    expect(made).toContain('{"order": ["getUserFitnessContext", "findPTCandidates"]}');
+    expect(made).toContain('{"maxCalls": {"getUserFitnessContext": 1}}');
+  });
+});

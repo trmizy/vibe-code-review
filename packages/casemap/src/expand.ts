@@ -91,7 +91,7 @@ export function buildExpandPrompt(tree: CaseTree, nodeId: string, want: ExpandCo
     for (const [k, v] of Object.entries(n.dims)) (vocabulary.get(k) ?? vocabulary.set(k, new Set()).get(k))?.add(v);
   }
   // Step and tool names the tree's trace rules already use, so drafts can check steps too.
-  const { names: stepNames, words: stepWords, example } = stepVocabulary(tree, rootId);
+  const { names: stepNames, words: stepWords, example, order } = stepVocabulary(tree, rootId);
   const language = languageOf(existing.map((c) => c.messages[c.messages.length - 1]?.content ?? ''));
 
   const lines: string[] = [];
@@ -140,9 +140,14 @@ export function buildExpandPrompt(tree: CaseTree, nodeId: string, want: ExpandCo
   lines.push('   "rubric" is a DRAFT for a human expert to review: criteria as {"includes": [words]}, {"excludes": [words]} or {"judge": "sentence"}; do not repeat inherited criteria. Never state medical facts as certain.');
   if (stepNames.size) {
     lines.push(`   The system reports the steps it runs. Draft criteria may also check them, using only these names: ${[...stepNames].join(', ')}.`);
-    const [a, b] = [...stepNames];
-    const forms = [`{"calls": ["${a}"]}`, `{"notCalls": ["${a}"]}`];
-    if (b) forms.push(`{"order": ["${a}", "${b}"]}`);
+    // Examples must not contradict what the target already requires: a step it must never call is
+    // only an example for notCalls; the tree's own order rule beats a made-up pair.
+    const never = new Set(rubric.flatMap((c) => (c.kind === 'notCalls' ? c.names : [])));
+    const usable = [...stepNames].filter((n) => !never.has(n));
+    const a = usable[0] ?? [...stepNames][0] ?? 'step';
+    const forms = [`{"calls": ["${a}"]}`, `{"notCalls": ["${[...never][0] ?? a}"]}`];
+    if (order) forms.push(order);
+    else if (usable[1]) forms.push(`{"order": ["${a}", "${usable[1]}"]}`);
     forms.push(example ?? `{"calledWith": {"${a}": {"argumentName": "value"}}}`, `{"maxCalls": {"${a}": 1}}`);
     lines.push(`   For example ${forms.join(', ')}.`);
     lines.push('   A text criterion can check what one step wrote instead of the reply: {"step": name, "includes": [words]}.');
@@ -160,10 +165,11 @@ export function buildExpandPrompt(tree: CaseTree, nodeId: string, want: ExpandCo
 }
 
 /** Step names the tree's rules use, the words its text rules check on each step, and a real calledWith rule. */
-function stepVocabulary(tree: CaseTree, rootId: string): { names: Set<string>; words: Map<string, Set<string>>; example?: string } {
+function stepVocabulary(tree: CaseTree, rootId: string): { names: Set<string>; words: Map<string, Set<string>>; example?: string; order?: string } {
   const names = new Set<string>();
   const words = new Map<string, Set<string>>();
   let example: string | undefined;
+  let order: string | undefined;
   for (const n of tree.byId.values()) {
     if (n.id !== rootId && !n.id.startsWith(`${rootId}/`)) continue;
     for (const c of n.rubric) {
@@ -172,13 +178,14 @@ function stepVocabulary(tree: CaseTree, rootId: string): { names: Set<string>; w
         const set = words.get(c.step) ?? words.set(c.step, new Set()).get(c.step);
         for (const w of c.kind === 'includes' ? c.any : c.kind === 'includesAll' ? c.all : c.none) set?.add(w);
       }
+      if (!order && c.kind === 'order') order = JSON.stringify({ order: c.names });
       if (!example && c.kind === 'calledWith' && c.calls[0]) {
         const [k, v] = Object.entries(c.calls[0].args)[0] ?? [];
         if (k !== undefined) example = JSON.stringify({ calledWith: { [c.calls[0].name]: { [k]: v } } });
       }
     }
   }
-  return example ? { names, words, example } : { names, words };
+  return { names, words, ...(example ? { example } : {}), ...(order ? { order } : {}) };
 }
 
 /** "Vietnamese" when the cases are written in it; otherwise undefined (the prompt then says "the language of the existing cases"). */
