@@ -89,6 +89,8 @@ Criteria (one check per item, optional `note` for the report):
 | `calls: [a, b]` | the agents or tools named all ran (needs a trace, see [Multi-agent systems](#multi-agent-systems)) |
 | `notCalls: [a, b]` | none of them ran |
 | `order: [a, b, c]` | they ran in this order (others may run in between) |
+| `calledWith: {search: {lang: vi}}` | at least one call of the tool had these arguments ([Tool arguments](#tool-arguments)) |
+| `notCalledWith: {book: {confirm: true}}` | no call of the tool had these arguments |
 
 Add `step: <name>` to a text or judge check to apply it to what that agent or tool produced, instead of the final reply.
 
@@ -193,7 +195,7 @@ let the `command` adapter return the steps it took:
 ```
 
 `name` is how rules refer to a step (`agent` or `tool` work as keys too). `input` and `output` may be
-text or JSON; each is kept up to 20,000 characters, and up to 200 steps. Then write rules on the steps:
+text or JSON (a tool's arguments may also come as `args` or `arguments`, as JSON or JSON text); each is kept up to 20,000 characters, and up to 200 steps. Then write rules on the steps:
 
 ```yaml
 rubric:
@@ -227,6 +229,30 @@ The report lists each attempt's steps under the reply.
 To train one agent, `casemap export --step triage` writes that step's input and output where every
 `step: triage` rule passed (and, with `--base`, pairs with a failing output for the same input).
 It needs the trace to include each step's `input`.
+
+### Tool arguments
+
+`calls` says a tool ran; `calledWith` also checks what it was called with. The step's input must be a
+JSON object (the tool's arguments):
+
+```yaml
+rubric:
+  - calledWith: { search: { lang: vi } }               # searched in Vietnamese at least once
+  - calledWith:                                         # both must hold
+      search: { query: { $regex: "đau ngực|tức ngực" }, filters: { region: HN } }
+      book: { slot: { $exists: true } }
+  - notCalledWith: { book: { confirm: true } }          # never booked without asking first
+    note: asks before booking
+```
+
+- Only the arguments you write are compared; others may be there. Objects nest (`filters.region`).
+- A list matches when each item you list is in it: `tags: [urgent]` matches `["cardio", "urgent"]`.
+- Values compare as text, exactly (`5` matches `"5"`; `vi` does not match `VI`). For anything looser
+  use `{ $regex: "..." }`, which ignores case.
+- `{ $exists: false }`: the argument must not be there; `{ $exists: true }`: it must, any value.
+- `calledWith` passes when one call matches; when none does, it says why for each call
+  (`search ran 2 time(s), never with lang=vi (lang: expected "vi", got "en")`).
+  `notCalledWith` fails when any call matches. A call whose input is not a JSON object never matches.
 
 ## Growing the tree: `expand` and `accept`
 

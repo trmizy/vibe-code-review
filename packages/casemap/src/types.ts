@@ -19,7 +19,21 @@ export type TextCriterion =
 export type TraceCriterion =
   | { kind: 'calls'; names: string[]; note?: string }
   | { kind: 'notCalls'; names: string[]; note?: string }
-  | { kind: 'order'; names: string[]; note?: string };
+  | { kind: 'order'; names: string[]; note?: string }
+  /** At least one call of each named tool had these arguments (a partial match). */
+  | { kind: 'calledWith'; calls: ToolArgs[]; note?: string }
+  /** No call of the named tool had these arguments. */
+  | { kind: 'notCalledWith'; calls: ToolArgs[]; note?: string };
+
+/**
+ * A tool and the arguments a rule expects. Only the keys written are compared; objects nest; an
+ * array matches when each expected item is in it; `{$regex: "..."}` and `{$exists: false}` match by
+ * pattern or absence.
+ */
+export interface ToolArgs {
+  name: string;
+  args: Record<string, unknown>;
+}
 
 export type Criterion = TextCriterion | TraceCriterion | { kind: 'judge'; text: string; note?: string; step?: string };
 

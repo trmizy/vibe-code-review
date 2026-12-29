@@ -2,7 +2,8 @@ import { createHash } from 'node:crypto';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { load } from 'js-yaml';
-import type { CaseDef, CaseNode, CaseTree, ChatMessage, Criterion } from './types.js';
+import { validateArgs } from './args.js';
+import type { CaseDef, CaseNode, CaseTree, ChatMessage, Criterion, ToolArgs } from './types.js';
 
 /**
  * Case tree: YAML files under the cases folder. Each file holds one node or a list of nodes.
@@ -267,8 +268,9 @@ export function caseId(nodeId: string, messages: ChatMessage[]): string {
 
 const LIST_KINDS = { includes: 'any', includesAll: 'all', excludes: 'none' } as const;
 const TEXT_KINDS = ['regex', 'notRegex', 'judge'] as const;
-const TRACE_KINDS = ['calls', 'notCalls', 'order'] as const;
-const ALL_KINDS = 'includes, includesAll, excludes, regex, notRegex, judge, calls, notCalls, order';
+const TRACE_KINDS = ['calls', 'notCalls', 'order', 'calledWith', 'notCalledWith'] as const;
+const ARG_KINDS = ['calledWith', 'notCalledWith'] as const;
+const ALL_KINDS = 'includes, includesAll, excludes, regex, notRegex, judge, calls, notCalls, order, calledWith, notCalledWith';
 
 export function parseRubric(raw: unknown, where: string, errors: string[]): Criterion[] {
   if (raw === undefined) return [];
@@ -307,6 +309,27 @@ function parseCriterion(raw: unknown, where: string, errors: string[]): Criterio
   }
   const value = raw[kind];
   const withNote = <T extends Criterion>(c: T): T => ({ ...c, ...(note ? { note } : {}), ...(step ? { step } : {}) });
+  if ((ARG_KINDS as readonly string[]).includes(kind)) {
+    const example = `{${kind}: {search: {lang: vi}}}`;
+    if (!isObject(value) || Object.keys(value).length === 0) {
+      errors.push(`${where}: "${kind}" needs a tool name and its arguments, e.g. ${example}`);
+      return undefined;
+    }
+    const calls: ToolArgs[] = [];
+    for (const [name, args] of Object.entries(value)) {
+      if (!name.trim() || !isObject(args) || Object.keys(args).length === 0) {
+        errors.push(`${where}: "${kind}" needs the arguments of "${name}" as a mapping, e.g. ${example}`);
+        return undefined;
+      }
+      const problems = validateArgs(args);
+      if (problems.length) {
+        errors.push(...problems.map((p) => `${where}: ${kind} ${name}: ${p}`));
+        return undefined;
+      }
+      calls.push({ name, args });
+    }
+    return withNote({ kind: kind as 'calledWith' | 'notCalledWith', calls });
+  }
   if ((TRACE_KINDS as readonly string[]).includes(kind)) {
     const names = typeof value === 'string' ? [value] : Array.isArray(value) ? value.map(String) : [];
     if (names.length === 0 || names.some((s) => !s.trim()) || (kind === 'order' && names.length < 2)) {

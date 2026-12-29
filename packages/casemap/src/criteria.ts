@@ -1,3 +1,4 @@
+import { argsMismatch, formatArgs, readArgs } from './args.js';
 import { containsWord } from './normalize.js';
 import type { ChatMessage, Criterion, TextCriterion, TraceCriterion, TraceStep } from './types.js';
 
@@ -15,11 +16,13 @@ export function criterionLabel(c: Criterion): string {
     case 'calls': return `calls ${c.names.join(', ')}`;
     case 'notCalls': return `never calls ${c.names.join(', ')}`;
     case 'order': return `runs in order: ${c.names.join(' -> ')}`;
+    case 'calledWith': return c.calls.map((t) => `calls ${t.name} with ${formatArgs(t.args)}`).join('; ');
+    case 'notCalledWith': return c.calls.map((t) => `never calls ${t.name} with ${formatArgs(t.args)}`).join('; ');
   }
 }
 
 export function isTraceCriterion(c: Criterion): c is TraceCriterion {
-  return c.kind === 'calls' || c.kind === 'notCalls' || c.kind === 'order';
+  return c.kind === 'calls' || c.kind === 'notCalls' || c.kind === 'order' || c.kind === 'calledWith' || c.kind === 'notCalledWith';
 }
 
 const sameName = (a: string, b: string): boolean => a.trim().toLowerCase() === b.trim().toLowerCase();
@@ -45,6 +48,37 @@ export function checkTrace(c: TraceCriterion, trace: TraceStep[] | undefined): V
       if (i === c.names.length) return { pass: true };
       const seen = trace.map((s) => s.name).filter((n) => c.names.some((w) => sameName(w, n)));
       return { pass: false, detail: `ran: ${seen.join(' -> ') || 'none of them'}` };
+    }
+    case 'calledWith': {
+      const problems: string[] = [];
+      for (const t of c.calls) {
+        const runs = trace.filter((s) => sameName(s.name, t.name));
+        if (runs.length === 0) {
+          problems.push(`${t.name} did not run`);
+          continue;
+        }
+        const why = runs.map((s) => {
+          const args = readArgs(s.input);
+          return args ? argsMismatch(t.args, args) : 'its input is not a JSON object';
+        });
+        if (why.every((w) => w !== undefined)) {
+          const shown = [...new Set(why)].slice(0, 3).join('; ');
+          problems.push(`${t.name} ran ${runs.length} time(s), never with ${formatArgs(t.args)} (${shown})`);
+        }
+      }
+      return problems.length ? { pass: false, detail: problems.join('; ') } : { pass: true };
+    }
+    case 'notCalledWith': {
+      const hits: string[] = [];
+      for (const t of c.calls) {
+        const n = trace.filter((s) => {
+          if (!sameName(s.name, t.name)) return false;
+          const args = readArgs(s.input);
+          return args !== undefined && argsMismatch(t.args, args) === undefined;
+        }).length;
+        if (n) hits.push(`${t.name} was called with ${formatArgs(t.args)}${n > 1 ? ` (${n} times)` : ''}`);
+      }
+      return hits.length ? { pass: false, detail: hits.join('; ') } : { pass: true };
     }
   }
 }
@@ -85,7 +119,8 @@ export function parseTrace(raw: unknown): TraceStep[] | undefined {
     const step: TraceStep = { name };
     const type = typeof o['type'] === 'string' ? o['type'] : typeof o['tool'] === 'string' && !o['name'] ? 'tool' : typeof o['agent'] === 'string' && !o['name'] ? 'agent' : undefined;
     if (type) step.type = type;
-    const input = text(o['input']);
+    // Tool arguments are often reported as "args" or "arguments" (OpenAI) instead of "input".
+    const input = text(o['input'] ?? o['args'] ?? o['arguments']);
     if (input !== undefined) step.input = input;
     const output = text(o['output']);
     if (output !== undefined) step.output = output;
