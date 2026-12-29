@@ -133,6 +133,7 @@ export function buildExpandPrompt(tree: CaseTree, nodeId: string, want: ExpandCo
   if (below.length) {
     lines.push('   Spread them over the target and the more specific situations under it. When a case fits one of those, set "situation" to its id');
     lines.push('   so its criteria apply too; leave "situation" out for a case that fits the target as a whole.');
+    lines.push('   A case placed in a situation must give everything that situation\'s criteria check, with the same values (amounts, goals, days).');
   }
   lines.push(`2. "leaves": ${want.leaves} related situations the tree does not cover yet. Each changes ONE dimension of the target (or adds one).`);
   lines.push('   Never one the tree already has (the target, the situations next to it or under it).');
@@ -142,6 +143,8 @@ export function buildExpandPrompt(tree: CaseTree, nodeId: string, want: ExpandCo
   if (stepNames.size) {
     lines.push(`   The system reports the steps it runs. Draft criteria may also check them, using only these names: ${[...stepNames].join(', ')}.`);
     lines.push('   As {"calls": [name]}, {"notCalls": [name]}, {"order": [first, then]}, {"calledWith": {"name": {"argument": "value"}}} or {"maxCalls": {"name": 1}}.');
+    lines.push('   A text criterion can check what one step wrote instead of the reply: {"step": name, "includes": [words]}.');
+    lines.push('   Without "step", "includes" and "excludes" check the reply the user sees.');
   }
   lines.push('', 'Write inputs, titles, "changes", "expected" and criteria in the language of the existing cases. Ids: lowercase letters, digits and hyphens, without the parent\'s id.');
   lines.push('', 'JSON shape:');
@@ -155,13 +158,18 @@ const CASE_STYLES = [
   'a long story with irrelevant details', 'regional words', 'mixed languages', 'very short, a few words',
 ];
 
+/**
+ * A criterion as the model must read it: the rule with every value it checks, then the note. A note
+ * alone would hide the values (a case could fit the note and still fail the rule), and a text rule on
+ * one step must not read as a rule on the reply the user sees.
+ */
 function describe(c: Criterion): string {
-  switch (c.kind) {
-    case 'includes': return `mentions one of: ${c.any.join(' | ')}${c.note ? ` (${c.note})` : ''}`;
-    case 'includesAll': return `mentions all of: ${c.all.join(', ')}${c.note ? ` (${c.note})` : ''}`;
-    case 'excludes': return `does not say: ${c.none.join(' | ')}${c.note ? ` (${c.note})` : ''}`;
-    default: return criterionLabel(c);
-  }
+  const { note, ...rest } = c;
+  const step = 'step' in rest && typeof rest.step === 'string' ? rest.step : '';
+  const bare = { ...rest } as Record<string, unknown>;
+  delete bare['step'];
+  const rule = criterionLabel(bare as unknown as Criterion);
+  return `${step ? `what step ${step} wrote ${rule}` : rule}${note ? ` (${note})` : ''}`;
 }
 
 /** Reads the model's reply into a proposal, dropping duplicates and unusable items (listed in `dropped`). */

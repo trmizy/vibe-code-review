@@ -395,7 +395,7 @@ situation next to it. `casemap expand <node id>` asks the `expander` model for b
   and a few cases.
 
 The model sees the node's path and dims, the criteria it inherits (never those of the situations
-under it), the cases already there and where each sits, the situations under it and next to it, so
+under it; each rule with the values it checks, its note and the step it reads), the cases already there and where each sits, the situations under it and next to it, so
 it does not repeat them. `expand --dry-run` prints that request and sends nothing, so you can check
 it holds nothing private before it goes to the model. Cases already in the tree (ignoring case and
 accents) and situations whose title the tree already has are left out. The command lists each item

@@ -244,3 +244,37 @@ describe('expand: second round (a proposal from a small local model)', () => {
     expect(after.tree.byId.get('agent/tim-pt')?.cases).toHaveLength(1);
   });
 });
+
+describe('expand: third round (what a dry run showed)', () => {
+  const t = (): ReturnType<typeof loadTree>['tree'] => loadTree(join(tempDir({
+    'cases/agent.yaml': `id: agent
+title: Agent
+children:
+  - id: tim-pt
+    title: Tìm PT
+    rubric:
+      - step: agent_block
+        includes: [PT_RECOMMENDATIONS]
+      - excludes: [chắc chắn]
+    children:
+      - id: ngan-sach-thang
+        title: Ngân sách theo tháng
+        rubric:
+          - calledWith: { findPTCandidates: { budgetVnd: 3000000, goal: WEIGHT_LOSS } }
+            note: Ngân sách lấy từ câu nói
+        cases: [tìm PT giảm cân 3 triệu một tháng]
+`,
+  }), 'cases')).tree;
+
+  it('shows the values a rule checks next to its note, and which step a text rule reads', () => {
+    const p = buildExpandPrompt(t(), 'agent/tim-pt', { cases: 2, leaves: 1 });
+    expect(p).toContain('calls findPTCandidates with');
+    expect(p).toContain('3000000');
+    expect(p).toContain('WEIGHT_LOSS');
+    expect(p).toContain('(Ngân sách lấy từ câu nói)');
+    expect(p).toContain('- what step agent_block wrote mentions one of: PT_RECOMMENDATIONS');
+    expect(p).toContain('- does not say: chắc chắn');
+    expect(p).toContain('with the same values (amounts, goals, days)');
+    expect(p).toContain('{"step": name, "includes": [words]}');
+  });
+});
