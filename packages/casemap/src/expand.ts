@@ -91,11 +91,8 @@ export function buildExpandPrompt(tree: CaseTree, nodeId: string, want: ExpandCo
     for (const [k, v] of Object.entries(n.dims)) (vocabulary.get(k) ?? vocabulary.set(k, new Set()).get(k))?.add(v);
   }
   // Step and tool names the tree's trace rules already use, so drafts can check steps too.
-  const stepNames = new Set<string>();
-  for (const n of tree.byId.values()) {
-    if (n.id !== rootId && !n.id.startsWith(`${rootId}/`)) continue;
-    for (const c of n.rubric) for (const name of stepNamesOf(c)) stepNames.add(name);
-  }
+  const { names: stepNames, words: stepWords, example } = stepVocabulary(tree, rootId);
+  const language = languageOf(existing.map((c) => c.messages[c.messages.length - 1]?.content ?? ''));
 
   const lines: string[] = [];
   lines.push('TARGET SITUATION');
@@ -127,7 +124,7 @@ export function buildExpandPrompt(tree: CaseTree, nodeId: string, want: ExpandCo
   lines.push('', 'TASK');
   lines.push(`1. "cases": ${want.cases} new ways a real user might describe the TARGET situation, with the same meaning, so the same criteria apply.`);
   if (want.cases > 0) {
-    lines.push('   Write each one in its own style, and put the style in "why":');
+    lines.push(`   Write each one in its own style, and put the style in "why". Do what the style says, do not describe it${language ? `; every case in ${language}, also the one without diacritics; "mixed languages" means ${language} with a few English words` : ''}:`);
     for (let i = 0; i < want.cases; i++) lines.push(`   case ${i + 1}: ${CASE_STYLES[i % CASE_STYLES.length]}`);
   }
   if (below.length) {
@@ -143,15 +140,65 @@ export function buildExpandPrompt(tree: CaseTree, nodeId: string, want: ExpandCo
   lines.push('   "rubric" is a DRAFT for a human expert to review: criteria as {"includes": [words]}, {"excludes": [words]} or {"judge": "sentence"}; do not repeat inherited criteria. Never state medical facts as certain.');
   if (stepNames.size) {
     lines.push(`   The system reports the steps it runs. Draft criteria may also check them, using only these names: ${[...stepNames].join(', ')}.`);
-    lines.push('   As {"calls": [name]}, {"notCalls": [name]}, {"order": [first, then]}, {"calledWith": {"name": {"argument": "value"}}} or {"maxCalls": {"name": 1}}.');
+    const [a, b] = [...stepNames];
+    const forms = [`{"calls": ["${a}"]}`, `{"notCalls": ["${a}"]}`];
+    if (b) forms.push(`{"order": ["${a}", "${b}"]}`);
+    forms.push(example ?? `{"calledWith": {"${a}": {"argumentName": "value"}}}`, `{"maxCalls": {"${a}": 1}}`);
+    lines.push(`   For example ${forms.join(', ')}.`);
     lines.push('   A text criterion can check what one step wrote instead of the reply: {"step": name, "includes": [words]}.');
     lines.push('   Without "step", "includes" and "excludes" check the reply the user sees.');
+    if (stepWords.size) {
+      lines.push('   Words the tree already checks in what a step wrote (copy them exactly, these are codes, not prose):');
+      for (const [step, words] of stepWords) lines.push(`   - ${step}: ${[...words].join(', ')}`);
+    }
   }
-  lines.push('', 'Write inputs, titles, "changes", "expected" and criteria in the language of the existing cases. Ids: lowercase letters, digits and hyphens, without the parent\'s id.');
+  lines.push('', `Write inputs, titles, "changes", "expected" and criteria in ${language ?? 'the language of the existing cases'}. One rule kind per criterion object. Ids: lowercase letters, digits and hyphens, without the parent's id.`);
   lines.push('', 'JSON shape:');
   lines.push(`{"cases": [{"input": "...", "why": "no diacritics"${below.length ? ', "situation": "(optional) id"' : ''}}],`);
   lines.push(' "leaves": [{"parent": "...", "id": "...", "title": "...", "dims": {"key": "value"}, "changes": "dimension: from -> to", "expected": "how a good answer differs", "rubric": [{"includes": ["..."]}], "cases": ["...", "..."]}]}');
   return lines.join('\n');
+}
+
+/** Step names the tree's rules use, the words its text rules check on each step, and a real calledWith rule. */
+function stepVocabulary(tree: CaseTree, rootId: string): { names: Set<string>; words: Map<string, Set<string>>; example?: string } {
+  const names = new Set<string>();
+  const words = new Map<string, Set<string>>();
+  let example: string | undefined;
+  for (const n of tree.byId.values()) {
+    if (n.id !== rootId && !n.id.startsWith(`${rootId}/`)) continue;
+    for (const c of n.rubric) {
+      for (const name of stepNamesOf(c)) names.add(name);
+      if ((c.kind === 'includes' || c.kind === 'includesAll' || c.kind === 'excludes') && c.step) {
+        const set = words.get(c.step) ?? words.set(c.step, new Set()).get(c.step);
+        for (const w of c.kind === 'includes' ? c.any : c.kind === 'includesAll' ? c.all : c.none) set?.add(w);
+      }
+      if (!example && c.kind === 'calledWith' && c.calls[0]) {
+        const [k, v] = Object.entries(c.calls[0].args)[0] ?? [];
+        if (k !== undefined) example = JSON.stringify({ calledWith: { [c.calls[0].name]: { [k]: v } } });
+      }
+    }
+  }
+  return example ? { names, words, example } : { names, words };
+}
+
+/** "Vietnamese" when the cases are written in it; otherwise undefined (the prompt then says "the language of the existing cases"). */
+export function languageOf(texts: string[]): string | undefined {
+  const given = texts.filter((t) => t.trim());
+  if (given.length === 0) return undefined;
+  const vi = given.filter((t) => /[ăâđêôơư\u1EA0-\u1EF9]/i.test(t)).length;
+  return vi * 2 >= given.length ? 'Vietnamese' : undefined;
+}
+
+/** Splits {calls: [...], calledWith: {...}} into one criterion per rule kind, each with the note and step. */
+function splitKinds(r: unknown): unknown[] {
+  if (typeof r !== 'object' || r === null || Array.isArray(r)) return [r];
+  const o = r as Record<string, unknown>;
+  const kinds = Object.keys(o).filter((k) => k !== 'note' && k !== 'step');
+  if (kinds.length < 2) return [r];
+  const shared: Record<string, unknown> = {};
+  if ('note' in o) shared['note'] = o['note'];
+  if ('step' in o) shared['step'] = o['step'];
+  return kinds.map((k) => ({ [k]: o[k], ...shared }));
 }
 
 const CASE_STYLES = [
@@ -187,6 +234,8 @@ export function parseExpandReply(text: string, tree: CaseTree, nodeId: string): 
   }
   const node = tree.byId.get(nodeId);
   if (!node) throw new UserError(`No node "${nodeId}"`);
+  const rootId = node.id.split('/')[0] ?? node.id;
+  const vocab = stepVocabulary(tree, rootId);
   const titles = new Map<string, string>();
   for (const n of tree.byId.values()) if (!titles.has(normalize(n.title))) titles.set(normalize(n.title), n.id);
   const seen = new Set(tree.cases.map((c) => normalize(c.messages[c.messages.length - 1]?.content ?? '')));
@@ -242,11 +291,14 @@ export function parseExpandReply(text: string, tree: CaseTree, nodeId: string): 
     const rawRubric = Array.isArray(given) ? (given as unknown[]) : given === undefined || given === null ? [] : [given];
     const rubric: Record<string, unknown>[] = [];
     const rejected: { criterion: unknown; error: string }[] = [];
-    for (const r0 of rawRubric) {
+    for (const r0 of rawRubric.flatMap(splitKinds)) {
       const r = typeof r0 === 'string' && r0.trim() ? { judge: r0.trim() } : r0;
       const errors: string[] = [];
-      if (parseRubric([r], 'criterion', errors).length === 1) {
+      const read = parseRubric([r], 'criterion', errors)[0];
+      if (read) {
         rubric.push(r as Record<string, unknown>);
+        const odd = read.kind === 'includes' || read.kind === 'includesAll' || read.kind === 'excludes' ? stepWordsUnknown(read, vocab) : '';
+        if (odd) dropped.push(`check criterion ${JSON.stringify(r).slice(0, 100)} in "${title}": ${odd}`);
         continue;
       }
       const error = (errors[0] ?? 'not a criterion').replace(/^criterion, rubric 1: /, '');
@@ -273,6 +325,17 @@ export function parseExpandReply(text: string, tree: CaseTree, nodeId: string): 
     });
   }
   return { cases, leaves, dropped };
+}
+
+/** Why a drafted text rule on a step may never match: a step or words the tree's rules do not know. */
+function stepWordsUnknown(c: Criterion & { kind: 'includes' | 'includesAll' | 'excludes' }, vocab: { names: Set<string>; words: Map<string, Set<string>> }): string {
+  if (!c.step) return '';
+  if (!vocab.names.has(c.step)) return `no rule in the tree checks a step named "${c.step}"`;
+  const known = vocab.words.get(c.step);
+  if (!known) return '';
+  const list = c.kind === 'includes' ? c.any : c.kind === 'includesAll' ? c.all : c.none;
+  const unknown = list.filter((w) => !known.has(w));
+  return unknown.length ? `the tree never checks ${unknown.map((w) => `"${w}"`).join(', ')} in step ${c.step} (known: ${[...known].join(', ')})` : '';
 }
 
 /** The full id of a node below `target` that `name` means (its full id, or its id relative to the target). */

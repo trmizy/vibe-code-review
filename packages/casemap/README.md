@@ -353,7 +353,7 @@ seconds or an ISO time); without times they come first, then the recorded ones.
 
 **Calls after the reply.** A model call the app makes after it has replied ends between cases and is
 counted, not added to a trace. `settleMs: 500` under `record` keeps listening that long after each
-reply, so such calls land in the right case.
+reply, so such calls land in the right case. After the run casemap says how many came between cases, `0 stray` included.
 
 - Understood: OpenAI chat completions and Responses (OpenAI, Ollama's `/v1`, vLLM, LM Studio,
   llama.cpp...), Anthropic Messages, Ollama's `/api/chat`; streamed or not. Other calls (embeddings,
@@ -401,7 +401,11 @@ it holds nothing private before it goes to the model. Cases already in the tree 
 accents) and situations whose title the tree already has are left out. The command lists each item
 it left out or changed, with the reason. A draft criterion casemap cannot read stays in the file
 under `rejected:`, with the reason, to fix and move into `rubric:` or delete; a plain sentence is
-read as a `judge` criterion.
+read as a `judge` criterion, and an object with two rule kinds is split into two criteria. Examples
+in the request use the tree's real step names and one of its `calledWith` rules, and list the words
+its rules check in each step's output; a draft that checks other words, or a step no rule names, is
+kept but flagged (often a space where the step writes an underscore). When most cases are in
+Vietnamese, the request names the language.
 
 Nothing goes into the tree yet. The result is a proposal file in `proposals/` where every item has
 `keep: false`.

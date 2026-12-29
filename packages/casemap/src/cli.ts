@@ -506,7 +506,8 @@ async function openTarget(config: Config): Promise<{ target: Provider; close(): 
       } else if (recorder.casesWithCalls < recorder.cases) {
         process.stdout.write(`${recorder.cases - recorder.casesWithCalls} of ${recorder.cases} attempts made no model call (the app answered on its own, or failed first).\n`);
       }
-      if (recorder.stray) process.stdout.write(`${recorder.stray} model call(s) ended between cases and are in no trace (does your app call the model after it replies?).\n`);
+      if (recorder.stray) process.stdout.write(`${recorder.stray} model call(s) or posted step(s) came between cases and are in no trace (does your app call the model after it replies? see settleMs).\n`);
+      else if (recorder.cases > 0) process.stdout.write('0 stray: no model call or posted step came between cases.\n');
     },
   };
 }

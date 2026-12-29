@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { checkTrace, parseTrace } from '../src/criteria.js';
 import { diffRuns, formatDiff } from '../src/diff.js';
-import { acceptProposal, buildExpandPrompt, parseExpandReply, writeProposal, type Proposal } from '../src/expand.js';
+import { acceptProposal, buildExpandPrompt, languageOf, parseExpandReply, writeProposal, type Proposal } from '../src/expand.js';
 import type { Provider } from '../src/providers/index.js';
 import { Recorder, recordingProvider, STEPS_PATH } from '../src/record.js';
 import { summarize, unseenSteps } from '../src/run.js';
@@ -145,7 +145,8 @@ describe('expand: what the request holds', () => {
     expect(p).not.toContain('vi_tri');
     expect(p).not.toContain('dau_hieu_do');
     expect(p).toMatch(/using only these names: getUserFitnessContext, getTodaySchedule, findPTCandidates/);
-    expect(p).toContain('{"maxCalls": {"name": 1}}');
+    expect(p).toContain('{"maxCalls": {"getUserFitnessContext": 1}}');
+    expect(p).not.toContain('{"name": {"argument": "value"}}');
   });
 });
 
@@ -203,7 +204,8 @@ describe('expand: second round (a proposal from a small local model)', () => {
     expect(p).toContain('- tìm PT dưới 500k  (in agent/tim-pt/ngan-sach)');
     expect(p).toMatch(/case 1: no diacritics\n {3}case 2: abbreviations or texting slang\n {3}case 3: typos/);
     expect(p).toContain('set "situation" to its id');
-    expect(p).toContain('"changes", "expected" and criteria in the language of the existing cases');
+    expect(p).toContain('"changes", "expected" and criteria in Vietnamese. One rule kind per criterion object.');
+    expect(p).toContain('every case in Vietnamese, also the one without diacritics');
     expect(p).toContain('Never one the tree already has');
     const leaf = buildExpandPrompt(tree(), 'agent/tim-pt/ngan-sach', { cases: 1, leaves: 1 });
     expect(leaf).not.toContain('More specific situations');
@@ -277,5 +279,56 @@ children:
     expect(p).toContain('must not contradict the values its criteria check (amounts, goals, days)');
     expect(p).toContain('values a note says come from elsewhere');
     expect(p).toContain('{"step": name, "includes": [words]}');
+  });
+});
+
+describe('expand: fourth round (a second proposal from the small model)', () => {
+  const t = (): ReturnType<typeof loadTree>['tree'] => loadTree(join(tempDir({
+    'cases/agent.yaml': `id: agent
+title: Agent
+children:
+  - id: tim-pt
+    title: Tìm PT
+    rubric:
+      - step: agent_block
+        includes: [PT_RECOMMENDATIONS]
+      - calledWith: { findPTCandidates: { budgetVnd: 3000000 } }
+      - calls: [router]
+    cases: [tìm PT giảm cân 3 triệu một tháng]
+`,
+  }), 'cases')).tree;
+
+  it('gives real step names, a real calledWith rule and the step words to copy', () => {
+    const p = buildExpandPrompt(t(), 'agent/tim-pt', { cases: 1, leaves: 1 });
+    expect(p).toContain('{"calledWith":{"findPTCandidates":{"budgetVnd":3000000}}}');
+    expect(p).toContain('{"order": ["agent_block", "findPTCandidates"]}');
+    expect(p).toContain('   - agent_block: PT_RECOMMENDATIONS');
+    expect(p).toContain('copy them exactly');
+  });
+
+  it('splits two rule kinds in one object, and flags step words and steps the tree never checks', () => {
+    const reply = JSON.stringify({ leaves: [{
+      parent: 'agent', title: 'Ngân sách rất cao',
+      rubric: [
+        { calls: ['findPTCandidates'], calledWith: { findPTCandidates: { budgetVnd: 10000000 } } },
+        { step: 'agent_block', includes: ['PT RECOMMENDATIONS'] },
+        { step: 'study_block', includes: ['STUDY_SUPPORT'] },
+        { step: 'agent_block', includes: ['PT_RECOMMENDATIONS'] },
+      ],
+      cases: ['tìm PT 10 triệu một tháng'],
+    }] });
+    const r = parseExpandReply(reply, t(), 'agent/tim-pt');
+    expect(r.leaves[0]?.rubric).toHaveLength(5);
+    expect(r.leaves[0]?.rubric.slice(0, 2)).toEqual([{ calls: ['findPTCandidates'] }, { calledWith: { findPTCandidates: { budgetVnd: 10000000 } } }]);
+    const notes = r.dropped.filter((d) => d.startsWith('check criterion'));
+    expect(notes).toHaveLength(2);
+    expect(notes[0]).toContain('the tree never checks "PT RECOMMENDATIONS" in step agent_block (known: PT_RECOMMENDATIONS)');
+    expect(notes[1]).toContain('no rule in the tree checks a step named "study_block"');
+  });
+
+  it('names the language only when the cases are written in it', () => {
+    expect(languageOf(['tìm PT giảm cân', 'tim pt giam can', 'pt 3tr thôi'])).toBe('Vietnamese');
+    expect(languageOf(['find a trainer', 'tim pt giam can'])).toBeUndefined();
+    expect(languageOf([])).toBeUndefined();
   });
 });
