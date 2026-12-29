@@ -165,7 +165,7 @@ casemap diff [<base> [<head>]]        default: the two latest runs; exit 1 if a 
 casemap try <proposal file> [--kept] [--repeats n] [--dry-run]
 casemap report [<run>] [--base <run>|--no-base] [--out file.html]
 casemap runs
-casemap expand <node id> [--cases 8] [--leaves 4] [--out file.yaml]
+casemap expand <node id> [--cases 8] [--leaves 4] [--out file.yaml] [--try] [--dry-run]
 casemap accept <proposal file>
 casemap export [<run>] [--out dir] [--format openai|trl] [--holdout <node id>]... [--holdout-share 0.2]
                [--per-case 1] [--max-per-leaf n] [--base <run>] [--include-fallback] [--no-system] [--step <name>]
@@ -304,7 +304,8 @@ situation next to it. `casemap expand <node id>` asks the `expander` model for b
   and a few cases.
 
 The model sees the node's path and dims, the criteria it inherits, the cases already there and the
-sibling situations, so it does not repeat them. Cases already in the tree (ignoring case and accents)
+sibling situations, so it does not repeat them. `expand --dry-run` prints that request and sends
+nothing, so you can check it holds nothing private before it goes to the model. Cases already in the tree (ignoring case and accents)
 and items it could not use are left out, and the command says how many.
 
 Nothing goes into the tree yet. The result is a proposal file in `proposals/` where every item has

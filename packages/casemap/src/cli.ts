@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, isAbsolute, relative, resolve } from 'node:path';
 import { ConfigError, loadConfig, readSystem, UserError, type Config } from './config.js';
 import { diffRuns, earliestFailing, failingSteps, formatDiff, formatSteps, quote, type RunDiff } from './diff.js';
-import { acceptProposal, expandNode, readProposal, writeProposal, type Proposal } from './expand.js';
+import { acceptProposal, buildExpandPrompt, EXPAND_SYSTEM, expandNode, readProposal, writeProposal, type Proposal } from './expand.js';
 import { buildExport, formatSplit, readManifest, splitSummary, writeExport, type ExportOptions } from './export.js';
 import { hashPaths } from './fingerprint.js';
 import { createProvider } from './providers/index.js';
@@ -36,6 +36,7 @@ Commands:
                            related situations the tree misses. Writes a proposal file to review
       [--cases <n>] [--leaves <n>] [--out <file>]
       [--try]              Then run the proposed cases on the target, as "try" does
+      [--dry-run]          Print what would be sent to the expander, and stop
   try <proposal file>      Run the proposed cases on the target before you review them, and write
                            the results into the file ("tried:"). Cases that already fail show a gap
       [--kept] [--repeats <n>] [--dry-run]
@@ -307,6 +308,14 @@ async function expand(config: Config, args: Args): Promise<number> {
   if (want.cases + want.leaves === 0) throw new ConfigError('Nothing to ask for: --cases and --leaves are both 0');
   const out = flag(args, '--out');
   if (out && inside(config.cases, resolve(out))) throw new ConfigError('Write the proposal outside the cases folder: it is not part of the tree until you accept it.');
+  if (args.flags.has('--dry-run')) {
+    // Shows exactly what would go to the expander, so it can be checked for private data first.
+    const prompt = buildExpandPrompt(tree, nodeId, want);
+    process.stdout.write(`Dry run: nothing is sent. 1 call to the expander (${conf.provider}${conf.model ? ` / ${conf.model}` : ''}), ${prompt.length + EXPAND_SYSTEM.length} characters:\n\n`);
+    process.stdout.write(`--- system ---\n${EXPAND_SYSTEM}\n--- user ---\n${prompt}\n`);
+    if (args.flags.has('--try')) process.stdout.write('\n--try would then run the proposed cases; count those with: casemap try <file> --dry-run\n');
+    return 0;
+  }
   const provider = createProvider(conf, config.dir);
   process.stderr.write(`Asking ${provider.name}${provider.model ? ` / ${provider.model}` : ''} for ${want.cases} case(s) and ${want.leaves} situation(s) around ${nodeId}...\n`);
   const { proposal, dropped } = await expandNode(tree, nodeId, provider, want);
