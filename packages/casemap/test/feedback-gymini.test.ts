@@ -274,7 +274,8 @@ children:
     expect(p).toContain('(Ngân sách lấy từ câu nói)');
     expect(p).toContain('- what step agent_block wrote mentions one of: PT_RECOMMENDATIONS');
     expect(p).toContain('- does not say: chắc chắn');
-    expect(p).toContain('with the same values (amounts, goals, days)');
+    expect(p).toContain('must not contradict the values its criteria check (amounts, goals, days)');
+    expect(p).toContain('values a note says come from elsewhere');
     expect(p).toContain('{"step": name, "includes": [words]}');
   });
 });

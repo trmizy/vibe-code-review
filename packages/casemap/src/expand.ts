@@ -133,7 +133,8 @@ export function buildExpandPrompt(tree: CaseTree, nodeId: string, want: ExpandCo
   if (below.length) {
     lines.push('   Spread them over the target and the more specific situations under it. When a case fits one of those, set "situation" to its id');
     lines.push('   so its criteria apply too; leave "situation" out for a case that fits the target as a whole.');
-    lines.push('   A case placed in a situation must give everything that situation\'s criteria check, with the same values (amounts, goals, days).');
+    lines.push('   A case placed in a situation must not contradict the values its criteria check (amounts, goals, days). It states those the user');
+    lines.push('   has to say; values a note says come from elsewhere (a profile, earlier messages) may be left out.');
   }
   lines.push(`2. "leaves": ${want.leaves} related situations the tree does not cover yet. Each changes ONE dimension of the target (or adds one).`);
   lines.push('   Never one the tree already has (the target, the situations next to it or under it).');
