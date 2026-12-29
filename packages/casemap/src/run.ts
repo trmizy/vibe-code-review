@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { checkText, checkTrace, criterionLabel, isTraceCriterion, JUDGE_SYSTEM, judgePrompt, parseJudge, scopeText } from './criteria.js';
+import { checkText, checkTrace, criterionLabel, isTraceCriterion, JUDGE_SYSTEM, judgePrompt, parseJudge, scopeText, stepNamesOf } from './criteria.js';
 import { effectiveRubric } from './tree.js';
 import type { Provider } from './providers/index.js';
 import type { Attempt, CaseDef, CaseResult, CaseTree, CheckResult, RunFile, RunNode } from './types.js';
@@ -54,6 +54,27 @@ export function planRun(tree: CaseTree, repeats: number, only?: string[]): RunPl
     cases: cases.length, repeats, targetCalls: cases.length * repeats, judgeCalls,
     byRoot: [...roots.entries()].map(([id, r]) => ({ id, ...r })),
   };
+}
+
+/**
+ * Step names the rules refer to that appear in no trace of the run. Rules saying such a step did
+ * not run (notCalls, notCalledWith, maxCalls, excludes on the step) then pass without evidence:
+ * the name may be wrong, or the system does not report that step. Empty when no attempt had a trace.
+ */
+export function unseenSteps(tree: CaseTree, results: CaseResult[]): string[] {
+  const traces = results.flatMap((r) => r.attempts.map((a) => a.trace).filter((t) => t !== undefined));
+  if (traces.length === 0) return [];
+  const seen = new Set(traces.flat().map((s) => s.name.toLowerCase()));
+  const byId = new Map(tree.cases.map((c) => [c.id, c]));
+  const missing = new Map<string, string>();
+  for (const r of results) {
+    const c = byId.get(r.id);
+    if (!c) continue;
+    for (const crit of effectiveRubric(tree, c)) {
+      for (const name of stepNamesOf(crit)) if (!seen.has(name.toLowerCase())) missing.set(name.toLowerCase(), name);
+    }
+  }
+  return [...missing.values()];
 }
 
 export function systemHash(system: string | undefined): string {

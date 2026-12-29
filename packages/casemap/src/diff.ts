@@ -21,6 +21,8 @@ export interface CaseChange {
   chance?: { case: number; node: number };
   /** Broke or fixed, but neither the case nor its node changed more than chance would explain. */
   maybeNoise?: boolean;
+  /** The criteria of the case's node or of a node above it differ between the two runs. */
+  rulesChanged?: boolean;
 }
 
 export interface NodeChange {
@@ -39,6 +41,8 @@ export interface NodeChange {
    * Left out when both happened below the node, since the two would cancel out in the pool.
    */
   chance?: number;
+  /** Its criteria, or those of a node above it, differ between the two runs. */
+  rulesChanged?: boolean;
 }
 
 export interface RunDiff {
@@ -67,6 +71,8 @@ export interface RunDiff {
   onlyInBase: string[];
   /** Ids only in the head run (new cases). */
   onlyInHead: string[];
+  /** Nodes (in both runs) whose own criteria differ: a case under them can change because the rules did. */
+  rulesChangedNodes: string[];
   /** Every node with at least one compared case below it, regressions first. */
   nodes: NodeChange[];
   /** Where the broken cases fail now: final reply, a step, or which steps ran. */
@@ -145,6 +151,22 @@ export function diffRuns(base: RunFile, head: RunFile): RunDiff {
   }
   const nodes = nodeChanges(cases, head.nodes);
   addChances(cases, nodes);
+  // A case can break because a rule was added or changed, with the same replies: that is no chance.
+  const rulesChangedNodes = changedRules(base.nodes, head.nodes);
+  if (rulesChangedNodes.length) {
+    const changed = new Set(rulesChangedNodes);
+    const affected = (id: string): boolean => id.split('/').some((_, i, parts) => changed.has(parts.slice(0, i + 1).join('/')));
+    for (const c of cases) {
+      if (!affected(c.nodeId)) continue;
+      c.rulesChanged = true;
+      delete c.maybeNoise;
+    }
+    for (const n of nodes) {
+      if (!affected(n.id)) continue;
+      n.rulesChanged = true;
+      delete n.chance;
+    }
+  }
   const harnessTracked = Boolean(base.target.harnessHash && head.target.harnessHash);
   const promptTracked = base.target.system !== undefined || head.target.system !== undefined;
   return {
@@ -164,10 +186,17 @@ export function diffRuns(base: RunFile, head: RunFile): RunDiff {
     notCompared: cases.filter((c) => c.change === 'notCompared'),
     onlyInBase: base.cases.filter((c) => !headIds.has(c.id)).map((c) => c.id),
     onlyInHead: head.cases.filter((c) => !baseById.has(c.id)).map((c) => c.id),
+    rulesChangedNodes,
     nodes,
     brokeAt: failingSteps(head.cases.filter((c) => cases.some((x) => x.id === c.id && x.change === 'regressed'))),
     brokeFirstAt: earliestFailing(head.cases.filter((c) => cases.some((x) => x.id === c.id && x.change === 'regressed'))),
   };
+}
+
+/** Ids of nodes present in both runs whose own criteria differ. */
+function changedRules(base: RunFile['nodes'], head: RunFile['nodes']): string[] {
+  const before = new Map(base.map((n) => [n.id, JSON.stringify(n.rubric)]));
+  return head.filter((n) => before.has(n.id) && before.get(n.id) !== JSON.stringify(n.rubric)).map((n) => n.id);
 }
 
 function counts(c: CaseResult): CaseChange['before'] {
@@ -245,7 +274,12 @@ export function formatDiff(d: RunDiff): string {
   if (d.promptTracked) what.push(d.systemChanged ? 'Prompt changed' : 'Same prompt');
   if (d.harnessTracked) what.push(d.harnessChanged ? 'harness code changed' : 'same harness code');
   what.push(d.modelChanged ? 'model changed' : 'same model');
+  if (d.rulesChangedNodes.length) what.push('criteria changed');
   lines.push(`${what.join(', ').replace(/^./, (c) => c.toUpperCase())}.`);
+  if (d.rulesChangedNodes.length) {
+    const ids = d.rulesChangedNodes;
+    lines.push(`Criteria changed in ${ids.length} node(s): ${ids.slice(0, 6).join(', ')}${ids.length > 6 ? ', ...' : ''}. Cases under them can break or be fixed because the rules changed, not the system (marked "rules changed").`);
+  }
   if (d.changeUnknown) {
     lines.push('casemap cannot see the prompt or the harness code of this target; add target.fingerprint to the config to track them.');
   }
@@ -259,6 +293,7 @@ export function formatDiff(d: RunDiff): string {
     lines.push(`Of the ${d.regressed.length} broke, ${d.surelyRegressed.length} are unlikely to be chance; ${noisy} may be noise (the model answering differently, not your change). Raise repeats to tell.`);
   }
   const why = (c: CaseChange): string => {
+    if (c.rulesChanged && (c.change === 'regressed' || c.change === 'fixed')) return '  (rules changed)';
     if (c.maybeNoise && c.chance) return `  (may be noise: a change like this happens by chance ${formatChance(Math.min(c.chance.case, c.chance.node))} of the time)`;
     if (!c.unstable) return '';
     return c.chance && !unlikelyChance(c.chance.case)
@@ -288,7 +323,7 @@ export function formatDiff(d: RunDiff): string {
   if (touched.length) {
     lines.push('', 'By node (passing before -> after):');
     for (const n of touched) {
-      const chance = n.chance === undefined ? '' : unlikelyChance(n.chance) ? '  (unlikely to be chance)' : `  (may be noise, chance ${formatChance(n.chance)})`;
+      const chance = n.rulesChanged && n.regressed + n.fixed > 0 ? '  (rules changed)' : n.chance === undefined ? '' : unlikelyChance(n.chance) ? '  (unlikely to be chance)' : `  (may be noise, chance ${formatChance(n.chance)})`;
       lines.push(`  ${n.id}  ${n.passBefore} -> ${n.passAfter} of ${n.compared}${n.regressed ? `  broke ${n.regressed}` : ''}${n.fixed ? `  fixed ${n.fixed}` : ''}${chance}`);
     }
   }

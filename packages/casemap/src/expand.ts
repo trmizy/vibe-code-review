@@ -2,10 +2,10 @@ import { existsSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from '
 import { basename, join } from 'node:path';
 import { dump, load } from 'js-yaml';
 import { UserError } from './config.js';
-import { criterionLabel } from './criteria.js';
+import { criterionLabel, stepNamesOf } from './criteria.js';
 import { normalize } from './normalize.js';
 import type { Provider } from './providers/index.js';
-import { effectiveRubric, loadTree, parseRubric } from './tree.js';
+import { loadTree, parseRubric } from './tree.js';
 import type { TriedResult } from './try.js';
 import type { CaseNode, CaseTree, Criterion } from './types.js';
 
@@ -74,12 +74,23 @@ export function buildExpandPrompt(tree: CaseTree, nodeId: string, want: ExpandCo
   for (let n: CaseNode | undefined = node; n; n = n.parentId ? tree.byId.get(n.parentId) : undefined) chain.unshift(n);
   const parent = node.parentId ? tree.byId.get(node.parentId) : undefined;
   const dimsText = (d: Record<string, string>): string => Object.entries(d).map(([k, v]) => `${k}=${v}`).join(', ') || 'none';
-  const sampleCase = node.cases[0] ?? tree.cases.find((c) => c.nodeId.startsWith(`${node.id}/`));
-  const rubric = sampleCase ? effectiveRubric(tree, sampleCase) : chain.flatMap((n) => n.rubric);
+  // The node's own criteria and those it inherits from its parents; never those of its children.
+  const rubric = chain.flatMap((n) => n.rubric);
   const existing = tree.cases.filter((c) => c.nodeId === node.id || c.nodeId.startsWith(`${node.id}/`)).slice(0, 40);
   const siblings = (parent?.children ?? tree.roots).filter((s) => s.id !== node.id);
+  // Dimensions from the target's own top-level tree only (other trees describe other topics).
+  const rootId = chain[0]?.id ?? node.id;
   const vocabulary = new Map<string, Set<string>>();
-  for (const n of tree.byId.values()) for (const [k, v] of Object.entries(n.dims)) (vocabulary.get(k) ?? vocabulary.set(k, new Set()).get(k))?.add(v);
+  for (const n of tree.byId.values()) {
+    if (n.id !== rootId && !n.id.startsWith(`${rootId}/`)) continue;
+    for (const [k, v] of Object.entries(n.dims)) (vocabulary.get(k) ?? vocabulary.set(k, new Set()).get(k))?.add(v);
+  }
+  // Step and tool names the tree's trace rules already use, so drafts can check steps too.
+  const stepNames = new Set<string>();
+  for (const n of tree.byId.values()) {
+    if (n.id !== rootId && !n.id.startsWith(`${rootId}/`)) continue;
+    for (const c of n.rubric) for (const name of stepNamesOf(c)) stepNames.add(name);
+  }
 
   const lines: string[] = [];
   lines.push('TARGET SITUATION');
@@ -105,6 +116,10 @@ export function buildExpandPrompt(tree: CaseTree, nodeId: string, want: ExpandCo
   lines.push('   Include at least one look-alike that sounds similar but needs a different answer, and at least one where adding a warning sign changes what a good answer must do.');
   lines.push(`   "parent" is where the new situation belongs: "${parent?.id ?? node.id}" (next to the target)${node.children.length || !parent ? ` or "${node.id}" (under the target)` : ''}.`);
   lines.push('   "rubric" is a DRAFT for a human expert to review: criteria as {"includes": [words]}, {"excludes": [words]} or {"judge": "sentence"}; do not repeat inherited criteria. Never state medical facts as certain.');
+  if (stepNames.size) {
+    lines.push(`   The system reports the steps it runs. Draft criteria may also check them, using only these names: ${[...stepNames].join(', ')}.`);
+    lines.push('   As {"calls": [name]}, {"notCalls": [name]}, {"order": [first, then]}, {"calledWith": {"name": {"argument": "value"}}} or {"maxCalls": {"name": 1}}.');
+  }
   lines.push('', 'Write inputs, titles and criteria in the language of the existing cases. Ids: lowercase letters, digits and hyphens.');
   lines.push('', 'JSON shape:');
   lines.push('{"cases": [{"input": "...", "why": "no diacritics"}],');

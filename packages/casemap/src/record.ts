@@ -30,6 +30,8 @@ export interface ToolResult { id?: string; name?: string; output: string }
 
 /** One model call seen by the recorder. */
 export interface Exchange {
+  /** When the app sent the request (milliseconds since 1970). */
+  at: number;
   path: string;
   status: number;
   ms: number;
@@ -41,7 +43,11 @@ export interface Exchange {
   error?: string;
 }
 
-interface Window { exchanges: Exchange[] }
+/** What arrived during one case: model calls, and steps the app posted to /__casemap/steps. */
+interface Window { exchanges: Exchange[]; posted: Record<string, unknown>[] }
+
+/** Path where an app can post the steps casemap cannot see (tools it runs itself). Never passed on. */
+export const STEPS_PATH = '/__casemap/steps';
 
 export class Recorder {
   private server: Server | undefined;
@@ -53,6 +59,7 @@ export class Recorder {
   cases = 0;
   casesWithCalls = 0;
   onExchange: ((x: Exchange) => void) | undefined;
+  onSteps: ((steps: Record<string, unknown>[]) => void) | undefined;
 
   constructor(readonly config: RecordConfig, private readonly timeoutMs = 600_000) {
     this.base = config.upstream.replace(/\/+$/, '');
@@ -96,7 +103,7 @@ export class Recorder {
 
   /** Starts collecting the model calls of one case. */
   begin(): void {
-    this.window = { exchanges: [] };
+    this.window = { exchanges: [], posted: [] };
   }
 
   /** Stops collecting and returns the steps of the model calls since begin(). */
@@ -105,8 +112,8 @@ export class Recorder {
     this.window = undefined;
     if (!w) return [];
     this.cases++;
-    if (w.exchanges.length) this.casesWithCalls++;
-    return stepsOf(w.exchanges);
+    if (w.exchanges.length || w.posted.length) this.casesWithCalls++;
+    return stepsOf(w.exchanges, w.posted);
   }
 
   private async handle(req: IncomingMessage, res: ServerResponse): Promise<void> {
@@ -120,6 +127,19 @@ export class Recorder {
       return;
     }
     const json = parseJson(body.toString('utf8'));
+    if (path.split('?')[0] === STEPS_PATH) {
+      const ok = req.method === 'POST' && json !== undefined;
+      const list = Array.isArray(json) ? json : isObj(json) && Array.isArray(json['steps']) ? json['steps'] : [json];
+      const steps = ok ? list.filter(isObj).map((s) => ('at' in s || 'startedAt' in s || 'time' in s || 'ts' in s ? s : { ...s, at: started })) : [];
+      if (steps.length) {
+        this.onSteps?.(steps);
+        if (window && this.window === window) window.posted.push(...steps);
+        else this.stray += steps.length;
+      }
+      res.writeHead(ok ? 200 : 400, { 'content-type': 'application/json' });
+      res.end(JSON.stringify(ok ? { recorded: steps.length } : { error: 'POST a step {"name": ...} or a list of steps as JSON' }));
+      return;
+    }
     const isChat = isChatRequest(json, path);
     const headers: Record<string, string> = { 'accept-encoding': 'identity' };
     for (const [k, v] of Object.entries(req.headers)) {
@@ -135,7 +155,7 @@ export class Recorder {
     };
     const exchange = (status: number, parsed: Parsed | undefined, error?: string): Exchange => {
       const x: Exchange = {
-        path, status, ms: Date.now() - started,
+        at: started, path, status, ms: Date.now() - started,
         text: parsed?.text ?? '', toolCalls: parsed?.toolCalls ?? [], toolResults: isChat ? toolResultsOf(json) : [],
       };
       const model = parsed?.model ?? modelOf(json);
@@ -203,9 +223,13 @@ export function recordingProvider(inner: Provider, recorder: Recorder): Provider
       recorder.end();
       throw e;
     }
+    if (recorder.config.settleMs > 0) await new Promise((r) => setTimeout(r, recorder.config.settleMs));
     const steps = recorder.end();
-    const trace = [...(reply.trace ?? []), ...steps];
-    return trace.length || reply.trace ? { ...reply, trace } : reply;
+    const reported = reply.trace ?? [];
+    // With start times on every step the app reported, the two lists merge in time order;
+    // without them the app's steps come first. An empty trace means "nothing ran", which is a finding.
+    const timed = reported.length > 0 && reported.every((s) => s.at !== undefined);
+    return { ...reply, trace: timed ? byTime([...reported, ...steps]) : [...reported, ...steps] };
   };
   return {
     ...inner,
@@ -217,9 +241,22 @@ export function recordingProvider(inner: Provider, recorder: Recorder): Provider
   };
 }
 
-/** Turns model calls into trace steps: "model" for each call, then one step per tool it asked for. */
-export function stepsOf(exchanges: Exchange[]): TraceStep[] {
-  const raw: { name: string; type: string; input?: string; output?: string; ms?: number; id?: string }[] = [];
+/** Stable sort by start time; steps without one keep their place after the previous timed step. */
+export function byTime(steps: TraceStep[]): TraceStep[] {
+  let last = -Infinity;
+  const keyed = steps.map((s, i) => {
+    if (s.at !== undefined) last = s.at;
+    return { s, i, t: s.at ?? last };
+  });
+  return keyed.sort((a, b) => a.t - b.t || a.i - b.i).map((k) => k.s);
+}
+
+/**
+ * Turns model calls into trace steps: "model" for each call, then one step per tool it asked for;
+ * then mixes in the steps the app posted, in time order.
+ */
+export function stepsOf(exchanges: Exchange[], posted: Record<string, unknown>[] = []): TraceStep[] {
+  const raw: { name: string; type: string; input?: string; output?: string; ms?: number; id?: string; at?: number }[] = [];
   for (const x of exchanges) {
     for (const r of x.toolResults) {
       const pending = raw.filter((s) => s.type === 'tool' && s.output === undefined);
@@ -228,11 +265,12 @@ export function stepsOf(exchanges: Exchange[]): TraceStep[] {
         ?? (!r.id && !r.name ? pending[0] : undefined);
       if (match) match.output = r.output;
     }
-    raw.push({ name: 'model', type: 'model', ms: x.ms, ...(x.error ? { output: `error: ${x.error}` } : x.text ? { output: x.text } : {}) });
-    for (const c of x.toolCalls) raw.push({ name: c.name, type: 'tool', input: c.input, ...(c.id ? { id: c.id } : {}) });
+    raw.push({ name: 'model', type: 'model', ms: x.ms, at: x.at, ...(x.error ? { output: `error: ${x.error}` } : x.text ? { output: x.text } : {}) });
+    // A tool the model asked for runs after the model's reply arrived.
+    for (const c of x.toolCalls) raw.push({ name: c.name, type: 'tool', input: c.input, at: x.at + x.ms, ...(c.id ? { id: c.id } : {}) });
   }
   // parseTrace keeps only the step fields (the call id stays out) and caps their length.
-  return parseTrace(raw) ?? [];
+  return byTime([...(parseTrace(raw) ?? []), ...(parseTrace(posted) ?? [])]);
 }
 
 export interface Parsed {

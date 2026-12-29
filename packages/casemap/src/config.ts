@@ -44,6 +44,8 @@ export interface RecordConfig {
   upstream: string;
   port: number;
   host: string;
+  /** Milliseconds to keep listening after the app replied (for model calls it makes after replying). */
+  settleMs: number;
 }
 
 export interface Config {
@@ -170,7 +172,7 @@ function parseProvider(raw: unknown, where: string): ProviderConfig {
 function parseRecord(raw: unknown, where: string): RecordConfig {
   if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) throw new ConfigError(`${where} must be a mapping with "upstream" (where the model really is)`);
   const r = raw as Record<string, unknown>;
-  for (const k of Object.keys(r)) if (!['upstream', 'port', 'host'].includes(k)) throw new ConfigError(`${where}: unknown key "${k}"`);
+  for (const k of Object.keys(r)) if (!['upstream', 'port', 'host', 'settleMs'].includes(k)) throw new ConfigError(`${where}: unknown key "${k}"`);
   const upstream = r['upstream'];
   let url: URL | undefined;
   try {
@@ -185,7 +187,9 @@ function parseRecord(raw: unknown, where: string): RecordConfig {
   if (typeof port !== 'number' || !Number.isInteger(port) || port < 1 || port > 65535) throw new ConfigError(`${where}: "port" must be a whole number from 1 to 65535`);
   const host = r['host'] ?? '127.0.0.1';
   if (typeof host !== 'string' || !host) throw new ConfigError(`${where}: "host" must be text, such as 127.0.0.1`);
-  return { upstream: url.toString().replace(/\/+$/, ''), port, host };
+  const settleMs = r['settleMs'] ?? 0;
+  if (typeof settleMs !== 'number' || !Number.isInteger(settleMs) || settleMs < 0 || settleMs > 60000) throw new ConfigError(`${where}: "settleMs" must be a whole number of milliseconds from 0 to 60000`);
+  return { upstream: url.toString().replace(/\/+$/, ''), port, host, settleMs };
 }
 
 /** The system prompt text: from the file if set, else the inline text. */

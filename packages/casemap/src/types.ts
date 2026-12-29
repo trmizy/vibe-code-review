@@ -50,6 +50,8 @@ export interface TraceStep {
   input?: string;
   output?: string;
   ms?: number;
+  /** When the step started (milliseconds since 1970). Steps from two sources are merged in this order. */
+  at?: number;
 }
 
 export interface CaseDef {

@@ -143,9 +143,32 @@ export function parseTrace(raw: unknown): TraceStep[] | undefined {
     const output = text(o['output']);
     if (output !== undefined) step.output = output;
     if (typeof o['ms'] === 'number') step.ms = o['ms'];
+    const at = timeOf(o['at'] ?? o['startedAt'] ?? o['start'] ?? o['time'] ?? o['ts']);
+    if (at !== undefined) step.at = at;
     out.push(step);
   }
   return out;
+}
+
+/** A step's start time as milliseconds since 1970: from milliseconds, seconds or an ISO time. */
+function timeOf(v: unknown): number | undefined {
+  if (typeof v === 'number' && Number.isFinite(v) && v > 0) return v < 1e11 ? Math.round(v * 1000) : Math.round(v);
+  if (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}T/.test(v)) {
+    const t = Date.parse(v);
+    return Number.isNaN(t) ? undefined : t;
+  }
+  return undefined;
+}
+
+/** Step and tool names a criterion refers to. */
+export function stepNamesOf(c: Criterion): string[] {
+  switch (c.kind) {
+    case 'calls': case 'notCalls': case 'order': return c.names;
+    case 'calledWith': case 'notCalledWith': return c.calls.map((x) => x.name);
+    case 'maxCalls': return c.limits.map((l) => l.name);
+    case 'maxSteps': return [];
+    default: return c.step ? [c.step] : [];
+  }
 }
 
 export interface Verdict {

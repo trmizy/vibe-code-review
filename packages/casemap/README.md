@@ -192,6 +192,10 @@ A run can be named by its `--label` (the latest run with that label), `last`, `p
 
 ### Broke or noise?
 
+First, a case can break because the **rules** changed, with the same replies: you added `maxCalls`,
+say. `diff` compares each node's criteria in the two runs and says `criteria changed` in its header;
+cases and nodes under a changed node are marked `(rules changed)`, not "maybe noise".
+
 A model does not answer the same way twice, so a case can go from 3/3 to 1/3 with nothing changed.
 For every broke or fixed case, `diff` works out how often a change that big would happen by chance
 alone (Fisher's exact test on the attempts of both runs), and does the same for all the cases of
@@ -332,8 +336,24 @@ Each attempt's trace then holds:
   the app sends the result back to the model, the result as `output`.
 
 So every trace rule works, for example `maxCalls: { getUserFitnessContext: 1 }`, `calledWith`, and
-`maxCalls: { model: 3 }` for at most three model calls per turn. Steps the app reports itself come
-first, then the recorded ones.
+`maxCalls: { model: 3 }` for at most three model calls per turn. While recording, a case that made no
+model call gets an empty trace: "nothing ran" is a finding, so `notCalls` passes and `calls` fails
+with the step's name, instead of every trace rule failing for lack of a trace.
+
+**Tools your app runs itself.** casemap sees only what passes between the app and the model, so a
+tool the app calls in its own code (not one the model asked for) is not in the trace. Have the app
+post such steps to `CASEMAP_RECORD_URL` + `/__casemap/steps`, one step or a list, in the trace format
+(`{"name": "findPTCandidates", "type": "tool", "input": {...}, "output": ...}`). They are timed on
+arrival and placed between the model calls in the order they happened; nothing posted there goes to
+the model server. Outside a casemap run, nothing listens, so the app should ignore a failed post.
+
+**Order.** Every recorded step carries its start time (`at`). Steps the app reports in its own reply
+are merged in time order when each has a start time (`at`, `startedAt`, `time` or `ts`: milliseconds,
+seconds or an ISO time); without times they come first, then the recorded ones.
+
+**Calls after the reply.** A model call the app makes after it has replied ends between cases and is
+counted, not added to a trace. `settleMs: 500` under `record` keeps listening that long after each
+reply, so such calls land in the right case.
 
 - Understood: OpenAI chat completions and Responses (OpenAI, Ollama's `/v1`, vLLM, LM Studio,
   llama.cpp...), Anthropic Messages, Ollama's `/api/chat`; streamed or not. Other calls (embeddings,
@@ -344,6 +364,11 @@ first, then the recorded ones.
   and results are, as they are part of the trace (they stay in your `runs` folder).
 - casemap listens on 127.0.0.1 only. `host: 0.0.0.0` lets an app in a container reach it, and also
   lets any machine that can reach yours use your model server through it.
+
+After a run, casemap names the steps your rules refer to that appeared in **no** trace, for example
+`Never seen in any trace of this run: getTodaySchedule`. Rules that say such a step did not run
+(`notCalls`, `notCalledWith`, `maxCalls`, `excludes` on the step) then pass without evidence: check the
+name, or make the app report the step.
 
 To check the setup before a run, `casemap record` listens and prints each call as it goes by:
 

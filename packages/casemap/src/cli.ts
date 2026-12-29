@@ -9,7 +9,7 @@ import { createProvider, type Provider } from './providers/index.js';
 import { formatExchange, Recorder, recordingProvider } from './record.js';
 import { renderReport } from './report.js';
 import { BUILTIN_REPORT_URL, crashPayload, feedbackPayload, feedbackTarget, reportTarget, sendReport, VERSION } from './reporting.js';
-import { planRun, runTree, selectCases } from './run.js';
+import { planRun, runTree, selectCases, unseenSteps } from './run.js';
 import { listRuns, readRun, resolveRun, saveRun } from './store.js';
 import { coverage, loadTree } from './tree.js';
 import { proposalTree, tryProposal } from './try.js';
@@ -225,6 +225,11 @@ async function runWith(config: Config, args: Args, tree: CaseTree, selected: Cas
     for (const c of errored) for (const a of c.attempts) if (a.error) reasons.set(a.error.slice(0, 120), (reasons.get(a.error.slice(0, 120)) ?? 0) + 1);
     process.stdout.write(`\nERROR: ${errored.length} case(s) got no reply, so they say nothing about the system (not counted as pass or fail). Most common errors:\n`);
     for (const [msg, n] of [...reasons.entries()].sort((a, b) => b[1] - a[1]).slice(0, 3)) process.stdout.write(`  ${n} x ${msg}\n`);
+  }
+  const unseen = unseenSteps(tree, result.cases);
+  if (unseen.length) {
+    process.stdout.write(`\nNever seen in any trace of this run: ${unseen.join(', ')}. Rules saying these did not run (notCalls, notCalledWith, maxCalls, excludes on the step) pass without evidence.\n`);
+    process.stdout.write(`Check the names, or make the system report these steps${config.target.record ? ' (with record: post them to /__casemap/steps)' : ''}.\n`);
   }
   printCoverage(coverage(tree, config.minCases));
   if (previous) {
@@ -514,10 +519,13 @@ async function record(config: Config, args: Args): Promise<number> {
     throw new ConfigError(`--upstream is not an address: ${upstream}`);
   }
   if (base.protocol !== 'http:' && base.protocol !== 'https:') throw new ConfigError('--upstream must start with http:// or https://');
-  const recorder = new Recorder({ upstream: base.toString().replace(/\/+$/, ''), port, host: config.target.record?.host ?? '127.0.0.1' });
+  const recorder = new Recorder({ upstream: base.toString().replace(/\/+$/, ''), port, host: config.target.record?.host ?? '127.0.0.1', settleMs: 0 });
   const url = await recorder.start();
   recorder.onExchange = (x) => process.stdout.write(`${formatExchange(x)}\n`);
-  process.stdout.write(`Listening on ${url}, passing calls on to ${base.toString().replace(/\/+$/, '')}.\nPoint your app's model address at ${url} (only host and port change), use the app, and watch the calls here. Ctrl+C stops.\n`);
+  recorder.onSteps = (steps) => {
+    for (const s of steps) process.stdout.write(`step from the app  ${String(s['name'] ?? s['tool'] ?? s['agent'] ?? '?')}${s['input'] !== undefined ? `(${JSON.stringify(s['input']).slice(0, 80)})` : ''}\n`);
+  };
+  process.stdout.write(`Listening on ${url}, passing calls on to ${base.toString().replace(/\/+$/, '')}.\nPoint your app's model address at ${url} (only host and port change), use the app, and watch the calls here.\nSteps the app runs itself can be posted to ${url}/__casemap/steps. Ctrl+C stops.\n`);
   await new Promise<void>((r) => process.once('SIGINT', () => r()));
   await recorder.stop();
   return 0;

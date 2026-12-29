@@ -35,7 +35,7 @@ async function upstream(handler: Handler): Promise<{ url: string; seen: { path: 
 }
 
 async function recorder(up: string): Promise<{ rec: Recorder; url: string }> {
-  const rec = new Recorder({ upstream: up, port: 0, host: '127.0.0.1' }, 5000);
+  const rec = new Recorder({ upstream: up, port: 0, host: '127.0.0.1', settleMs: 0 }, 5000);
   recorders.push(rec);
   return { rec, url: await rec.start() };
 }
@@ -198,7 +198,7 @@ describe('record: the target while recording', () => {
 
   it('checks the record settings', () => {
     const base = { target: { provider: 'command', command: ['node', 'app.js'], record: { upstream: 'http://localhost:11434/' } } };
-    expect(parseConfig(base, '/x/casemap.yaml').target.record).toEqual({ upstream: 'http://localhost:11434', port: 8790, host: '127.0.0.1' });
+    expect(parseConfig(base, '/x/casemap.yaml').target.record).toEqual({ upstream: 'http://localhost:11434', port: 8790, host: '127.0.0.1', settleMs: 0 });
     expect(() => parseConfig({ target: { provider: 'openai', model: 'm', record: { upstream: 'http://a' } } }, '/x/casemap.yaml')).toThrow(/works with provider "command"/);
     expect(() => parseConfig({ target: { ...base.target, record: { upstream: 'localhost:11434' } } }, '/x/casemap.yaml')).toThrow(/"upstream" must be/);
     expect(() => parseConfig({ target: { ...base.target, record: { upstream: 'http://a', port: 70000 } } }, '/x/casemap.yaml')).toThrow(/"port"/);
