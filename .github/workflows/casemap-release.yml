@@ -64,7 +64,10 @@ jobs:
           if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
             gh release upload "$GITHUB_REF_NAME" $files --clobber
           else
-            gh release create "$GITHUB_REF_NAME" $files --prerelease --latest=false --title "casemap ${GITHUB_REF_NAME#casemap-v} (test release)" --notes "Early test version of casemap, the case tree for AI harnesses. Download casemap.cjs and run \`node casemap.cjs --help\` (Node.js 18 or newer). Guide: https://github.com/trmizy/vibe-code-review/tree/main/packages/casemap#readme
+            cat > notes.md <<'NOTES'
+          Early test version of casemap, the case tree for AI harnesses. Download `casemap.cjs` and run `node casemap.cjs --help` (Node.js 18 or newer). Guide: https://github.com/trmizy/vibe-code-review/tree/main/packages/casemap#readme
 
-Something went wrong? \`node casemap.cjs feedback \"what happened\"\` tells the maintainers; \`CASEMAP_REPORT=on\` sends crash reports (version, command, platform and the error with paths and keys removed; never your cases, prompts or replies)."
+          Something went wrong? `node casemap.cjs feedback "what happened"` tells the maintainers; `CASEMAP_REPORT=on` sends crash reports (version, command, platform and the error with paths and keys removed; never your cases, prompts or replies).
+          NOTES
+            gh release create "$GITHUB_REF_NAME" $files --prerelease --latest=false --title "casemap ${GITHUB_REF_NAME#casemap-v} (test release)" --notes-file notes.md
           fi
