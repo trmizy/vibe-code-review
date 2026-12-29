@@ -28,7 +28,7 @@ It never runs your code and never sends anything over the network.
 
 ## VS Code extension
 
-Install "CodeMap: Code Graph & AI Context" from the [VS Code Marketplace](https://marketplace.visualstudio.com/items?itemName=trmizy.codemap-ai-context). For Cursor, Windsurf and VSCodium, grab the `.vsix` from [Releases](https://github.com/trmizy/vibe-code-review/releases) and run `Extensions: Install from VSIX...` (an [Open VSX](https://open-vsx.org/extension/trmizy/codemap-ai-context) listing is under review). Then run **CodeMap: Open Map** from the command palette.
+Install "CodeMap: Code Graph & AI Context" from the [VS Code Marketplace](https://marketplace.visualstudio.com/items?itemName=trmizy.codemap-ai-context). For Cursor, Windsurf and VSCodium, install it from [Open VSX](https://open-vsx.org/extension/trmizy/codemap-ai-context), or grab the `.vsix` from [Releases](https://github.com/trmizy/vibe-code-review/releases) and run `Extensions: Install from VSIX...`. Then run **CodeMap: Open Map** from the command palette.
 
 The interface is in English or Vietnamese, following VS Code's display language (or the `codemap.language` setting). The [extension README](packages/extension/README.md) explains every command.
 

@@ -10,7 +10,7 @@ CodeMap có ba cách dùng, cùng chung một lõi phân tích (`packages/core`)
 
 ## 1. Extension VS Code
 
-Cài "CodeMap: Code Graph & AI Context" từ [VS Code Marketplace](https://marketplace.visualstudio.com/items?itemName=trmizy.codemap-ai-context). Với Cursor, Windsurf, VSCodium thì tải file `.vsix` ở [Releases](https://github.com/trmizy/vibe-code-review/releases) rồi chạy `Extensions: Install from VSIX...` (bản trên [Open VSX](https://open-vsx.org/extension/trmizy/codemap-ai-context) đang chờ duyệt). Giao diện tiếng Việt hoặc tiếng Anh, theo ngôn ngữ của VS Code hoặc setting `codemap.language`. Tự đóng gói từ mã nguồn:
+Cài "CodeMap: Code Graph & AI Context" từ [VS Code Marketplace](https://marketplace.visualstudio.com/items?itemName=trmizy.codemap-ai-context). Với Cursor, Windsurf, VSCodium thì cài từ [Open VSX](https://open-vsx.org/extension/trmizy/codemap-ai-context), hoặc tải file `.vsix` ở [Releases](https://github.com/trmizy/vibe-code-review/releases) rồi chạy `Extensions: Install from VSIX...`. Giao diện tiếng Việt hoặc tiếng Anh, theo ngôn ngữ của VS Code hoặc setting `codemap.language`. Tự đóng gói từ mã nguồn:
 
 ```sh
 npm install
