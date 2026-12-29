@@ -348,7 +348,12 @@ async function expand(config: Config, args: Args): Promise<number> {
     path = writeProposal(config.proposals, proposal);
   }
   process.stdout.write(`${proposal.cases.length} new way(s) to say it, ${proposal.leaves.length} related situation(s). Wrote ${rel(path)}\n`);
-  if (dropped.length) process.stdout.write(`Left out ${dropped.length}: ${dropped.slice(0, 5).join('; ')}${dropped.length > 5 ? '; ...' : ''}\n`);
+  if (dropped.length) {
+    process.stdout.write(`Left out or changed (${dropped.length}):\n`);
+    for (const d of dropped.slice(0, 30)) process.stdout.write(`  - ${d}\n`);
+    if (dropped.length > 30) process.stdout.write(`  - ... and ${dropped.length - 30} more\n`);
+    if (proposal.leaves.some((l) => l.rejected?.length)) process.stdout.write('Criteria casemap could not read are kept under "rejected" in the file, to fix or delete.\n');
+  }
   if (args.flags.has('--try')) {
     process.stdout.write('\n');
     await tryFile(config, tree, path, proposal, args);

@@ -384,17 +384,24 @@ qwen3 640ms  2 tool result(s) in, "Bạn nên nghỉ ngơi và chườm ấm."
 A fix that works for "chest pain" can still fail for the same pain said another way, or for the
 situation next to it. `casemap expand <node id>` asks the `expander` model for both:
 
-- **other ways to say the node's cases**, so the same criteria apply: no diacritics, abbreviations and
-  texting, typos, vague or roundabout wording, a long story, regional words, mixed languages;
+- **other ways to say the node's cases**, so the same criteria apply, each in a style the request
+  assigns it: no diacritics, abbreviations and texting, typos, vague or roundabout wording, a long
+  story, regional words, mixed languages, a few words. When the node has situations under it, the
+  model may place a case in one of them (`situation:` in the proposal), so that situation's criteria
+  apply to it too;
 - **related situations the tree does not have yet**, each changing one dimension (or adding one),
   including a look-alike that needs a different answer and one where a warning sign changes what a good
   answer must do. Each comes with a title, dims, what changed, how a good answer differs, draft criteria
   and a few cases.
 
-The model sees the node's path and dims, the criteria it inherits, the cases already there and the
-sibling situations, so it does not repeat them. `expand --dry-run` prints that request and sends
-nothing, so you can check it holds nothing private before it goes to the model. Cases already in the tree (ignoring case and accents)
-and items it could not use are left out, and the command says how many.
+The model sees the node's path and dims, the criteria it inherits (never those of the situations
+under it), the cases already there and where each sits, the situations under it and next to it, so
+it does not repeat them. `expand --dry-run` prints that request and sends nothing, so you can check
+it holds nothing private before it goes to the model. Cases already in the tree (ignoring case and
+accents) and situations whose title the tree already has are left out. The command lists each item
+it left out or changed, with the reason. A draft criterion casemap cannot read stays in the file
+under `rejected:`, with the reason, to fix and move into `rubric:` or delete; a plain sentence is
+read as a `judge` criterion.
 
 Nothing goes into the tree yet. The result is a proposal file in `proposals/` where every item has
 `keep: false`.

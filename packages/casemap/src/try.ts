@@ -54,7 +54,9 @@ export function proposalTree(tree: CaseTree, proposal: Proposal, keptOnly = fals
 
   proposal.cases.forEach((c, index) => {
     if (!c || typeof c.input !== 'string' || !c.input.trim() || (keptOnly && c.keep !== true)) return;
-    refs.push({ caseId: add(target.id, c.input), kind: 'case', index });
+    // A case meant for a situation under the target runs there, with that situation's criteria.
+    const where = typeof c.situation === 'string' && c.situation.startsWith(`${target.id}/`) && tree.byId.has(c.situation) ? c.situation : target.id;
+    refs.push({ caseId: add(where, c.input), kind: 'case', index });
   });
 
   proposal.leaves.forEach((l, index) => {

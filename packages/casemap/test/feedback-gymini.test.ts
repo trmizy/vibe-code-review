@@ -5,11 +5,12 @@ import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { checkTrace, parseTrace } from '../src/criteria.js';
 import { diffRuns, formatDiff } from '../src/diff.js';
-import { buildExpandPrompt } from '../src/expand.js';
+import { acceptProposal, buildExpandPrompt, parseExpandReply, writeProposal, type Proposal } from '../src/expand.js';
 import type { Provider } from '../src/providers/index.js';
 import { Recorder, recordingProvider, STEPS_PATH } from '../src/record.js';
 import { summarize, unseenSteps } from '../src/run.js';
 import { loadTree } from '../src/tree.js';
+import { proposalTree } from '../src/try.js';
 import type { Attempt, RunFile, RunNode, TraceStep } from '../src/types.js';
 import { tempDir } from './helpers.js';
 
@@ -103,7 +104,7 @@ describe('record: what a real HTTP app needed', () => {
   });
 });
 
-const tree = (): ReturnType<typeof loadTree>['tree'] => loadTree(join(tempDir({
+const TREE_FILES = {
   'cases/agent.yaml': `id: agent
 title: Agent
 rubric:
@@ -130,7 +131,8 @@ children:
     dims: { vi_tri: nguc, dau_hieu_do: co }
     cases: [đau ngực]
 `,
-}), 'cases')).tree;
+};
+const tree = (): ReturnType<typeof loadTree>['tree'] => loadTree(join(tempDir(TREE_FILES), 'cases')).tree;
 
 describe('expand: what the request holds', () => {
   it('lists only the criteria the node inherits, the dimensions of its own tree, and the step names it may check', () => {
@@ -174,5 +176,71 @@ describe('run and diff: what the rules cannot see, and rules that changed', () =
     expect(text).toContain('criteria changed');
     expect(text).toContain('(rules changed)');
     expect(text).not.toContain('may be noise');
+  });
+});
+
+describe('expand: second round (a proposal from a small local model)', () => {
+  const reply = JSON.stringify({
+    cases: [
+      { input: 'tim pt duoi 3 trieu', why: 'no diacritics', situation: 'ngan-sach' },
+      { input: 'kiếm huấn luyện viên giùm', why: 'very short', situation: 'agent/tim-pt/nope' },
+    ],
+    leaves: [
+      { parent: 'agent/tim-pt', title: 'Có ngân sách', cases: ['pt 2 triệu thôi'] },
+      {
+        parent: 'agent/tim-pt', id: 'tim-pt-khoi-tap', title: 'Chưa tập bao giờ',
+        rubric: ['Hỏi mục tiêu trước khi gợi ý PT', { includes: [] }, { bogus: 1 }],
+        cases: ['chưa tập bao giờ, muốn tìm PT'],
+      },
+      { parent: 'agent', title: 'Một tiêu chí, không phải danh sách', rubric: { calls: ['findPTCandidates'] }, cases: ['tìm pt gần nhà'] },
+    ],
+  });
+
+  it('tells the model about the situations under the target, one style per case, and the language of every text', () => {
+    const p = buildExpandPrompt(tree(), 'agent/tim-pt', { cases: 3, leaves: 1 });
+    expect(p).toContain('- agent/tim-pt/ngan-sach: Có ngân sách [ngan_sach=co]');
+    expect(p).toContain('calls findPTCandidates');
+    expect(p).toContain('- tìm PT dưới 500k  (in agent/tim-pt/ngan-sach)');
+    expect(p).toMatch(/case 1: no diacritics\n {3}case 2: abbreviations or texting slang\n {3}case 3: typos/);
+    expect(p).toContain('set "situation" to its id');
+    expect(p).toContain('"changes", "expected" and criteria in the language of the existing cases');
+    expect(p).toContain('Never one the tree already has');
+    const leaf = buildExpandPrompt(tree(), 'agent/tim-pt/ngan-sach', { cases: 1, leaves: 1 });
+    expect(leaf).not.toContain('More specific situations');
+    expect(leaf).not.toContain('"situation"');
+  });
+
+  it('places cases in the situation the model named, and reports each unreadable criterion with its reason', () => {
+    const r = parseExpandReply(reply, tree(), 'agent/tim-pt');
+    expect(r.cases.map((c) => c.situation)).toEqual(['agent/tim-pt/ngan-sach', undefined]);
+    expect(r.leaves.map((l) => `${l.parent}/${l.id}`)).toEqual(['agent/tim-pt/khoi-tap', 'agent/mot-tieu-chi-khong-phai-danh-sach']);
+    const [first, second] = r.leaves;
+    expect(first?.rubric).toEqual([{ judge: 'Hỏi mục tiêu trước khi gợi ý PT' }]);
+    expect(first?.rejected?.map((x) => x.criterion)).toEqual([{ includes: [] }, { bogus: 1 }]);
+    expect(first?.rejected?.[0]?.error).toMatch(/needs a word or a list of words/);
+    expect(second?.rubric).toEqual([{ calls: ['findPTCandidates'] }]);
+    expect(second?.rejected).toBeUndefined();
+    const notes = r.dropped.join('\n');
+    expect(notes).toContain('situation "Có ngân sách" is already in the tree as agent/tim-pt/ngan-sach');
+    expect(notes).toContain('"agent/tim-pt/nope" is not a situation under agent/tim-pt');
+    expect(r.dropped.filter((d) => d.startsWith('unusable criterion'))).toHaveLength(2);
+  });
+
+  it('runs and accepts a case where the model placed it, so that situation\'s criteria apply', () => {
+    const dir = tempDir(TREE_FILES);
+    const casesDir = join(dir, 'cases');
+    const t = loadTree(casesDir).tree;
+    const { cases, leaves } = parseExpandReply(reply, t, 'agent/tim-pt');
+    const proposal: Proposal = { format: 'casemap-proposal', version: 1, target: 'agent/tim-pt', createdAt: '2026-12-29T10:00:00.000Z', generatedBy: 'fake', cases, leaves };
+    const built = proposalTree(t, proposal);
+    expect(built.tree.cases.filter((c) => c.id.includes('#try-')).map((c) => c.nodeId).slice(0, 2)).toEqual(['agent/tim-pt/ngan-sach', 'agent/tim-pt']);
+    for (const c of proposal.cases) c.keep = true;
+    const path = writeProposal(join(dir, 'proposals'), proposal);
+    const res = acceptProposal(path, casesDir);
+    expect(res.cases).toBe(2);
+    const after = loadTree(casesDir);
+    expect(after.errors).toEqual([]);
+    expect(after.tree.byId.get('agent/tim-pt/ngan-sach')?.cases).toHaveLength(2);
+    expect(after.tree.byId.get('agent/tim-pt')?.cases).toHaveLength(1);
   });
 });

@@ -19,6 +19,8 @@ export interface ProposedCase {
   keep: boolean;
   input: string;
   why?: string;
+  /** Full id of a situation under the target that the case belongs to; absent: the target itself. */
+  situation?: string;
   /** Written by `casemap try`. */
   tried?: TriedResult;
 }
@@ -36,6 +38,8 @@ export interface ProposedLeaf {
   expected: string;
   /** Draft criteria in case-file form, e.g. {includes: [...]}. */
   rubric: Record<string, unknown>[];
+  /** Draft criteria casemap could not read, with the reason: fix one and move it into "rubric", or delete it. */
+  rejected?: { criterion: unknown; error: string }[];
   cases: string[];
   /** Written by `casemap try`: one result per case, in the same order. */
   tried?: (TriedResult | null)[];
@@ -77,6 +81,7 @@ export function buildExpandPrompt(tree: CaseTree, nodeId: string, want: ExpandCo
   // The node's own criteria and those it inherits from its parents; never those of its children.
   const rubric = chain.flatMap((n) => n.rubric);
   const existing = tree.cases.filter((c) => c.nodeId === node.id || c.nodeId.startsWith(`${node.id}/`)).slice(0, 40);
+  const below = [...tree.byId.values()].filter((n) => n.id.startsWith(`${node.id}/`));
   const siblings = (parent?.children ?? tree.roots).filter((s) => s.id !== node.id);
   // Dimensions from the target's own top-level tree only (other trees describe other topics).
   const rootId = chain[0]?.id ?? node.id;
@@ -100,8 +105,18 @@ export function buildExpandPrompt(tree: CaseTree, nodeId: string, want: ExpandCo
   for (const c of rubric) lines.push(`- ${describe(c)}`);
   if (rubric.length === 0) lines.push('- (none written yet)');
   lines.push('', 'Cases already in the tree (do not repeat these):');
-  for (const c of existing) lines.push(`- ${c.messages[c.messages.length - 1]?.content ?? ''}`);
+  for (const c of existing) {
+    const where = c.nodeId === node.id ? '' : `  (in ${c.nodeId})`;
+    lines.push(`- ${c.messages[c.messages.length - 1]?.content ?? ''}${where}`);
+  }
   if (existing.length === 0) lines.push('- (none yet)');
+  if (below.length) {
+    lines.push('', 'More specific situations under the target, each with its own criteria on top of the above:');
+    for (const b of below) {
+      const own = b.rubric.map(describe).join('; ');
+      lines.push(`- ${b.id}: ${b.title} [${dimsText(b.dims)}]${own ? `: ${own}` : ''}`);
+    }
+  }
   lines.push('', `Other situations next to it (under ${parent ? parent.title : 'the root'}):`);
   for (const s of siblings) lines.push(`- ${s.title} [${dimsText(s.dims)}]`);
   if (siblings.length === 0) lines.push('- (none)');
@@ -111,8 +126,16 @@ export function buildExpandPrompt(tree: CaseTree, nodeId: string, want: ExpandCo
   }
   lines.push('', 'TASK');
   lines.push(`1. "cases": ${want.cases} new ways a real user might describe the TARGET situation, with the same meaning, so the same criteria apply.`);
-  lines.push('   Mix: no diacritics, abbreviations or texting slang, typos, a vague or roundabout description, a long story with irrelevant details, regional words, mixed languages.');
+  if (want.cases > 0) {
+    lines.push('   Write each one in its own style, and put the style in "why":');
+    for (let i = 0; i < want.cases; i++) lines.push(`   case ${i + 1}: ${CASE_STYLES[i % CASE_STYLES.length]}`);
+  }
+  if (below.length) {
+    lines.push('   Spread them over the target and the more specific situations under it. When a case fits one of those, set "situation" to its id');
+    lines.push('   so its criteria apply too; leave "situation" out for a case that fits the target as a whole.');
+  }
   lines.push(`2. "leaves": ${want.leaves} related situations the tree does not cover yet. Each changes ONE dimension of the target (or adds one).`);
+  lines.push('   Never one the tree already has (the target, the situations next to it or under it).');
   lines.push('   Include at least one look-alike that sounds similar but needs a different answer, and at least one where adding a warning sign changes what a good answer must do.');
   lines.push(`   "parent" is where the new situation belongs: "${parent?.id ?? node.id}" (next to the target)${node.children.length || !parent ? ` or "${node.id}" (under the target)` : ''}.`);
   lines.push('   "rubric" is a DRAFT for a human expert to review: criteria as {"includes": [words]}, {"excludes": [words]} or {"judge": "sentence"}; do not repeat inherited criteria. Never state medical facts as certain.');
@@ -120,12 +143,17 @@ export function buildExpandPrompt(tree: CaseTree, nodeId: string, want: ExpandCo
     lines.push(`   The system reports the steps it runs. Draft criteria may also check them, using only these names: ${[...stepNames].join(', ')}.`);
     lines.push('   As {"calls": [name]}, {"notCalls": [name]}, {"order": [first, then]}, {"calledWith": {"name": {"argument": "value"}}} or {"maxCalls": {"name": 1}}.');
   }
-  lines.push('', 'Write inputs, titles and criteria in the language of the existing cases. Ids: lowercase letters, digits and hyphens.');
+  lines.push('', 'Write inputs, titles, "changes", "expected" and criteria in the language of the existing cases. Ids: lowercase letters, digits and hyphens, without the parent\'s id.');
   lines.push('', 'JSON shape:');
-  lines.push('{"cases": [{"input": "...", "why": "no diacritics"}],');
+  lines.push(`{"cases": [{"input": "...", "why": "no diacritics"${below.length ? ', "situation": "(optional) id"' : ''}}],`);
   lines.push(' "leaves": [{"parent": "...", "id": "...", "title": "...", "dims": {"key": "value"}, "changes": "dimension: from -> to", "expected": "how a good answer differs", "rubric": [{"includes": ["..."]}], "cases": ["...", "..."]}]}');
   return lines.join('\n');
 }
+
+const CASE_STYLES = [
+  'no diacritics', 'abbreviations or texting slang', 'typos', 'a vague or roundabout description',
+  'a long story with irrelevant details', 'regional words', 'mixed languages', 'very short, a few words',
+];
 
 function describe(c: Criterion): string {
   switch (c.kind) {
@@ -150,12 +178,16 @@ export function parseExpandReply(text: string, tree: CaseTree, nodeId: string): 
   }
   const node = tree.byId.get(nodeId);
   if (!node) throw new UserError(`No node "${nodeId}"`);
+  const titles = new Map<string, string>();
+  for (const n of tree.byId.values()) if (!titles.has(normalize(n.title))) titles.set(normalize(n.title), n.id);
   const seen = new Set(tree.cases.map((c) => normalize(c.messages[c.messages.length - 1]?.content ?? '')));
 
   const cases: ProposedCase[] = [];
   for (const item of Array.isArray(raw.cases) ? raw.cases : []) {
     const input = typeof item === 'string' ? item : typeof item === 'object' && item && typeof (item as { input?: unknown }).input === 'string' ? (item as { input: string }).input : '';
     const why = typeof item === 'object' && item && typeof (item as { why?: unknown }).why === 'string' ? (item as { why: string }).why : undefined;
+    const named = typeof item === 'object' && item && typeof (item as { situation?: unknown }).situation === 'string' ? (item as { situation: string }).situation.trim() : '';
+    const situation = named ? situationUnder(tree, node.id, named) : undefined;
     const key = normalize(input);
     if (!key) {
       dropped.push('a case with no text');
@@ -166,7 +198,8 @@ export function parseExpandReply(text: string, tree: CaseTree, nodeId: string): 
       continue;
     }
     seen.add(key);
-    cases.push(why ? { keep: false, input: input.slice(0, 2000), why } : { keep: false, input: input.slice(0, 2000) });
+    if (named && !situation) dropped.push(`case "${input.slice(0, 60)}": "${named}" is not a situation under ${node.id}, so it goes under the target`);
+    cases.push({ keep: false, input: input.slice(0, 2000), ...(why ? { why } : {}), ...(situation ? { situation } : {}) });
   }
 
   const allowedParents = new Set([node.parentId ?? node.id, node.id]);
@@ -180,20 +213,37 @@ export function parseExpandReply(text: string, tree: CaseTree, nodeId: string): 
       dropped.push('a situation with no title');
       continue;
     }
+    const same = titles.get(normalize(title));
+    if (same) {
+      dropped.push(`situation "${title}" is already in the tree as ${same}`);
+      continue;
+    }
     const parent = typeof l['parent'] === 'string' && allowedParents.has(l['parent']) ? l['parent'] : (node.parentId ?? node.id);
     let id = slug(typeof l['id'] === 'string' && l['id'] ? l['id'] : title);
+    // "agent-khoi-tap" under "agent": the parent's name is already in the path.
+    const last = slug(parent.slice(parent.lastIndexOf('/') + 1));
+    if (last && id.startsWith(`${last}-`) && id.length > last.length + 1) id = id.slice(last.length + 1);
     if (!id) id = 'moi';
     for (let i = 2; taken.has(`${parent}/${id}`); i++) id = `${id.replace(/-\d+$/, '')}-${i}`;
     taken.add(`${parent}/${id}`);
     const dims: Record<string, string> = {};
     if (typeof l['dims'] === 'object' && l['dims'] !== null && !Array.isArray(l['dims'])) for (const [k, v] of Object.entries(l['dims'] as Record<string, unknown>)) dims[k] = String(v);
-    const errors: string[] = [];
-    const rawRubric = Array.isArray(l['rubric']) ? (l['rubric'] as unknown[]) : [];
+    const given = l['rubric'];
+    // One criterion instead of a list is still read; a plain sentence is a criterion for the judge.
+    const rawRubric = Array.isArray(given) ? (given as unknown[]) : given === undefined || given === null ? [] : [given];
     const rubric: Record<string, unknown>[] = [];
-    for (const r of rawRubric) {
-      if (parseRubric([r], 'x', errors).length === 1) rubric.push(r as Record<string, unknown>);
+    const rejected: { criterion: unknown; error: string }[] = [];
+    for (const r0 of rawRubric) {
+      const r = typeof r0 === 'string' && r0.trim() ? { judge: r0.trim() } : r0;
+      const errors: string[] = [];
+      if (parseRubric([r], 'criterion', errors).length === 1) {
+        rubric.push(r as Record<string, unknown>);
+        continue;
+      }
+      const error = (errors[0] ?? 'not a criterion').replace(/^criterion, rubric 1: /, '');
+      rejected.push({ criterion: r, error });
+      dropped.push(`unusable criterion ${JSON.stringify(r).slice(0, 100)} in "${title}": ${error}`);
     }
-    if (errors.length) dropped.push(`${errors.length} unusable criterion(s) in "${title}"`);
     const leafCases: string[] = [];
     for (const c of Array.isArray(l['cases']) ? l['cases'] : []) {
       const input = typeof c === 'string' ? c : typeof c === 'object' && c && typeof (c as { input?: unknown }).input === 'string' ? (c as { input: string }).input : '';
@@ -210,10 +260,16 @@ export function parseExpandReply(text: string, tree: CaseTree, nodeId: string): 
       keep: false, parent, id, title, dims,
       changes: typeof l['changes'] === 'string' ? l['changes'] : '',
       expected: typeof l['expected'] === 'string' ? l['expected'] : '',
-      rubric, cases: leafCases,
+      rubric, ...(rejected.length ? { rejected } : {}), cases: leafCases,
     });
   }
   return { cases, leaves, dropped };
+}
+
+/** The full id of a node below `target` that `name` means (its full id, or its id relative to the target). */
+function situationUnder(tree: CaseTree, target: string, name: string): string | undefined {
+  const full = name.startsWith(`${target}/`) ? name : `${target}/${name.replace(/^\/+/, '')}`;
+  return tree.byId.has(full) ? full : undefined;
 }
 
 /** Lowercase id from free text: Vietnamese diacritics removed, words joined by hyphens. */
@@ -319,7 +375,13 @@ export function acceptProposal(proposalPath: string, casesDir: string, now = new
   }
 
   const docs: Record<string, unknown>[] = [];
-  if (keptCases.length) docs.push({ attach: p.target, cases: keptCases.map((c) => c.input) });
+  const casesByNode = new Map<string, string[]>();
+  for (const c of keptCases) {
+    const where = typeof c.situation === 'string' && c.situation.startsWith(`${p.target}/`) && tree.byId.has(c.situation) ? c.situation : p.target;
+    if (typeof c.situation === 'string' && where !== c.situation) throw new UserError(`Case "${c.input.slice(0, 60)}": situation "${c.situation}" is not under ${p.target} in the case tree`);
+    casesByNode.set(where, [...(casesByNode.get(where) ?? []), c.input]);
+  }
+  for (const [where, list] of casesByNode) docs.push({ attach: where, cases: list });
   const byParent = new Map<string, Record<string, unknown>[]>();
   const taken = new Set(tree.byId.keys());
   const renamed: string[] = [];
