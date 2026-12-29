@@ -32,6 +32,18 @@ export interface ProviderConfig {
    * (for example with the command provider).
    */
   fingerprint?: string[];
+  /**
+   * target with provider "command" only: casemap listens on host:port and passes the app's model
+   * calls on to "upstream", recording each model call and tool call as a trace step.
+   */
+  record?: RecordConfig;
+}
+
+export interface RecordConfig {
+  /** Where the model really is, e.g. http://localhost:11434 or https://api.openai.com. */
+  upstream: string;
+  port: number;
+  host: string;
 }
 
 export interface Config {
@@ -58,7 +70,7 @@ export interface Config {
 const PROVIDERS: ProviderName[] = ['anthropic', 'openai', 'command', 'replay'];
 const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'];
 const TOP_KEYS = new Set(['cases', 'runs', 'repeats', 'passThreshold', 'concurrency', 'minCases', 'target', 'judge', 'expander', 'proposals']);
-const PROVIDER_KEYS = new Set(['provider', 'model', 'system', 'systemText', 'baseUrl', 'apiKeyEnv', 'command', 'timeoutSeconds', 'file', 'maxTokens', 'effort', 'fallbacks', 'fingerprint']);
+const PROVIDER_KEYS = new Set(['provider', 'model', 'system', 'systemText', 'baseUrl', 'apiKeyEnv', 'command', 'timeoutSeconds', 'file', 'maxTokens', 'effort', 'fallbacks', 'fingerprint', 'record']);
 
 /** A mistake in what the user asked for or wrote (not a bug in casemap). */
 export class UserError extends Error {}
@@ -98,8 +110,14 @@ export function parseConfig(raw: unknown, path: string): Config {
     minCases: Math.round(num('minCases', 3, 1, 1000)),
     target: parseProvider(r['target'], `${path}: target`),
   };
+  if (config.target.record && config.target.provider !== 'command') {
+    throw new ConfigError(`${path}: target: "record" works with provider "command" (your app calls the model, casemap listens in between)`);
+  }
   if (r['judge'] !== undefined) config.judge = parseProvider(r['judge'], `${path}: judge`);
   if (r['expander'] !== undefined) config.expander = parseProvider(r['expander'], `${path}: expander`);
+  for (const k of ['judge', 'expander'] as const) {
+    if (config[k]?.record) throw new ConfigError(`${path}: ${k}: "record" is only for "target"`);
+  }
   return config;
 }
 
@@ -142,10 +160,32 @@ function parseProvider(raw: unknown, where: string): ProviderConfig {
     if (typeof r['fallbacks'] !== 'boolean') throw new ConfigError(`${where}: "fallbacks" must be true or false`);
     out.fallbacks = r['fallbacks'];
   }
+  if (r['record'] !== undefined) out.record = parseRecord(r['record'], `${where}: record`);
   if (out.provider === 'command' && !out.command) throw new ConfigError(`${where}: provider "command" needs "command"`);
   if (out.provider === 'replay' && !out.file) throw new ConfigError(`${where}: provider "replay" needs "file"`);
   if (out.provider === 'openai' && !out.model) throw new ConfigError(`${where}: provider "openai" needs "model"`);
   return out;
+}
+
+function parseRecord(raw: unknown, where: string): RecordConfig {
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) throw new ConfigError(`${where} must be a mapping with "upstream" (where the model really is)`);
+  const r = raw as Record<string, unknown>;
+  for (const k of Object.keys(r)) if (!['upstream', 'port', 'host'].includes(k)) throw new ConfigError(`${where}: unknown key "${k}"`);
+  const upstream = r['upstream'];
+  let url: URL | undefined;
+  try {
+    url = typeof upstream === 'string' ? new URL(upstream) : undefined;
+  } catch {
+    url = undefined;
+  }
+  if (!url || (url.protocol !== 'http:' && url.protocol !== 'https:')) {
+    throw new ConfigError(`${where}: "upstream" must be the model server's address, such as http://localhost:11434 or https://api.openai.com`);
+  }
+  const port = r['port'] ?? 8790;
+  if (typeof port !== 'number' || !Number.isInteger(port) || port < 1 || port > 65535) throw new ConfigError(`${where}: "port" must be a whole number from 1 to 65535`);
+  const host = r['host'] ?? '127.0.0.1';
+  if (typeof host !== 'string' || !host) throw new ConfigError(`${where}: "host" must be text, such as 127.0.0.1`);
+  return { upstream: url.toString().replace(/\/+$/, ''), port, host };
 }
 
 /** The system prompt text: from the file if set, else the inline text. */

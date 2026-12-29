@@ -133,7 +133,7 @@ Providers:
 |---|---|---|
 | `anthropic` | Claude, through the official SDK | `model` (default `claude-opus-5-5`), `maxTokens`, `effort`, `fallbacks` |
 | `openai` | Any OpenAI-compatible server: OpenAI, or your own model behind Ollama, vLLM, LM Studio, llama.cpp | `model`, `baseUrl`, `apiKeyEnv`, `maxTokens`, `timeoutSeconds` |
-| `command` | Your own harness or multi-agent app (add `fingerprint`, below): casemap starts it, writes `{"system", "messages", "caseId"}` as JSON to stdin, and reads the reply from stdout (plain text, or JSON `{"text", "model", "trace"}`) | `command: ["python", "agent.py"]`, `timeoutSeconds` |
+| `command` | Your own harness or multi-agent app (add `fingerprint`, below): casemap starts it, writes `{"system", "messages", "caseId"}` as JSON to stdin, and reads the reply from stdout (plain text, or JSON `{"text", "model", "trace"}`) | `command: ["python", "agent.py"]`, `timeoutSeconds`, `record` (see "When your app reports no steps") |
 | `replay` | Recorded replies from a YAML file, keyed by case id or by the user's text | `file` |
 
 casemap can only see the prompt when it sends it (`system`). When the prompt is built inside your app,
@@ -290,6 +290,54 @@ rubric:
 - `calledWith` passes when one call matches; when none does, it says why for each call
   (`search ran 2 time(s), never with lang=vi (lang: expected "vi", got "en")`).
   `notCalledWith` fails when any call matches. A call whose input is not a JSON object never matches.
+
+### When your app reports no steps: `record`
+
+Many apps answer over HTTP with the final reply only. casemap can still see the steps by listening
+between the app and its model: the app sends its model calls to casemap, casemap passes them on to
+the model server unchanged and writes down what went by.
+
+```yaml
+target:
+  provider: command
+  command: ["node", "scripts/ask.js"]      # sends the case to your app, prints the reply
+  record:
+    upstream: http://localhost:11434      # where the model really is (Ollama, vLLM, OpenAI, Anthropic...)
+    port: 8790                            # casemap listens on 127.0.0.1:8790 (default)
+```
+
+Then point the app's model address at `http://127.0.0.1:8790`, the same way it points at the model
+now, changing only the host and port (`http://localhost:11434/v1` becomes `http://127.0.0.1:8790/v1`).
+The address is also in `CASEMAP_RECORD_URL` for your command.
+
+Each attempt's trace then holds:
+
+- a step `model` for each model call, with what the model said (or `error: ...` when the call failed);
+- a step per tool the model asked for, named after the tool, with its arguments as `input` and, once
+  the app sends the result back to the model, the result as `output`.
+
+So every trace rule works, for example `maxCalls: { getUserFitnessContext: 1 }`, `calledWith`, and
+`maxCalls: { model: 3 }` for at most three model calls per turn. Steps the app reports itself come
+first, then the recorded ones.
+
+- Understood: OpenAI chat completions and Responses (OpenAI, Ollama's `/v1`, vLLM, LM Studio,
+  llama.cpp...), Anthropic Messages, Ollama's `/api/chat`; streamed or not. Other calls (embeddings,
+  model lists) pass through and are not steps.
+- Cases run one at a time while recording, so each model call belongs to the case being run.
+  A call that ends between cases is counted and reported, not added to a trace.
+- Headers, and so keys, are passed on to the model server and never written down. Tool arguments
+  and results are, as they are part of the trace (they stay in your `runs` folder).
+- casemap listens on 127.0.0.1 only. `host: 0.0.0.0` lets an app in a container reach it, and also
+  lets any machine that can reach yours use your model server through it.
+
+To check the setup before a run, `casemap record` listens and prints each call as it goes by:
+
+```
+$ casemap record
+Listening on http://127.0.0.1:8790, passing calls on to http://localhost:11434.
+qwen3 812ms  asks for getUserFitnessContext({"userId":1}), getUserFitnessContext({"userId":1})
+qwen3 640ms  2 tool result(s) in, "Bạn nên nghỉ ngơi và chườm ấm."
+```
 
 ## Growing the tree: `expand` and `accept`
 

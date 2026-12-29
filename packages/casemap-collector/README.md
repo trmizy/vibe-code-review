@@ -45,6 +45,16 @@ npx wrangler deploy                               # prints https://casemap-colle
 Secrets go in with `wrangler secret put`, which asks for them; they are never in a file or the
 repository. Without `ADMIN_TOKEN` (16 characters or more) the worker answers 503 to everything.
 
+### On your own subdomain
+
+To serve it at, say, `reports.example.com` instead of `workers.dev`, uncomment the `routes` line in
+`wrangler.toml` and deploy again; Cloudflare adds the DNS record and the certificate. This only works
+when the domain's DNS is on Cloudflare, in the same account. If it is somewhere else (Route 53, your
+registrar...), either move the domain's DNS to Cloudflare (every record of the domain moves with it:
+copy them all first, or the site and mail stop working), or keep the DNS where it is and run the Node
+version below on a server you already have, with an `A` record for the subdomain pointing at it.
+A `CNAME` to `*.workers.dev` does not work.
+
 To read the data straight from the database:
 `npx wrangler d1 execute casemap-collector --remote --command "SELECT day, COUNT(*) FROM reports GROUP BY day"`.
 
@@ -81,7 +91,8 @@ docker run -d --name casemap-collector --restart unless-stopped \
 ```
 
 Put HTTPS in front of it (casemap only sends reports over HTTPS, except to `localhost`).
-With [Caddy](https://caddyserver.com), the whole config is:
+Point a subdomain at the server first (an `A` record to its address). With
+[Caddy](https://caddyserver.com), which gets the certificate itself, the whole config is:
 
 ```
 errors.your-domain.com {

@@ -11,7 +11,7 @@ import type { CompletionRequest, Provider, Reply } from './types.js';
  * "trace": a list of steps {name, type, input, output, ms}, one per agent turn or tool call, so rules
  * can check each step and not only the final reply.
  */
-export function commandProvider(p: ProviderConfig, cwd: string): Provider {
+export function commandProvider(p: ProviderConfig, cwd: string, env?: Record<string, string>): Provider {
   const [program, ...args] = p.command ?? [];
   if (!program) throw new Error('command provider needs "command"');
   const timeoutMs = (p.timeoutSeconds ?? 300) * 1000;
@@ -20,7 +20,7 @@ export function commandProvider(p: ProviderConfig, cwd: string): Provider {
     ...(p.model ? { model: p.model } : {}),
     complete(req: CompletionRequest): Promise<Reply> {
       return new Promise((resolvePromise, reject) => {
-        const child = spawn(program, args, { cwd, stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true });
+        const child = spawn(program, args, { cwd, ...(env ? { env: { ...process.env, ...env } } : {}), stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true });
         let out = '';
         let err = '';
         const timer = setTimeout(() => {

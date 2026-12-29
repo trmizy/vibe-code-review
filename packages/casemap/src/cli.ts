@@ -5,7 +5,8 @@ import { diffRuns, earliestFailing, failingSteps, formatDiff, formatSteps, quote
 import { acceptProposal, buildExpandPrompt, EXPAND_SYSTEM, expandNode, readProposal, writeProposal, type Proposal } from './expand.js';
 import { buildExport, formatSplit, readManifest, splitSummary, writeExport, type ExportOptions } from './export.js';
 import { hashPaths } from './fingerprint.js';
-import { createProvider } from './providers/index.js';
+import { createProvider, type Provider } from './providers/index.js';
+import { formatExchange, Recorder, recordingProvider } from './record.js';
 import { renderReport } from './report.js';
 import { crashPayload, feedbackPayload, reportTarget, sendReport, VERSION } from './reporting.js';
 import { planRun, runTree, selectCases } from './run.js';
@@ -45,6 +46,9 @@ Commands:
       [--out <dir>] [--format openai|trl] [--holdout <node id>]... [--holdout-share 0.2]
       [--per-case 1] [--max-per-leaf n] [--base <run>] [--include-fallback] [--no-system]
       [--step <name>]      Data for one agent of a multi-agent system: its input and output
+  record                   Listen between your app and its model, and print each model call and
+                           tool call (to check the "record:" setup in casemap.yaml). Ctrl+C stops
+      [--upstream <url>] [--port <n>]
   feedback "<text>"        Send a note about casemap itself to your collector (CASEMAP_REPORT_URL)
   version                  Print the casemap version
 
@@ -112,6 +116,7 @@ async function main(argv: string[]): Promise<number> {
     case 'try': return tryCmd(findConfig(args), args);
     case 'accept': return accept(findConfig(args), args);
     case 'export': return exportRun(findConfig(args), args);
+    case 'record': return record(findConfig(args), args);
     case 'feedback': return feedback(args);
     case 'version':
       process.stdout.write(`${VERSION}\n`);
@@ -167,10 +172,19 @@ async function run(config: Config, args: Args): Promise<number> {
     process.stdout.write(`  total: up to ${total} model calls\n`);
     if (plan.byRoot.length > 1) for (const r of plan.byRoot) process.stdout.write(`    ${r.id}: ${r.cases} cases, ${r.calls} calls\n`);
     if (config.target.provider === 'command') process.stdout.write('  Calls your harness makes inside each request (several agents, embeddings, retries) are not counted.\n');
+    if (config.target.record) process.stdout.write(`  Recording is on: casemap would listen on ${config.target.record.host}:${config.target.record.port} and run the cases one at a time.\n`);
     return 0;
   }
   const label = flag(args, '--label');
-  const target = createProvider(config.target, config.dir);
+  const opened = await openTarget(config);
+  try {
+    return await runWith(config, args, tree, selected, repeats, only, label, opened.target);
+  } finally {
+    await opened.close();
+  }
+}
+
+async function runWith(config: Config, args: Args, tree: CaseTree, selected: CaseTree['cases'], repeats: number, only: string[] | undefined, label: string | undefined, target: Provider): Promise<number> {
   const judge = config.judge ? createProvider(config.judge, config.dir) : undefined;
   const system = readSystem(config, config.target);
   const fingerprint = config.target.fingerprint;
@@ -366,7 +380,15 @@ async function tryFile(config: Config, tree: CaseTree, path: string, proposal: P
     process.stdout.write(`${plan.judgeCalls ? `, up to ${plan.judgeCalls} calls to the judge` : ''}\n`);
     return 0;
   }
-  const target = createProvider(config.target, config.dir);
+  const opened = await openTarget(config);
+  try {
+    return await tryWith(config, path, tree, proposal, repeats, kept, opened.target);
+  } finally {
+    await opened.close();
+  }
+}
+
+async function tryWith(config: Config, path: string, tree: CaseTree, proposal: Proposal, repeats: number, kept: boolean, target: Provider): Promise<number> {
   const judge = config.judge ? createProvider(config.judge, config.dir) : undefined;
   const system = readSystem(config, config.target);
   process.stderr.write(`Trying the proposed cases x ${repeats} on ${target.name}${target.model ? ` / ${target.model}` : ''}\n`);
@@ -451,6 +473,53 @@ function exportRun(config: Config, args: Args): number {
   if (m.counts.keywordOnly) process.stdout.write(`${m.counts.keywordOnly} sample(s) were checked only by keywords or patterns, not by a judge: read them before training.\n`);
   if (run.target.provider === 'command' && !m.step) process.stdout.write('The answers came from your whole harness (retrieval, tools); a model trained on them sees only the conversation.\n');
   process.stdout.write(`\nAfter training, point "target" at the trained model and run:\n  casemap run --label trained\n  casemap diff ${run.label ?? run.id} trained --split ${rel(out)}\n`);
+  return 0;
+}
+
+/**
+ * The target, with the recorder in front of it when "record:" is set. close() stops the recorder
+ * and says when no model call reached it (the app is most likely still pointed at the model).
+ */
+async function openTarget(config: Config): Promise<{ target: Provider; close(): Promise<void> }> {
+  const rc = config.target.record;
+  if (!rc) return { target: createProvider(config.target, config.dir), close: () => Promise.resolve() };
+  const recorder = new Recorder(rc);
+  const url = await recorder.start();
+  process.stderr.write(`Recording model calls on ${url}, passed on to ${rc.upstream}. Cases run one at a time.\n`);
+  const target = recordingProvider(createProvider(config.target, config.dir, { CASEMAP_RECORD_URL: url }), recorder);
+  return {
+    target,
+    async close() {
+      await recorder.stop();
+      if (recorder.cases > 0 && recorder.casesWithCalls === 0) {
+        process.stdout.write(`No model call reached ${url} during the run. Point your app's model address at it (only host and port change; CASEMAP_RECORD_URL holds it for your command), then run again.\n`);
+      } else if (recorder.casesWithCalls < recorder.cases) {
+        process.stdout.write(`${recorder.cases - recorder.casesWithCalls} of ${recorder.cases} attempts made no model call (the app answered on its own, or failed first).\n`);
+      }
+      if (recorder.stray) process.stdout.write(`${recorder.stray} model call(s) ended between cases and are in no trace (does your app call the model after it replies?).\n`);
+    },
+  };
+}
+
+async function record(config: Config, args: Args): Promise<number> {
+  const upstream = flag(args, '--upstream') ?? config.target.record?.upstream;
+  if (!upstream) throw new ConfigError('Add "record: { upstream: <model server address> }" under "target" in casemap.yaml, or pass --upstream.');
+  const portFlag = flag(args, '--port');
+  const port = portFlag ? Number(portFlag) : config.target.record?.port ?? 8790;
+  if (!Number.isInteger(port) || port < 1 || port > 65535) throw new ConfigError('--port must be a whole number from 1 to 65535');
+  let base: URL;
+  try {
+    base = new URL(upstream);
+  } catch {
+    throw new ConfigError(`--upstream is not an address: ${upstream}`);
+  }
+  if (base.protocol !== 'http:' && base.protocol !== 'https:') throw new ConfigError('--upstream must start with http:// or https://');
+  const recorder = new Recorder({ upstream: base.toString().replace(/\/+$/, ''), port, host: config.target.record?.host ?? '127.0.0.1' });
+  const url = await recorder.start();
+  recorder.onExchange = (x) => process.stdout.write(`${formatExchange(x)}\n`);
+  process.stdout.write(`Listening on ${url}, passing calls on to ${base.toString().replace(/\/+$/, '')}.\nPoint your app's model address at ${url} (only host and port change), use the app, and watch the calls here. Ctrl+C stops.\n`);
+  await new Promise<void>((r) => process.once('SIGINT', () => r()));
+  await recorder.stop();
   return 0;
 }
 

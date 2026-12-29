@@ -5,6 +5,9 @@ main = "dist/worker.js"
 compatibility_date = "2026-12-01"
 workers_dev = true
 
+# Your own subdomain instead of workers.dev. The domain's DNS must be on Cloudflare, in this account.
+# routes = [{ pattern = "reports.example.com", custom_domain = true }]
+
 [[d1_databases]]
 binding = "DB"
 database_name = "casemap-collector"

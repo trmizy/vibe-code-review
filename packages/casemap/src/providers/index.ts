@@ -7,11 +7,12 @@ import type { Provider } from './types.js';
 
 export type { CompletionRequest, Provider, Reply } from './types.js';
 
-export function createProvider(p: ProviderConfig, dir: string): Provider {
+/** env: extra environment variables for the command provider's program. */
+export function createProvider(p: ProviderConfig, dir: string, env?: Record<string, string>): Provider {
   switch (p.provider) {
     case 'anthropic': return anthropicProvider(p);
     case 'openai': return openaiProvider(p);
-    case 'command': return commandProvider(p, dir);
+    case 'command': return commandProvider(p, dir, env);
     case 'replay': return replayProvider(p, dir);
   }
 }
