@@ -18,12 +18,18 @@ export function criterionLabel(c: Criterion): string {
     case 'order': return `runs in order: ${c.names.join(' -> ')}`;
     case 'calledWith': return c.calls.map((t) => `calls ${t.name} with ${formatArgs(t.args)}`).join('; ');
     case 'notCalledWith': return c.calls.map((t) => `never calls ${t.name} with ${formatArgs(t.args)}`).join('; ');
+    case 'maxCalls': return c.limits.map((l) => `runs ${l.name} at most ${times(l.max)}`).join('; ');
+    case 'maxSteps': return `at most ${c.max} step${c.max === 1 ? '' : 's'}`;
   }
 }
 
 export function isTraceCriterion(c: Criterion): c is TraceCriterion {
-  return c.kind === 'calls' || c.kind === 'notCalls' || c.kind === 'order' || c.kind === 'calledWith' || c.kind === 'notCalledWith';
+  return TRACE_KINDS.has(c.kind);
 }
+
+const TRACE_KINDS = new Set<Criterion['kind']>(['calls', 'notCalls', 'order', 'calledWith', 'notCalledWith', 'maxCalls', 'maxSteps']);
+
+const times = (n: number): string => (n === 1 ? 'once' : `${n} times`);
 
 const sameName = (a: string, b: string): boolean => a.trim().toLowerCase() === b.trim().toLowerCase();
 
@@ -80,6 +86,18 @@ export function checkTrace(c: TraceCriterion, trace: TraceStep[] | undefined): V
       }
       return hits.length ? { pass: false, detail: hits.join('; ') } : { pass: true };
     }
+    case 'maxCalls': {
+      const over: string[] = [];
+      for (const l of c.limits) {
+        const n = trace.filter((s) => sameName(s.name, l.name)).length;
+        if (n > l.max) over.push(`${l.name} ran ${times(n)}${n >= MAX_STEPS ? ' or more' : ''} (at most ${l.max})`);
+      }
+      return over.length ? { pass: false, detail: over.join('; ') } : { pass: true };
+    }
+    case 'maxSteps':
+      return trace.length > c.max
+        ? { pass: false, detail: `took ${trace.length}${trace.length >= MAX_STEPS ? ' or more' : ''} steps (at most ${c.max})` }
+        : { pass: true };
   }
 }
 
@@ -100,7 +118,7 @@ export function scopeText(c: TextCriterion | Extract<Criterion, { kind: 'judge' 
 }
 
 const MAX_FIELD = 20000;
-const MAX_STEPS = 200;
+export const MAX_STEPS = 200;
 
 /** Reads a trace a system reported; objects (tool arguments, results) are kept as JSON text. */
 export function parseTrace(raw: unknown): TraceStep[] | undefined {

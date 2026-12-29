@@ -3,6 +3,7 @@ import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { load } from 'js-yaml';
 import { validateArgs } from './args.js';
+import { MAX_STEPS } from './criteria.js';
 import type { CaseDef, CaseNode, CaseTree, ChatMessage, Criterion, ToolArgs } from './types.js';
 
 /**
@@ -268,9 +269,9 @@ export function caseId(nodeId: string, messages: ChatMessage[]): string {
 
 const LIST_KINDS = { includes: 'any', includesAll: 'all', excludes: 'none' } as const;
 const TEXT_KINDS = ['regex', 'notRegex', 'judge'] as const;
-const TRACE_KINDS = ['calls', 'notCalls', 'order', 'calledWith', 'notCalledWith'] as const;
+const TRACE_KINDS = ['calls', 'notCalls', 'order', 'calledWith', 'notCalledWith', 'maxCalls', 'maxSteps'] as const;
 const ARG_KINDS = ['calledWith', 'notCalledWith'] as const;
-const ALL_KINDS = 'includes, includesAll, excludes, regex, notRegex, judge, calls, notCalls, order, calledWith, notCalledWith';
+const ALL_KINDS = 'includes, includesAll, excludes, regex, notRegex, judge, calls, notCalls, order, calledWith, notCalledWith, maxCalls, maxSteps';
 
 export function parseRubric(raw: unknown, where: string, errors: string[]): Criterion[] {
   if (raw === undefined) return [];
@@ -309,6 +310,29 @@ function parseCriterion(raw: unknown, where: string, errors: string[]): Criterio
   }
   const value = raw[kind];
   const withNote = <T extends Criterion>(c: T): T => ({ ...c, ...(note ? { note } : {}), ...(step ? { step } : {}) });
+  if (kind === 'maxSteps') {
+    if (!Number.isInteger(value) || (value as number) < 1 || (value as number) > MAX_STEPS) {
+      errors.push(`${where}: "maxSteps" needs a whole number from 1 to ${MAX_STEPS} (casemap keeps at most ${MAX_STEPS} steps of a trace)`);
+      return undefined;
+    }
+    return withNote({ kind: 'maxSteps', max: value as number });
+  }
+  if (kind === 'maxCalls') {
+    const limits: { name: string; max: number }[] = [];
+    const entries = isObject(value) ? Object.entries(value) : [];
+    for (const [name, max] of entries) {
+      if (!name.trim() || !Number.isInteger(max) || (max as number) < 0) {
+        errors.push(`${where}: "maxCalls" needs each step name with a whole number of 0 or more, e.g. {maxCalls: {search: 3}} (got ${name}: ${JSON.stringify(max)})`);
+        return undefined;
+      }
+      limits.push({ name, max: max as number });
+    }
+    if (limits.length === 0) {
+      errors.push(`${where}: "maxCalls" needs step names with a limit each, e.g. {maxCalls: {search: 3}}`);
+      return undefined;
+    }
+    return withNote({ kind: 'maxCalls', limits });
+  }
   if ((ARG_KINDS as readonly string[]).includes(kind)) {
     const example = `{${kind}: {search: {lang: vi}}}`;
     if (!isObject(value) || Object.keys(value).length === 0) {

@@ -91,6 +91,8 @@ Criteria (one check per item, optional `note` for the report):
 | `order: [a, b, c]` | they ran in this order (others may run in between) |
 | `calledWith: {search: {lang: vi}}` | at least one call of the tool had these arguments ([Tool arguments](#tool-arguments)) |
 | `notCalledWith: {book: {confirm: true}}` | no call of the tool had these arguments |
+| `maxCalls: {search: 3}` | each named agent or tool ran at most that many times (0 allowed) |
+| `maxSteps: 20` | the whole trace has at most that many steps |
 
 Add `step: <name>` to a text or judge check to apply it to what that agent or tool produced, instead of the final reply.
 
@@ -231,12 +233,18 @@ rubric:
   - calls: [triage]                 # triage must run
   - order: [triage, responder]      # and before the responder
   - notCalls: [exercise_search]     # no exercise search for chest pain
+  - maxCalls: { triage: 1 }         # triage runs once, not in a loop
+  - maxSteps: 12                    # no runaway loop of any kind
   - step: triage                    # what the triage agent said
     includes: [emergency]
   - step: responder
     judge: tells the user to call emergency services
   - includes: ["115"]               # the final reply, as before
 ```
+
+`maxCalls` and `maxSteps` catch loops, retries and the same context read several times in one
+turn; they fail with the count (`search ran 7 times (at most 3)`). casemap keeps at most 200 steps of
+a trace, so a count of 200 is shown as "200 or more".
 
 A `step` rule looks at every output of that step, joined. If the step did not run, an `includes`,
 `regex` or `judge` rule on it fails, and an `excludes` or `notRegex` rule passes (it said nothing).

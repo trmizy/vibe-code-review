@@ -23,7 +23,11 @@ export type TraceCriterion =
   /** At least one call of each named tool had these arguments (a partial match). */
   | { kind: 'calledWith'; calls: ToolArgs[]; note?: string }
   /** No call of the named tool had these arguments. */
-  | { kind: 'notCalledWith'; calls: ToolArgs[]; note?: string };
+  | { kind: 'notCalledWith'; calls: ToolArgs[]; note?: string }
+  /** Each named agent or tool ran at most this many times (catches loops and retries). */
+  | { kind: 'maxCalls'; limits: { name: string; max: number }[]; note?: string }
+  /** The whole trace has at most this many steps. */
+  | { kind: 'maxSteps'; max: number; note?: string };
 
 /**
  * A tool and the arguments a rule expects. Only the keys written are compared; objects nest; an
