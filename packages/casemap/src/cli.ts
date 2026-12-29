@@ -8,7 +8,7 @@ import { hashPaths } from './fingerprint.js';
 import { createProvider, type Provider } from './providers/index.js';
 import { formatExchange, Recorder, recordingProvider } from './record.js';
 import { renderReport } from './report.js';
-import { crashPayload, feedbackPayload, reportTarget, sendReport, VERSION } from './reporting.js';
+import { BUILTIN_REPORT_URL, crashPayload, feedbackPayload, feedbackTarget, reportTarget, sendReport, VERSION } from './reporting.js';
 import { planRun, runTree, selectCases } from './run.js';
 import { listRuns, readRun, resolveRun, saveRun } from './store.js';
 import { coverage, loadTree } from './tree.js';
@@ -49,15 +49,15 @@ Commands:
   record                   Listen between your app and its model, and print each model call and
                            tool call (to check the "record:" setup in casemap.yaml). Ctrl+C stops
       [--upstream <url>] [--port <n>]
-  feedback "<text>"        Send a note about casemap itself to your collector (CASEMAP_REPORT_URL)
+  feedback "<text>"        Send a note about casemap itself to its maintainers (or CASEMAP_REPORT_URL)
   version                  Print the casemap version
 
 Options:
   --config <file>          Config file (default: casemap.yaml in the current folder)
   --no-report              Do not send a crash report for this command
 
-Crash reports (opt-in): set CASEMAP_REPORT_URL (and CASEMAP_REPORT_TOKEN if your collector needs one).
-A report holds the casemap version, command, platform and the error, with paths and keys removed;
+Crash reports (opt-in): CASEMAP_REPORT=on sends them to casemap's maintainers; CASEMAP_REPORT_URL
+(and CASEMAP_REPORT_TOKEN if it needs one) sends them to your own collector instead. A report holds the casemap version, command, platform and the error, with paths and keys removed;
 never case text, prompts, replies or keys. CASEMAP_REPORT=off turns it off.
 
 A run can be named by "last", "prev", its --label, its id (or the start of it), or its file path.
@@ -526,8 +526,12 @@ async function record(config: Config, args: Args): Promise<number> {
 async function feedback(args: Args): Promise<number> {
   const message = args.positional.join(' ').trim();
   if (!message) throw new UserError('Usage: casemap feedback "what went wrong or what you need"');
-  const target = reportTarget();
-  if (!target) throw new UserError('Set CASEMAP_REPORT_URL to your collector (https, or http://localhost) to send feedback.');
+  const target = feedbackTarget();
+  if (!target) {
+    throw new UserError(process.env['CASEMAP_REPORT']?.trim().toLowerCase() === 'off'
+      ? 'CASEMAP_REPORT=off: nothing is sent. Open an issue at https://github.com/trmizy/vibe-code-review/issues instead.'
+      : 'This copy has no collector built in. Set CASEMAP_REPORT_URL to yours (https, or http://localhost), or open an issue at https://github.com/trmizy/vibe-code-review/issues.');
+  }
   const res = await sendReport(target, feedbackPayload(message));
   if (!res.ok) {
     process.stderr.write(`Could not send feedback to ${new URL(target.url).host}: ${res.error}\n`);
@@ -549,7 +553,9 @@ async function onCrash(e: unknown, argv: string[]): Promise<void> {
   if (!isBug(e)) return;
   const target = argv.includes('--no-report') ? undefined : reportTarget();
   if (!target) {
-    process.stderr.write('This looks like a bug in casemap. Please report it at https://github.com/trmizy/vibe-code-review/issues (set CASEMAP_REPORT_URL to send crash reports to your own collector).\n');
+    process.stderr.write(BUILTIN_REPORT_URL && !argv.includes('--no-report') && process.env['CASEMAP_REPORT']?.trim().toLowerCase() !== 'off'
+      ? 'This looks like a bug in casemap. To send crash reports to its maintainers, set CASEMAP_REPORT=on (they hold the version, command, platform and the error with paths and keys removed; never your cases, prompts or replies). Or report it at https://github.com/trmizy/vibe-code-review/issues\n'
+      : 'This looks like a bug in casemap. Please report it at https://github.com/trmizy/vibe-code-review/issues (set CASEMAP_REPORT_URL to send crash reports to your own collector).\n');
     return;
   }
   const command = argv.find((a) => !a.startsWith('-')) ?? 'help';

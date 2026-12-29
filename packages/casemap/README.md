@@ -17,6 +17,21 @@ It covers three ways of working on an AI system:
 
 What is still missing is in [BACKLOG.md](../../BACKLOG.md).
 
+## Install (test release)
+
+casemap is one file that runs on Node.js 18 or newer, with nothing else to install. Download
+`casemap.cjs` from the latest
+[casemap release](https://github.com/trmizy/vibe-code-review/releases?q=casemap&expanded=true)
+(the release lists its SHA-256), then:
+
+```bash
+node casemap.cjs --help
+```
+
+It is an early test version. If something goes wrong, `node casemap.cjs feedback "what happened"`
+tells the maintainers, and `CASEMAP_REPORT=on` sends them crash reports (see
+[Crash reports and feedback](#crash-reports-and-feedback-opt-in)). Nothing is sent otherwise.
+
 ## Try the example (offline, no API key)
 
 ```bash
@@ -454,12 +469,22 @@ Leave out `--ignore-noise` to fail on any broke case, noise included.
 
 ## Crash reports and feedback (opt-in)
 
-If you run the [casemap collector](../casemap-collector/README.md) on a server of yours, casemap can send
-it a report when casemap itself crashes, and `casemap feedback "..."` sends a note. Nothing is sent
-until you set `CASEMAP_REPORT_URL` (HTTPS, or `http://localhost`), plus `CASEMAP_REPORT_TOKEN` if the
-collector needs one. A report holds the casemap version, command, platform and the error with paths
-and keys removed; never case text, prompts, replies or run files. `--no-report` or `CASEMAP_REPORT=off`
-turns it off.
+casemap can send a report when casemap itself crashes, and `casemap feedback "..."` sends a note you
+write. Where they go:
+
+| You set | Crash reports | `casemap feedback` |
+|---|---|---|
+| nothing | not sent (casemap says how to turn them on) | to the maintainers' collector |
+| `CASEMAP_REPORT=on` | to the maintainers' collector | to the maintainers' collector |
+| `CASEMAP_REPORT_URL` (your [collector](../casemap-collector/README.md), HTTPS or `http://localhost`) | to yours, with `CASEMAP_REPORT_TOKEN` if it needs one | to yours |
+| `CASEMAP_REPORT=off` | not sent | not sent |
+
+The maintainers' collector is built into released copies only; a copy built from source has none.
+Your `CASEMAP_REPORT_TOKEN` is never sent to it. `--no-report` skips the crash report of one command.
+
+A report holds the casemap version, command, Node version, platform and the error with paths, keys and
+email addresses removed; feedback holds your note, cleaned the same way. Never case text, prompts,
+replies or run files. The collector keeps no IP address, only a keyed hash of the network.
 
 Whoever runs the collector decides what happens to the reports. The collector in this repository can
 hand new crashes to an AI model (Claude, through the Anthropic API, in GitHub Actions) that proposes a

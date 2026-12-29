@@ -4,8 +4,11 @@ import { dirname } from 'node:path';
 import pkg from '../package.json';
 
 /**
- * Opt-in reports about casemap itself (crashes, and feedback the user types) to a collector
- * the user runs. Off unless CASEMAP_REPORT_URL is set; CASEMAP_REPORT=off turns it off again.
+ * Opt-in reports about casemap itself (crashes, and feedback the user types) to a collector.
+ * Crash reports are off unless the user sets CASEMAP_REPORT_URL (their own collector) or
+ * CASEMAP_REPORT=on (the maintainers' collector, built into released copies). CASEMAP_REPORT=off
+ * turns everything off. `casemap feedback`, which the user types on purpose, also goes to the
+ * built-in collector when no other is set.
  *
  * A report never holds case text, prompts, model replies, run files or keys: only the casemap
  * version, the command name, the platform, and the error with home and working folders replaced
@@ -14,6 +17,10 @@ import pkg from '../package.json';
 
 export const VERSION: string = (pkg as { version: string }).version;
 const MAX_TEXT = 2000;
+
+declare const CASEMAP_BUILTIN_REPORT_URL: string | undefined;
+/** The maintainers' collector, set when a release is built (empty in a copy built from source). */
+export const BUILTIN_REPORT_URL: string | undefined = typeof CASEMAP_BUILTIN_REPORT_URL === 'string' && CASEMAP_BUILTIN_REPORT_URL ? CASEMAP_BUILTIN_REPORT_URL : undefined;
 
 export interface ReportPayload {
   schema: 1;
@@ -34,10 +41,24 @@ export interface ReportTarget {
   token?: string;
 }
 
-/** Where to send reports, from the environment; undefined when reporting is off. */
-export function reportTarget(env: Record<string, string | undefined> = process.env): ReportTarget | undefined {
-  const url = env['CASEMAP_REPORT_URL']?.trim();
-  if (!url || env['CASEMAP_REPORT']?.toLowerCase() === 'off') return undefined;
+/** Where to send crash reports; undefined when reporting is off (the default). */
+export function reportTarget(env: Record<string, string | undefined> = process.env, builtin: string | undefined = BUILTIN_REPORT_URL): ReportTarget | undefined {
+  const mode = env['CASEMAP_REPORT']?.trim().toLowerCase();
+  if (mode === 'off') return undefined;
+  const own = env['CASEMAP_REPORT_URL']?.trim();
+  if (own) return checkTarget(own, env);
+  return mode === 'on' && builtin ? checkTarget(builtin, {}) : undefined;
+}
+
+/** Where `casemap feedback` goes: the user's collector, else the built-in one. */
+export function feedbackTarget(env: Record<string, string | undefined> = process.env, builtin: string | undefined = BUILTIN_REPORT_URL): ReportTarget | undefined {
+  if (env['CASEMAP_REPORT']?.trim().toLowerCase() === 'off') return undefined;
+  const own = env['CASEMAP_REPORT_URL']?.trim();
+  if (own) return checkTarget(own, env);
+  return builtin ? checkTarget(builtin, {}) : undefined;
+}
+
+function checkTarget(url: string, env: Record<string, string | undefined>): ReportTarget | undefined {
   let parsed: URL;
   try {
     parsed = new URL(url);

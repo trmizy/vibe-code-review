@@ -1,0 +1,70 @@
+# Runs when a tag like casemap-v0.1.0 is pushed (it must match "version" in packages/casemap/package.json).
+# Builds casemap into one file and attaches it to a GitHub pre-release; nothing goes to npm.
+# The repository variable CASEMAP_REPORT_URL (Settings > Secrets and variables > Actions > Variables)
+# is built in as the collector for CASEMAP_REPORT=on and `casemap feedback`. It is a public address,
+# not a secret: anyone can read it from the file. Without the variable the file has no collector.
+# Re-runnable: when the release exists, the files are uploaded again.
+name: casemap release
+
+on:
+  push:
+    tags: ['casemap-v*']
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Tag matches version
+        run: |
+          v=$(node -p "require('./packages/casemap/package.json').version")
+          if [ "casemap-v$v" != "$GITHUB_REF_NAME" ]; then
+            echo "Tag $GITHUB_REF_NAME does not match version $v in packages/casemap/package.json"
+            exit 1
+          fi
+
+      - run: npm ci
+      - run: npm run build
+      - run: npm run lint
+      - run: npm test
+
+      - name: Build casemap.cjs
+        env:
+          CASEMAP_BUILTIN_REPORT_URL: ${{ vars.CASEMAP_REPORT_URL }}
+        run: |
+          node packages/casemap/scripts/build-cli.mjs
+          cd packages/casemap/dist
+          node casemap.cjs version
+          node casemap.cjs --help > /dev/null
+          sha256sum casemap.cjs > casemap.cjs.sha256
+          cat casemap.cjs.sha256
+          if [ -z "$CASEMAP_BUILTIN_REPORT_URL" ]; then echo "::warning::CASEMAP_REPORT_URL is not set: this release has no collector built in"; fi
+
+      - name: Smoke test on the health example
+        run: |
+          cd packages/casemap/examples/health
+          node ../../dist/casemap.cjs validate
+          node ../../dist/casemap.cjs run --label v1 --no-report
+          node ../../dist/casemap.cjs run --config casemap.v2.yaml --label v2 --no-report
+          node ../../dist/casemap.cjs diff --no-gate
+
+      - name: GitHub pre-release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          files="packages/casemap/dist/casemap.cjs packages/casemap/dist/casemap.cjs.sha256"
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" $files --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" $files --prerelease --latest=false --title "casemap ${GITHUB_REF_NAME#casemap-v} (test release)" --notes "Early test version of casemap, the case tree for AI harnesses. Download casemap.cjs and run \`node casemap.cjs --help\` (Node.js 18 or newer). Guide: https://github.com/trmizy/vibe-code-review/tree/main/packages/casemap#readme
+
+Something went wrong? \`node casemap.cjs feedback \"what happened\"\` tells the maintainers; \`CASEMAP_REPORT=on\` sends crash reports (version, command, platform and the error with paths and keys removed; never your cases, prompts or replies)."
+          fi

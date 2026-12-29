@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { crashPayload, feedbackPayload, reportTarget, scrub, sendReport, VERSION } from '../src/reporting.js';
+import { crashPayload, feedbackPayload, feedbackTarget, reportTarget, scrub, sendReport, VERSION } from '../src/reporting.js';
 
 describe('reportTarget', () => {
   it('is off unless CASEMAP_REPORT_URL is set, and CASEMAP_REPORT=off wins', () => {
@@ -13,6 +13,26 @@ describe('reportTarget', () => {
     expect(reportTarget({ CASEMAP_REPORT_URL: 'http://errors.example.com' })).toBeUndefined();
     expect(reportTarget({ CASEMAP_REPORT_URL: 'http://localhost:8787' })).toEqual({ url: 'http://localhost:8787/' });
     expect(reportTarget({ CASEMAP_REPORT_URL: 'not a url' })).toBeUndefined();
+  });
+});
+
+describe('the collector built into a release', () => {
+  const builtin = 'https://casemap-collector.example.workers.dev';
+  it('gets crash reports only after CASEMAP_REPORT=on', () => {
+    expect(reportTarget({}, builtin)).toBeUndefined();
+    expect(reportTarget({ CASEMAP_REPORT: 'on' }, builtin)).toEqual({ url: `${builtin}/` });
+    expect(reportTarget({ CASEMAP_REPORT: 'on' }, undefined)).toBeUndefined();
+  });
+  it('gives way to the user\'s own collector, and never gets the user\'s token', () => {
+    expect(reportTarget({ CASEMAP_REPORT: 'on', CASEMAP_REPORT_URL: 'https://mine.example.com' }, builtin)).toEqual({ url: 'https://mine.example.com/' });
+    expect(reportTarget({ CASEMAP_REPORT: 'on', CASEMAP_REPORT_TOKEN: 'secret-token' }, builtin)).toEqual({ url: `${builtin}/` });
+    expect(feedbackTarget({ CASEMAP_REPORT_TOKEN: 'secret-token' }, builtin)).toEqual({ url: `${builtin}/` });
+  });
+  it('gets feedback the user types without CASEMAP_REPORT=on, and nothing at all with CASEMAP_REPORT=off', () => {
+    expect(feedbackTarget({}, builtin)).toEqual({ url: `${builtin}/` });
+    expect(feedbackTarget({}, undefined)).toBeUndefined();
+    expect(feedbackTarget({ CASEMAP_REPORT: 'off' }, builtin)).toBeUndefined();
+    expect(reportTarget({ CASEMAP_REPORT: 'off', CASEMAP_REPORT_URL: 'https://mine.example.com' }, builtin)).toBeUndefined();
   });
 });
 
