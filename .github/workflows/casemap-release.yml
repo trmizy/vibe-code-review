@@ -1,8 +1,8 @@
 # Runs when a tag like casemap-v0.1.0 is pushed (it must match "version" in packages/casemap/package.json).
 # Builds casemap into one file and attaches it to a GitHub pre-release; nothing goes to npm.
-# The repository variable CASEMAP_REPORT_URL (Settings > Secrets and variables > Actions > Variables)
-# is built in as the collector for CASEMAP_REPORT=on and `casemap feedback`. It is a public address,
-# not a secret: anyone can read it from the file. Without the variable the file has no collector.
+# The maintainers' collector is built in for CASEMAP_REPORT=on and `casemap feedback`: the repository
+# variable CASEMAP_REPORT_URL (Settings > Secrets and variables > Actions > Variables) when set, else the
+# address below. It is a public address, not a secret: anyone can read it from the file.
 # Re-runnable: when the release exists, the files are uploaded again.
 name: casemap release
 
@@ -38,7 +38,7 @@ jobs:
 
       - name: Build casemap.cjs
         env:
-          CASEMAP_BUILTIN_REPORT_URL: ${{ vars.CASEMAP_REPORT_URL }}
+          CASEMAP_BUILTIN_REPORT_URL: ${{ vars.CASEMAP_REPORT_URL || 'https://casemap-collector.trmizy-casemap-collector.workers.dev' }}
         run: |
           node packages/casemap/scripts/build-cli.mjs
           cd packages/casemap/dist
