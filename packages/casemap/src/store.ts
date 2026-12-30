@@ -26,7 +26,15 @@ export function readRun(path: string): RunFile {
     if (e instanceof SyntaxError) throw new UserError(`${path} is not valid JSON (${e.message}); delete or restore it`);
     throw e;
   }
-  if (data.format !== 'casemap-run' || data.version !== 1) throw new UserError(`${path} is not a casemap run file`);
+  if (typeof data !== 'object' || data === null || data.format !== 'casemap-run' || data.version !== 1) throw new UserError(`${path} is not a casemap run file`);
+  // A hand-edited or truncated file: say so instead of failing later with a TypeError.
+  const broken = (what: string): UserError => new UserError(`${path} is a damaged casemap run file (${what}); delete or restore it`);
+  if (!Array.isArray(data.cases)) throw broken('"cases" is not a list');
+  if (!Array.isArray(data.nodes)) throw broken('"nodes" is not a list');
+  data.cases.forEach((c, i) => {
+    if (typeof c !== 'object' || c === null || typeof c.id !== 'string') throw broken(`case ${i + 1} has no id`);
+    if (!Array.isArray(c.attempts)) throw broken(`case ${c.id} has no list of attempts`);
+  });
   const run = data as RunFile;
   // Runs saved before the "error" status existed: count errors so old and new runs compare fairly.
   for (const c of run.cases) {

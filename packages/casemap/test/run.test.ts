@@ -158,6 +158,24 @@ describe('store', () => {
     writeFileSync(join(dir, 'broken.json'), '{broken');
     expect(() => readRun(join(dir, 'broken.json'))).toThrow(UserError);
   });
+
+  it('says a damaged run file is damaged instead of failing with a TypeError', () => {
+    const dir = tempDir({});
+    const head = '"format": "casemap-run", "version": 1';
+    const files: [string, string, RegExp][] = [
+      ['null.json', 'null', /is not a casemap run file/],
+      ['no-cases.json', `{${head}, "nodes": []}`, /damaged casemap run file \("cases" is not a list\)/],
+      ['cases-object.json', `{${head}, "nodes": [], "cases": {}}`, /"cases" is not a list/],
+      ['no-nodes.json', `{${head}, "cases": []}`, /"nodes" is not a list/],
+      ['bad-case.json', `{${head}, "nodes": [], "cases": [7]}`, /case 1 has no id/],
+      ['no-attempts.json', `{${head}, "nodes": [], "cases": [{"id": "a#1"}]}`, /case a#1 has no list of attempts/],
+    ];
+    for (const [name, text, message] of files) {
+      writeFileSync(join(dir, name), text);
+      expect(() => readRun(join(dir, name)), name).toThrow(UserError);
+      expect(() => readRun(join(dir, name)), name).toThrow(message);
+    }
+  });
 });
 
 describe('report helpers', () => {
